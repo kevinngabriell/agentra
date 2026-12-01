@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - dev
+      - "dev/release/v*"
 
 jobs:
   build-and-deploy:
@@ -54,7 +54,7 @@ jobs:
           pm2 save
 
   build-and-deploy-dev:
-    if: github.ref == 'refs/heads/dev'
+    if: startsWith(github.ref, 'refs/heads/dev/release/v')
     runs-on: [self-hosted, server2]
 
     env:
