@@ -1502,19 +1502,6 @@ function SubscriptionTab() {
     ]).finally(() => setLoading(false))
   }, [])
 
-  // While a payment is open in another tab, keep checking until the webhook activates the plan.
-  const waiting = !!sub?.pending_payment
-  useEffect(() => {
-    if (!waiting) return
-    // Stops after 10 minutes and pauses while the tab is hidden, instead of polling all night (FF-32).
-    const startedAt = Date.now()
-    const id = setInterval(() => {
-      if (Date.now() - startedAt > 10 * 60_000) { clearInterval(id); return }
-      if (document.visibilityState === "visible") refresh()
-    }, 5000)
-    return () => clearInterval(id)
-  }, [waiting])
-
   async function pay(serviceId: string) {
     const token = getAccessToken()
     if (!token) return
@@ -1522,6 +1509,8 @@ function SubscriptionTab() {
     setError(null)
     try {
       await startPlanPayment(token, sub, serviceId)
+      await refresh()
+      setPayingId(null)
     } catch (err) {
       setError(errorMessage(err, "Pembayaran belum bisa dibuat"))
       setPayingId(null)
@@ -1567,10 +1556,23 @@ function SubscriptionTab() {
               </Box>
             )}
           </Flex>
-          {sub.pending_payment && (
-            <Text mt="12px" fontSize="15px" color="#374151">
-              Menunggu pembayaran Anda. Halaman ini akan berubah sendiri setelah pembayaran diterima.
-            </Text>
+          {sub.pending_payment?.bank_transfer && (
+            <Box mt="12px" p="12px" bg="#F8FAFC" border="1px solid" borderColor="#CBD5E1" borderRadius="8px">
+              <Text fontSize="15px" fontWeight="bold" color="#0F172A">Transfer ke rekening berikut</Text>
+              <Text mt="6px" fontSize="15px" color="#334155">
+                {sub.pending_payment.bank_transfer.bank_name} · <b>{sub.pending_payment.bank_transfer.account_number}</b>
+              </Text>
+              <Text fontSize="15px" color="#334155">a.n. {sub.pending_payment.bank_transfer.account_name}</Text>
+              <Text mt="6px" fontSize="15px" color="#334155">
+                Nominal: <b>{formatPlanPrice(sub.pending_payment.bank_transfer.amount)}</b>
+              </Text>
+              <Text fontSize="15px" color="#334155">
+                Berita transfer: <b>{sub.pending_payment.bank_transfer.transfer_note}</b>
+              </Text>
+              <Text mt="8px" fontSize="15px" color="#374151">
+                Paket aktif setelah transfer kami konfirmasi secara manual. Tulis berita transfer persis seperti di atas supaya pembayaran mudah dicocokkan.
+              </Text>
+            </Box>
           )}
         </Box>
       )}

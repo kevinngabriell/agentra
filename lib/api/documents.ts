@@ -26,7 +26,8 @@ export const DOCUMENT_TYPE_LABELS: Record<ApiDocumentType, string> = {
 /** KYC (APU-PPT) document types — mirrors DOC_KYC_REQUIRED in the API. */
 export const KYC_DOCUMENT_TYPES: ApiDocumentType[] = ['ktp', 'npwp', 'nib', 'akta_pendirian']
 
-export const DOCUMENT_ACCEPT = 'application/pdf,image/jpeg,image/png'
+// Any file type; the API rejects executables, scripts and HTML/SVG (ERR_DOC_004).
+export const DOCUMENT_ACCEPT = '*/*'
 export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024
 
 export type ApiDocumentStatus = 'active' | 'archived'

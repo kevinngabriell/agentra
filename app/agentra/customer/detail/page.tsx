@@ -505,9 +505,6 @@ function CustomerDetailForm() {
 
     function pickPendingDoc(f: File | undefined) {
         if (!f) return
-        // Some browsers/OSes (files from WhatsApp Desktop...) leave f.type empty, so fall back to the extension (FF-27).
-        const extOk = /\.(pdf|jpe?g|png)$/i.test(f.name)
-        if (!(f.type ? DOCUMENT_ACCEPT.split(",").includes(f.type) : extOk)) { setPendingErr("Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG."); return }
         if (f.size > DOCUMENT_MAX_BYTES) { setPendingErr("File terlalu besar. Maksimal 10MB."); return }
         setPendingErr(null)
         setPendingDoc({ file: f, type: pendingTypeRef.current })

@@ -36,8 +36,9 @@ function triggerDownload(href: string, name?: string) {
 export async function downloadDocument(doc: ApiDocument) {
     const token = getAccessToken()
     if (!token) return
-    const { url } = await getDocumentUrl(token, doc.document_id, "attachment")
-    const name = downloadFileName(doc.file_name)
+    // The API returns a generic download name; the original file name stays in the database only.
+    const { url, file_name } = await getDocumentUrl(token, doc.document_id, "attachment")
+    const name = downloadFileName(file_name)
     try {
         const res = await fetch(url)
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -68,6 +69,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
 
     const current = doc && state?.id === doc.document_id ? state : null
     const isPdf = doc?.mime_type === "application/pdf"
+    const isImage = doc?.mime_type?.startsWith("image/") ?? false
 
     async function handleDownload() {
         if (!doc) return
@@ -121,10 +123,15 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
                                 <iframe src={current.url} title={doc?.file_name}
                                     style={{ width: "100%", height: "100%", border: 0, borderRadius: "0 0 12px 12px" }} />
                             )}
-                            {current?.url && !isPdf && (
+                            {current?.url && isImage && (
                                 // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived URL; next/image can't optimise it
                                 <img src={current.url} alt={doc?.title || doc?.file_name || "Dokumen"}
                                     style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+                            )}
+                            {current?.url && !isPdf && !isImage && (
+                                <Text color="#64748B" fontSize="14px" px="24px" py="24px" textAlign="center">
+                                    Pratinjau tidak tersedia untuk jenis file ini. Gunakan tombol Unduh untuk membukanya.
+                                </Text>
                             )}
                         </Flex>
                     </Dialog.Body>

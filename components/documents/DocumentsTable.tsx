@@ -108,7 +108,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                     <Table.Cell px="16px" py="10px" minW="220px">
                                         <Flex gap="10px" align="center">
                                             <Box color="#64748B" flexShrink={0}>
-                                                {d.mime_type === "application/pdf" ? <LuFileText size={18} /> : <LuImage size={18} />}
+                                                {d.mime_type.startsWith("image/") ? <LuImage size={18} /> : <LuFileText size={18} />}
                                             </Box>
                                             <Flex flexDir="column" gap="3px" minW="0">
                                                 <Text as="button" textAlign="left" color="#1C2833" fontSize="14px" fontWeight="medium"

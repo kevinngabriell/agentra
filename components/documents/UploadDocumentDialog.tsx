@@ -15,7 +15,6 @@ import { fmtFileSize, maskId } from "@/lib/format"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
 const LABEL = { fontSize: "13px", color: "#5D6D7E", fontWeight: "medium" } as const
-const ACCEPTED_TYPES = DOCUMENT_ACCEPT.split(",")
 const TYPE_OPTIONS = (Object.entries(DOCUMENT_TYPE_LABELS) as [ApiDocumentType, string][]).map(([value, label]) => ({ value, label }))
 
 export interface UploadDocumentDialogProps {
@@ -52,7 +51,6 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
 
     function pickFile(f: File | undefined) {
         if (!f) return
-        if (!ACCEPTED_TYPES.includes(f.type)) { setError("Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG."); return }
         if (f.size > DOCUMENT_MAX_BYTES) { setError("File terlalu besar. Maksimal 10MB."); return }
         setError(null)
         setFile(f)
@@ -114,7 +112,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = "" }} />
                             {file ? (
                                 <Flex align="center" gap="10px" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
-                                    <Box color="#0D1B3E" flexShrink={0}>{file.type === "application/pdf" ? <LuFileText size={20} /> : <LuImage size={20} />}</Box>
+                                    <Box color="#0D1B3E" flexShrink={0}>{file.type.startsWith("image/") ? <LuImage size={20} /> : <LuFileText size={20} />}</Box>
                                     <Flex flexDir="column" minW="0" flex="1">
                                         <Text color="#1C2833" fontSize="14px" fontWeight="medium" truncate>{file.name}</Text>
                                         <Text color="#64748B" fontSize="13px">{fmtFileSize(file.size)}</Text>
@@ -136,7 +134,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 >
                                     <Box color="#0D1B3E"><LuUpload size={22} /></Box>
                                     <Text color="#1C2833" fontSize="14px" fontWeight="semibold">Klik atau seret file ke sini</Text>
-                                    <Text color="#64748B" fontSize="13px">PDF, JPG, atau PNG · Maks. 10MB</Text>
+                                    <Text color="#64748B" fontSize="13px">Semua jenis file · Maks. 10MB</Text>
                                 </Flex>
                             )}
 

@@ -2,13 +2,22 @@ import { apiFetch, apiPath } from "./client"
 
 export type PlanTier = 'starter' | 'pro' | 'team'
 
+/** Rekening tujuan transfer manual. transfer_note wajib ditulis sebagai berita transfer. */
+export interface ApiBankTransfer {
+    bank_name: string
+    account_number: string
+    account_name: string
+    amount: number
+    transfer_note: string
+}
+
 export interface ApiPendingPayment {
     payment_id: string
     order_id: string
     service_id: string
     amount: number
     status: string
-    payment_link_url: string | null
+    bank_transfer: ApiBankTransfer | null
     expires_at: string | null
 }
 
@@ -42,7 +51,7 @@ export interface ApiCheckout {
     service_name: string
     amount: number
     status: string
-    payment_link_url: string
+    bank_transfer: ApiBankTransfer
     expires_at: string
 }
 
@@ -52,7 +61,7 @@ export interface ApiSubscriptionPayment {
     service_id: string
     amount: number
     status: 'pending' | 'completed' | 'failed' | 'expired'
-    payment_link_url: string | null
+    bank_transfer: ApiBankTransfer | null
     is_activated: boolean
 }
 
@@ -60,7 +69,7 @@ export async function getCurrentSubscription(token: string): Promise<ApiSubscrip
     return apiFetch<ApiSubscription>('/subscription/current', { token })
 }
 
-/** Starts a SumoPod (QRIS) payment for a paid plan; the plan activates when the payment webhook arrives. */
+/** Membuat tagihan untuk paket berbayar dan mengembalikan rekening transfer. Paket aktif setelah admin mengonfirmasi transfer. */
 export async function checkoutPlan(token: string, serviceId: string): Promise<ApiCheckout> {
     return apiFetch<ApiCheckout>('/subscription/checkout', { method: 'POST', token, body: { service_id: serviceId } })
 }
