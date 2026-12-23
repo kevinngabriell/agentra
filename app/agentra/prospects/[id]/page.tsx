@@ -2,11 +2,11 @@
 
 import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Box, Button, Flex, Grid, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuFileText, LuPencil, LuPlus, LuTrash2, LuUserCheck } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import {
     LOST_REASON_LABELS, PROSPECT_SOURCE_LABELS, PROSPECT_STAGE_LABELS, PROSPECT_TYPE_LABELS, changeProspectStage, deleteProspect, getProspect,
     type ApiProspect, type ProspectStage,
@@ -46,7 +46,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
 
     useEffect(() => {
         const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
+        if (!token) { requireSession(); return }
         let cancelled = false
         Promise.all([getProspect(token, id), getQuotes(token, { prospect_id: id, limit: 50 })])
             .then(([p, q]) => {
@@ -81,8 +81,6 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
     return (
         <Box bg="#F4F6F9" minH="100vh">
       {confirmDialog}
-            <Sidebar />
-            <MobileHeader />
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}><TopBar title="Prospects" /></Box>
 
@@ -194,7 +192,6 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
             {prospect && dialog === "quote" && <QuoteDialog prospect={prospect} editing={null} onClose={() => setDialog(null)}
                 onSaved={(q) => { setDialog(null); router.push(`/agentra/quotes/${encodeURIComponent(q.quote_id)}`) }} />}
 
-            <MobileBottomNav />
         </Box>
     )
 }

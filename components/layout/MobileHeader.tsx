@@ -1,18 +1,17 @@
 "use client"
 
-import { Box, Flex, IconButton } from "@chakra-ui/react"
-import { useRouter } from "next/navigation"
-import { FiBell, FiLogOut } from "react-icons/fi"
+import { Flex, IconButton } from "@chakra-ui/react"
+import { FiLogOut } from "react-icons/fi"
 import { Logo } from "@/components/Logo"
 import { logout } from "@/lib/auth/logout"
+import { NotificationBell } from "./NotificationBell"
 
 export function MobileHeader() {
-  const router = useRouter()
-
   // The Sidebar (and its logout) is hidden below md, so mobile needs its own way out.
   async function handleLogout() {
     await logout()
-    router.replace("/login")
+    // Hard navigation drops every module-level cache of the previous account.
+    window.location.replace("/login")
   }
 
   return (
@@ -35,7 +34,7 @@ export function MobileHeader() {
         <Logo height={28} />
       </Flex>
       <Flex gap="10px" align="center">
-        <Box color="#64748B" aria-hidden="true"><FiBell size={22} /></Box>
+        <NotificationBell />
         <IconButton
           aria-label="Keluar"
           size="md"

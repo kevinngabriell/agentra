@@ -1,21 +1,11 @@
-"use client"
-
-import { useEffect, useState } from "react"
-import { Box, Flex, VStack, HStack, Grid, Button, Text, Heading, Skeleton, SkeletonText } from "@chakra-ui/react"
+import { Box, Flex, VStack, HStack, Grid, Button, Text, Heading } from "@chakra-ui/react"
 import Link from "next/link"
-import { getPlans, formatPlanPrice, formatBillingCycle, type Plan } from "@/lib/plans/plans"
+import { getPlansOrEmpty, formatPlanPrice, formatBillingCycle } from "@/lib/plans/plans"
 
-export function PricingSection() {
-  const [plans, setPlans] = useState<Plan[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    let active = true
-    getPlans()
-      .then((p) => { if (active) setPlans(p) })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
-  }, [])
+// Server Component: plans are fetched during the (hourly revalidated) render, so prices are in the
+// HTML that crawlers and link previews see, with no skeleton flash or extra browser request (FI-18).
+export async function PricingSection() {
+  const plans = await getPlansOrEmpty()
 
   return (
     <Box
@@ -47,31 +37,7 @@ export function PricingSection() {
         </VStack>
 
         {/* Pricing cards */}
-        {loading ? (
-          <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap={6} w="100%">
-            {[0, 1, 2].map((i) => (
-              <Box key={i} bg="white" borderRadius="2xl" p={8} border="2px solid" borderColor="gray.200">
-                <VStack align="flex-start" gap={6}>
-                  <VStack align="flex-start" gap={3} w="100%">
-                    <Skeleton w="35%" h="14px" borderRadius="md" />
-                    <Skeleton w="55%" h="36px" borderRadius="md" />
-                    <SkeletonText noOfLines={2} w="100%" />
-                  </VStack>
-                  <Skeleton w="100%" h="48px" borderRadius="lg" />
-                  <Box w="100%" h="1px" bg="gray.100" />
-                  <VStack align="flex-start" gap={3} w="100%">
-                    {[0, 1, 2, 3].map((j) => (
-                      <HStack key={j} gap={3} w="100%">
-                        <Skeleton w={5} h={5} borderRadius="full" flexShrink={0} />
-                        <Skeleton w={`${65 + j * 7}%`} h="14px" borderRadius="md" />
-                      </HStack>
-                    ))}
-                  </VStack>
-                </VStack>
-              </Box>
-            ))}
-          </Grid>
-        ) : plans.length === 0 ? (
+        {plans.length === 0 ? (
           <Text color="gray.400" fontSize="md">Paket tidak tersedia saat ini.</Text>
         ) : (
           <Grid

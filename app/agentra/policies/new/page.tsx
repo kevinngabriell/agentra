@@ -1,12 +1,12 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import {
   Box, Button, Combobox, createListCollection, Dialog, Flex, Grid, IconButton,
   Input, Spinner, Switch, Table, Text, Textarea,
 } from "@chakra-ui/react"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { LuArrowLeft, LuFileText, LuZap, LuPlus, LuPencil, LuTrash2, LuX } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
 import { SearchSelect } from "@/components/ui/search-select"
@@ -16,8 +16,9 @@ import {
   type CreatePolicyPayload, type ApiCoverageType, type ApiProductType, COVERAGE_TYPE_LABELS,
 } from "@/lib/api/policies"
 import { getCustomers, getCustomerDetail, type ApiCustomer } from "@/lib/api/customers"
-import { errorMessage } from "@/lib/api/client"
-import { addToISODate, localISODate } from "@/lib/format"
+import { errorMessage, requireSession } from "@/lib/api/client"
+import { addToISODate, localISODate, parseDecimalID, sumPct } from "@/lib/format"
+import { validateCoassurance } from "@/lib/coassurance"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { getMasterProducts, getProductTypes, type ApiMasterProduct, type ApiProductTypeInfo } from "@/lib/api/master-products"
 import { useWilayahCascade } from "@/lib/hooks/useWilayahCascade"
@@ -193,8 +194,8 @@ export default function NewPolicy() {
   const [prefixHint, setPrefixHint]   = useState<ApiMasterProduct | null>(null)
   const [endDateAuto, setEndDateAuto] = useState(true)
 
-  // The endorsement switch is currently hidden in the UI (see the commented-out block below).
-  const [isEndorsement] = useState(false)
+  // Endorsements are recorded from the policy detail page; a new policy is never one.
+  const isEndorsement = false
 
   // Co-assurance state
   const [isCoassurance, setIsCoassurance]   = useState(false)
@@ -226,7 +227,7 @@ export default function NewPolicy() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     let cancelled = false
     // "Tambah polis" on the customer list links here with ?customer_id=… to preselect the customer.
     const query = new URLSearchParams(window.location.search)
@@ -299,7 +300,7 @@ export default function NewPolicy() {
               setForm(f => ({ ...f, currency: quote.currency, exchange_rate: String(quote.exchange_rate) }))
             }
           }
-        } catch (err) { console.error("quote prefill failed", err) }
+        } catch { /* prefill is optional; the form just starts empty */ }
       }
       if (preselectId) {
         // The customer may not be on the first dropdown page: fetch it so the selected card can show its name.
@@ -338,13 +339,19 @@ export default function NewPolicy() {
     return () => { clearTimeout(t); controller.abort() }
   }, [customerSearch])
 
+  const latestSearch = useRef("")
+  useEffect(() => { latestSearch.current = customerSearch.trim() }, [customerSearch])
+
   function loadMoreCustomers() {
     const token = getAccessToken()
     if (!token || customerLoading || customerPage.page >= customerPage.totalPages) return
     const next = customerPage.page + 1
+    const queryAtStart = customerSearch.trim()
     setCustomerLoading(true)
-    getCustomers(token, { params: customerSearch.trim() || undefined, page: next, limit: CUSTOMER_PAGE_SIZE })
+    getCustomers(token, { params: queryAtStart || undefined, page: next, limit: CUSTOMER_PAGE_SIZE })
       .then((res) => {
+        // The user typed a new search while this page was loading: its rows belong to the old list (FF-15).
+        if (latestSearch.current !== queryAtStart) return
         const found = res.data ?? []
         setCustomerResults(prev => mergeCustomers(prev, found))
         setCustomerPage({ page: next, totalPages: res.pagination.total_pages })
@@ -369,12 +376,11 @@ export default function NewPolicy() {
   }, [masterProducts])
 
   const customerCollection = useMemo(() => {
-    const q = customerSearch.toLowerCase()
-    const filtered = q ? customerResults.filter(c => c.display_name.toLowerCase().includes(q)) : customerResults
+    // The server already matched the search (name, NIK, phone...); filtering by name again hid valid hits (FF-42).
     return createListCollection({
-      items: filtered.map(c => ({ label: c.display_name, value: c.customer_id, type: c.customer_type })),
+      items: customerResults.map(c => ({ label: c.display_name, value: c.customer_id, type: c.customer_type })),
     })
-  }, [customerResults, customerSearch])
+  }, [customerResults])
 
   const selectedCustomer = customers.find(c => c.customer_id === form.customer_id)
 
@@ -394,12 +400,13 @@ export default function NewPolicy() {
   const displaySI      = hasAutoFill ? covTotalSI.toLocaleString("id-ID") : form.sum_insured
   const displayPremium = hasAutoFill ? covTotalPremium.toLocaleString("id-ID") : form.premium_amount
 
-  // Cheap arithmetic: plain expressions (the React Compiler memoizes them where useful).
+  // Cheap arithmetic, recomputed on every render (the React Compiler is not enabled).
   const basePremium = hasAutoFill ? covTotalPremium : rawIDR(form.premium_amount)
   const commissionAmount = Math.round(basePremium * (parseFloat(form.commission_rate) || 0) / 100)
   const commissionTaxAmount = Math.round(commissionAmount * (parseFloat(form.commission_tax_rate) || 0) / 100)
   const netCommissionAmount = commissionAmount - commissionTaxAmount
-  const customerPremiumAmount = basePremium + rawIDR(form.materai_amount) + rawIDR(form.biaya_polis) - rawIDR(form.diskon)
+  // Estimate only (the API recalculates); whole rupiah, never below zero.
+  const customerPremiumAmount = Math.max(0, Math.round(basePremium + rawIDR(form.materai_amount) + rawIDR(form.biaya_polis) - rawIDR(form.diskon)))
 
   const duration = useMemo(() => {
     if (!form.coverage_start || !form.coverage_end) return null
@@ -528,6 +535,11 @@ export default function NewPolicy() {
       setCaError("Nama ko-insurer dan share % wajib diisi")
       return
     }
+    const share = parseFloat(caForm.share_percent)
+    if (!(share > 0 && share <= 100)) { setCaError("Share harus lebih dari 0% dan paling besar 100%"); return }
+    const others = coassurances.filter(c => c._id !== editingCa?._id)
+    if (sumPct([share, ...others.map(c => parseFloat(c.share_percent) || 0)]) > 100) { setCaError("Total share semua peserta tidak boleh lebih dari 100%"); return }
+    if (caForm.is_leader && others.some(c => c.is_leader)) { setCaError("Hanya boleh satu leader"); return }
     if (editingCa) {
       setCoassurances(prev => prev.map(c => c._id === editingCa._id ? { ...caForm } : c))
     } else {
@@ -540,7 +552,7 @@ export default function NewPolicy() {
     setCoassurances(prev => prev.filter(c => c._id !== id))
   }
 
-  const caTotalPct = coassurances.reduce((s, c) => s + (parseFloat(c.share_percent) || 0), 0)
+  const caTotalPct = sumPct(coassurances.map(c => parseFloat(c.share_percent) || 0))
 
   // ── Coverage item handlers ────────────────────────────────────────────────
 
@@ -602,7 +614,7 @@ export default function NewPolicy() {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     if (!form.customer_id || !form.insurer_id || !form.product_type) {
       setError("Nasabah, insurer, dan jenis produk wajib diisi"); return
     }
@@ -634,6 +646,20 @@ export default function NewPolicy() {
     }
     if (Boolean(form.risk_latitude) !== Boolean(form.risk_longitude)) {
       setError("Latitude dan longitude lokasi risiko harus diisi bersamaan"); return
+    }
+
+    if (isCoassurance && coassurances.length > 0) {
+      const caProblem = validateCoassurance(coassurances.map(c => ({ share_pct: parseFloat(c.share_percent) || 0, is_leader: c.is_leader })))
+      if (caProblem) { setError(caProblem); return }
+    }
+    // FF-03: a foreign-currency policy needs a valid rate; never fall back to IDR silently.
+    const exchangeRate = form.currency !== "IDR" ? parseDecimalID(form.exchange_rate) : null
+    if (form.currency !== "IDR" && exchangeRate === null) {
+      setError("Kurs wajib diisi dengan angka yang benar, contoh 15.750 atau 15750,5"); return
+    }
+    // FF-28: the discount cannot exceed what is being charged.
+    if (rawIDR(form.diskon) > basePremium + rawIDR(form.materai_amount) + rawIDR(form.biaya_polis)) {
+      setError("Diskon tidak boleh lebih besar dari premi ditambah biaya"); return
     }
 
     // Members of a previously selected product (other roles) are dropped, like the fields of another group.
@@ -697,8 +723,8 @@ export default function NewPolicy() {
         insured_name:        form.insured_name    || undefined,
         coverage_notes:      form.coverage_notes  || undefined,
         notes:               form.notes           || undefined,
-        ...(form.currency !== "IDR" && Number(form.exchange_rate) > 0 ? {
-          currency: form.currency, exchange_rate: Number(form.exchange_rate.replace(",", ".")),
+        ...(form.currency !== "IDR" && exchangeRate !== null ? {
+          currency: form.currency, exchange_rate: exchangeRate,
           sum_insured_fc: form.sum_insured_fc ? Number(form.sum_insured_fc) : null, premium_fc: form.premium_fc ? Number(form.premium_fc) : null,
         } : {}),
         ...(form.covernote_number || form.covernote_expiry ? {
@@ -729,7 +755,7 @@ export default function NewPolicy() {
       const { policy_id } = await createPolicy(token, payload)
 
       // Remember which policy came out of the quote. If this fails the policy still stands.
-      if (quoteId) await linkQuotePolicy(token, quoteId, policy_id).catch((linkErr) => console.error("linkQuotePolicy failed", linkErr))
+      if (quoteId) await linkQuotePolicy(token, quoteId, policy_id).catch(() => { /* the policy stands; the quote just stays unlinked */ })
 
       // The policy now exists. A failing co-assurance row must not surface as "Gagal membuat
       // polis" — resubmitting would try to create the policy a second time.
@@ -745,8 +771,7 @@ export default function NewPolicy() {
               premium_share:     rawIDR(ca.premium_share) || undefined,
               commission_rate:   parseFloat(ca.commission_rate) || undefined,
             })
-          } catch (caErr) {
-            console.error("addCoassuranceParticipant failed", caErr)
+          } catch {
             caFailed++
           }
         }
@@ -776,7 +801,6 @@ export default function NewPolicy() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar /><MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -815,33 +839,6 @@ export default function NewPolicy() {
                   <Flex flexDir="column" gap="16px">
                   <Section title="Identitas Polis">
                     <Flex flexDir="column" gap="16px">
-
-                      {/* Endorsement toggle */}
-                      {/* <Flex
-                        align="center" justify="space-between" px="14px" py="10px"
-                        bg={isEndorsement ? "#FEF3C7" : "#F8FAFC"}
-                        borderRadius="8px" border="1px solid"
-                        borderColor={isEndorsement ? "#FDE68A" : "#E2E8F0"}
-                      >
-                        <Flex flexDir="column" gap="1px">
-                          <Text fontSize="14px" fontWeight="semibold" color={isEndorsement ? "#92400E" : "#1C2833"}>
-                            Endorsement
-                          </Text>
-                          <Text fontSize="13px" color={isEndorsement ? "#B45309" : "#94A3B8"}>
-                            {isEndorsement
-                              ? "Item coverage tidak tersedia untuk endorsement"
-                              : "Aktifkan jika ini adalah endorsement polis"}
-                          </Text>
-                        </Flex>
-                        <Switch.Root
-                          checked={isEndorsement}
-                          onCheckedChange={(e) => setIsEndorsement(e.checked)}
-                          colorPalette="yellow" size="sm"
-                        >
-                          <Switch.HiddenInput />
-                          <Switch.Control />
-                        </Switch.Root>
-                      </Flex> */}
 
                       {/* Customer — show combobox OR selected card */}
                       <FField label="Nasabah" required>
@@ -959,6 +956,8 @@ export default function NewPolicy() {
                             align="center" gap="6px" mt="2px" px="10px" py="7px"
                             bg="#FFFBEB" border="1px solid" borderColor="#FDE68A" borderRadius="6px"
                             cursor="pointer" onClick={applyPrefixHint} _hover={{ bg: "#FEF3C7" }}
+                            role="button" tabIndex={0}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); applyPrefixHint() } }}
                           >
                             <LuZap size={11} color="#D97706" />
                             <Text fontSize="13px" color="#92400E">
@@ -1300,7 +1299,7 @@ export default function NewPolicy() {
                           bg="#EFF6FF" border="1px solid" borderColor="#BFDBFE"
                           w={{ base: "100%", sm: "auto" }} minW={{ sm: "240px" }} gap="16px"
                         >
-                          <Text fontSize="14px" color="#1D4ED8" fontWeight="semibold">Tagihan Nasabah</Text>
+                          <Text fontSize="14px" color="#1D4ED8" fontWeight="semibold">Tagihan Nasabah (perkiraan)</Text>
                           <Text fontSize="15px" color="#1D4ED8" fontWeight="bold">
                             Rp {customerPremiumAmount.toLocaleString("id-ID")}
                           </Text>
@@ -1776,7 +1775,9 @@ export default function NewPolicy() {
                   align="center" gap="10px" px="12px" py="10px"
                   borderRadius="8px" border="1px solid" borderColor="#E2E8F0"
                   cursor="pointer"
+                  role="checkbox" aria-checked={covForm.count_in_tsi} tabIndex={0}
                   onClick={() => setCovForm(f => ({ ...f, count_in_tsi: !f.count_in_tsi }))}
+                  onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setCovForm(f => ({ ...f, count_in_tsi: !f.count_in_tsi })) } }}
                 >
                   <Box
                     w="16px" h="16px" borderRadius="4px" flexShrink={0}
@@ -1951,7 +1952,6 @@ export default function NewPolicy() {
         </Dialog.Positioner>
       </Dialog.Root>
 
-      <MobileBottomNav />
     </Box>
   )
 }

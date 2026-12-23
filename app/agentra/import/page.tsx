@@ -1,6 +1,6 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Table, Text } from "@chakra-ui/react"
 import { Suspense, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -10,7 +10,7 @@ import {
   downloadImportTemplate, previewImport, runImport,
   type ImportKind, type ImportPreviewResult, type ImportResult,
 } from "@/lib/api/imports"
-import { errorMessage, saveBlob } from "@/lib/api/client"
+import { errorMessage, saveBlob, requireSession } from "@/lib/api/client"
 import { fmtFileSize, fmtIDR } from "@/lib/format"
 
 const KINDS: { key: ImportKind; label: string; hint: string; next: string; nextLabel: string }[] = [
@@ -54,7 +54,7 @@ function ImportData() {
 
   function authed(): string | null {
     const token = getAccessToken()
-    if (!token) router.push("/login")
+    if (!token) requireSession()
     return token
   }
 
@@ -73,21 +73,28 @@ function ImportData() {
     }
   }
 
+  // Only the most recently picked file may show its preview; "Jalankan" uploads the picked file, so the two must match (FF-16).
+  const pickId = useRef(0)
+
   async function pick(f: File | null) {
+    const id = ++pickId.current
     setPreview(null)
     setResult(null)
     setError(null)
+    if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setError("Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)."); return }
+    if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError("File terlalu besar. Maksimal 10 MB."); return }
     setFile(f)
     if (!f) return
     const token = authed()
     if (!token) return
     setBusy("preview")
     try {
-      setPreview(await previewImport(token, kind, f))
+      const p = await previewImport(token, kind, f)
+      if (pickId.current === id) setPreview(p)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Gagal memeriksa file"))
+      if (pickId.current === id) setError(errorMessage(err, "Gagal memeriksa file"))
     } finally {
-      setBusy(null)
+      if (pickId.current === id) setBusy(null)
     }
   }
 
@@ -109,8 +116,6 @@ function ImportData() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -300,10 +305,11 @@ function ImportData() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
     </Box>
   )
 }
+
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024
 
 export default function ImportDataPage() {
   return (

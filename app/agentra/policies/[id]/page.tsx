@@ -1,9 +1,10 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { LazyPanel } from "@/components/ui/LazyPanel"
+import { TopBar } from "@/components/layout"
 import { Avatar, Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { useParams, useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   LuArrowLeft, LuPencil, LuCalendar, LuCreditCard, LuMessageSquare,
   LuPhone, LuMail, LuFileText, LuUser, LuCircleCheck, LuTrash2, LuPlus,
@@ -41,8 +42,9 @@ import { TravelAssistButton } from "@/components/risk-details/TravelAssistButton
 import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
 import { CALC_METHOD_LABELS, changeFields, newChange, validateChange, type ChangeInfo, type EndorsementCalcMethod } from "@/lib/api/policy-change"
 import { PolicySubAgent } from "@/components/sub-agents"
-import { errorMessage, errorStatus } from "@/lib/api/client"
-import { getInitials, localISODate, whatsappUrl } from "@/lib/format"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
+import { daysUntilLocal, fmtDateID, getInitials, localISODate, sumPct, whatsappUrl } from "@/lib/format"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
 
 // Optional money fields in the endorsement/koreksi forms: an emptied field means 0
@@ -72,7 +74,7 @@ function isFirePolicy(offersClass?: boolean): boolean {
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
+  return fmtDateID(iso)
 }
 
 function formatDateTime(iso: string) {
@@ -89,9 +91,8 @@ function formatIDR(raw: string): string {
   return raw.replace(/\D/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
-function daysUntil(iso: string) {
-  return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)
-}
+// Calendar-day arithmetic (FF-13): the last day of cover still counts as in force.
+const daysUntil = daysUntilLocal
 
 const lbl = { color: "#94A3B8", fontSize: "13px", fontWeight: "semibold", letterSpacing: "0.05em" } as const
 
@@ -247,6 +248,7 @@ function RiskLocationCascadeFields({ value, onChange }: {
 export default function PolicyDetail() {
   const productCatalog = useProductOptions()
   const router = useRouter()
+  const { confirm, dialog: confirmDialog } = useConfirm()
   const { id } = useParams<{ id: string }>()
 
   const [policy, setPolicy]   = useState<ApiPolicyDetail | null>(null)
@@ -282,6 +284,10 @@ export default function PolicyDetail() {
   const [covSaving, setCovSaving]           = useState(false)
   const [covError, setCovError]             = useState<string | null>(null)
   const [covToDelete, setCovToDelete]       = useState<ApiCoverageItem | null>(null)
+  // Coverage items are saved the moment they are added/edited/deleted (each issues its own change record and
+  // note), not when the surrounding Endorsement/Koreksi dialog is saved. Counts them so the dialog can say so
+  // and stop offering a "Batal" that cannot undo them (FF-01).
+  const [itemOpsDone, setItemOpsDone]         = useState(0)
   // Why a coverage item is being added / changed / removed: a correction or an insurer endorsement.
   const [covChange, setCovChange]             = useState<ChangeInfo>(() => newChange())
   const [covDeleteChange, setCovDeleteChange] = useState<ChangeInfo>(() => newChange())
@@ -335,6 +341,10 @@ export default function PolicyDetail() {
   const [deleteDialog, setDeleteDialog]   = useState(false)
   const [deleting, setDeleting]           = useState(false)
   const [deleteError, setDeleteError]     = useState<string | null>(null)
+  // The policy number has to be typed to enable the permanent delete (FF-12).
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  // Sections that failed to load, shown as a banner so an empty list is never mistaken for "no data" (FF-17).
+  const [loadIssues, setLoadIssues] = useState<string[]>([])
 
   const [actionError, setActionError]     = useState<string | null>(null)
 
@@ -361,16 +371,24 @@ export default function PolicyDetail() {
     return (s > 0 && r > 0) ? Math.round(s * r / 1000) : null
   }, [covForm.sum_insured, covForm.rate_permille])
 
+  const flagIssue = useCallback((name: string, failed: boolean) => {
+    setLoadIssues((prev) => failed ? (prev.includes(name) ? prev : [...prev, name]) : prev.filter((n) => n !== name))
+  }, [])
+
+  const caRequest = useRef(0)
   const loadCoassurance = useCallback(async () => {
     const token = getAccessToken()
     if (!token) return
+    const requestId = ++caRequest.current
     setCaLoading(true)
     try {
       const res = await getCoassurance(token, id)
+      if (caRequest.current !== requestId) return
       setCoassurances(Array.isArray(res.data) ? res.data : [])
-    } catch (err) { console.error('loadCoassurance failed', err) }
-    finally { setCaLoading(false) }
-  }, [id])
+      flagIssue('ko-asuransi', false)
+    } catch { if (caRequest.current === requestId) flagIssue('ko-asuransi', true) }
+    finally { if (caRequest.current === requestId) setCaLoading(false) }
+  }, [id, flagIssue])
 
   // Only touches state setters, so it is stable and safe to call from the mount effect's callbacks.
   const applyCoverages = useCallback((data: { items?: ApiCoverageItem[]; total_sum_insured?: number; total_premium?: number }) => {
@@ -393,7 +411,8 @@ export default function PolicyDetail() {
     try {
       const data = await getPolicyLogs(token, id)
       setLogs(Array.isArray(data.data) ? data.data : [])
-    } catch (err) { console.error('loadLogs failed', err) }
+      flagIssue('riwayat', false)
+    } catch { flagIssue('riwayat', true) }
   }
 
   async function loadCoverages() {
@@ -401,21 +420,22 @@ export default function PolicyDetail() {
     if (!token) return
     try {
       applyCoverages(await getCoverages(token, id))
-    } catch (err) { console.error('loadCoverages failed', err) }
+      flagIssue('item pertanggungan', false)
+    } catch { flagIssue('item pertanggungan', true) }
   }
 
   /** After a schedule / billing panel changed something: policy figures, coverage items and the timeline. */
   function reloadAll() {
     const token = getAccessToken()
     if (!token) return
-    getPolicyDetail(token, id).then(setPolicy).catch(() => {})
+    getPolicyDetail(token, id).then(setPolicy).catch(() => flagIssue('data polis', true))
     loadCoverages()
     loadLogs()
   }
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     let cancelled = false
     getPolicyDetail(token, id)
@@ -432,20 +452,22 @@ export default function PolicyDetail() {
 
     getCoverages(token, id)
       .then((data) => { if (!cancelled) applyCoverages(data) })
-      .catch((err) => console.error('loadCoverages failed', err))
+      .catch(() => { if (!cancelled) flagIssue('item pertanggungan', true) })
       .finally(() => { if (!cancelled) setCoverageLoading(false) })
 
     getPolicyLogs(token, id)
       .then((data) => { if (!cancelled) setLogs(Array.isArray(data.data) ? data.data : []) })
-      .catch((err) => console.error('loadLogs failed', err))
+      .catch(() => { if (!cancelled) flagIssue('riwayat', true) })
       .finally(() => { if (!cancelled) setLogsLoading(false) })
 
     return () => { cancelled = true }
-  }, [id, router, loadCoassurance, applyCoverages])
+  }, [id, router, loadCoassurance, applyCoverages, flagIssue])
 
   async function markRenewed() {
     const token = getAccessToken()
     if (!token || !policy) return
+    // Marking renewed stops the renewal reminders, so it must be deliberate (FF-31).
+    if (!(await confirm({ title: 'Tandai polis sudah diperbarui?', message: `Pengingat perpanjangan untuk polis ${policy.policy_number} akan berhenti.`, confirmLabel: 'Ya, tandai' }))) return
     setActionLoading("renewed")
     setActionError(null)
     try {
@@ -453,7 +475,6 @@ export default function PolicyDetail() {
       setPolicy((p) => p ? { ...p, renewal_status: "renewed" } : p)
       loadLogs()
     } catch (err: unknown) {
-      console.error('markRenewed failed', err)
       setActionError(errorMessage(err, 'Gagal menandai polis sebagai diperbarui'))
     }
     setActionLoading(null)
@@ -492,7 +513,6 @@ export default function PolicyDetail() {
       setFuDialog(false)
       loadLogs()
     } catch (err: unknown) {
-      console.error('logFollowUp failed', err)
       setFuError(errorMessage(err, 'Gagal mencatat follow-up'))
     }
     setActionLoading(null)
@@ -528,7 +548,7 @@ export default function PolicyDetail() {
     setEndorseError(null)
     setEndorseRef({ endorsement_number: '', effective_date: '', calc_method: 'pro_rata' })
     setEndorseKey(k => k + 1)
-    setEndorseDialog(true)
+    setItemOpsDone(0); setEndorseDialog(true)
   }
 
   async function handleEndorse() {
@@ -555,7 +575,8 @@ export default function PolicyDetail() {
         biaya_polis:         moneyField(endorseForm.biaya_polis),
         diskon:              moneyField(endorseForm.diskon),
         commission_rate:     Number(endorseForm.commission_rate),
-        commission_tax_rate: taxRatePct > 0 ? taxRatePct / 100 : undefined,
+        // Always sent: 0% (e.g. an SKB exemption) must overwrite the old rate, not be dropped from the JSON (FF-04).
+        commission_tax_rate: taxRatePct / 100,
         construction_class:  isFireProduct
           ? (endorseForm.construction_class as "I" | "II" | "III" | null) || null
           : null,
@@ -616,7 +637,7 @@ export default function PolicyDetail() {
     setKoreksiReason('')
     setKoreksiCustomer(null)
     setKoreksiKey(k => k + 1)
-    setKoreksiDialog(true)
+    setItemOpsDone(0); setKoreksiDialog(true)
   }
 
   async function handleKoreksi() {
@@ -659,7 +680,8 @@ export default function PolicyDetail() {
         biaya_polis:         moneyField(koreksiFo.biaya_polis),
         diskon:              moneyField(koreksiFo.diskon),
         commission_rate:     Number(koreksiFo.commission_rate),
-        commission_tax_rate: taxRatePct > 0 ? taxRatePct / 100 : undefined,
+        // Always sent: 0% (e.g. an SKB exemption) must overwrite the old rate, not be dropped from the JSON (FF-04).
+        commission_tax_rate: taxRatePct / 100,
         construction_class:  isFireProduct
           ? (koreksiFo.construction_class as "I" | "II" | "III" | null) || null
           : null,
@@ -745,6 +767,7 @@ export default function PolicyDetail() {
         }, changeFields(covChange))
       }
       await loadCoverages()
+      setItemOpsDone((n) => n + 1)
       setCovDialog({ open: false, editing: null })
       setCovForm({ coverage_type: 'bangunan', coverage_label: '', sum_insured: '', rate_permille: '', count_in_tsi: true })
     } catch (err: unknown) {
@@ -768,9 +791,9 @@ export default function PolicyDetail() {
     try {
       await deleteCoverage(token, id, covToDelete.coverage_id, changeFields(covDeleteChange))
       await loadCoverages()
+      setItemOpsDone((n) => n + 1)
       setCovToDelete(null)
     } catch (err: unknown) {
-      console.error('handleDeleteCoverage failed', err)
       setCovDeleteError(errorMessage(err, 'Gagal menghapus coverage'))
     }
     finally { setCovDeleting(false) }
@@ -804,6 +827,14 @@ export default function PolicyDetail() {
       setCaEditError('Nama ko-insurer dan share % wajib diisi')
       return
     }
+    // Participants are saved one at a time, so the total can only be capped here (it reaches 100% as the last one is added).
+    const share = parseFloat(caEditForm.share_percent)
+    const others = coassurances.filter((c) => c.coassurance_id !== editingCaItem?.coassurance_id)
+    const leaders = others.filter((c) => Boolean(c.is_leader)).length + (caEditForm.is_leader ? 1 : 0)
+    const total = sumPct([share, ...others.map((c) => parseFloat(c.share_percent))])
+    if (!(share > 0 && share <= 100)) { setCaEditError('Share harus lebih dari 0% dan paling besar 100%'); return }
+    if (total > 100) { setCaEditError(`Total share menjadi ${total}%, tidak boleh lebih dari 100%`); return }
+    if (leaders > 1) { setCaEditError('Hanya boleh satu leader'); return }
     const token = getAccessToken()
     if (!token) return
     setCaEditSaving(true)
@@ -842,7 +873,6 @@ export default function PolicyDetail() {
       await loadCoassurance()
       setCaToDelete(null)
     } catch (err: unknown) {
-      console.error('handleDeleteCoassurance failed', err)
       setCaDeleteError(errorMessage(err, 'Gagal menghapus koassurance'))
     }
     finally { setCaDeleting(false) }
@@ -850,12 +880,12 @@ export default function PolicyDetail() {
 
   const shell = (children: React.ReactNode) => (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar /><MobileHeader />
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}><TopBar title="Detail Polis" /></Box>
         {children}
       </Box>
-      <MobileBottomNav />
+
+      {confirmDialog}
 
       {/* ── Add / Edit coverage dialog ───────────────────────────────────── */}
       <Dialog.Root
@@ -879,6 +909,7 @@ export default function PolicyDetail() {
                   </Text>
                   <SearchSelect
                     value={covForm.coverage_type}
+                    ariaLabel="Kategori item pertanggungan"
                     onChange={(v) => setCovForm((f) => ({ ...f, coverage_type: v as ApiCoverageType }))}
                     options={(Object.entries(COVERAGE_TYPE_LABELS) as [ApiCoverageType, string][]).map(([value, label]) => ({ value, label }))}
                   />
@@ -937,7 +968,9 @@ export default function PolicyDetail() {
                   align="center" gap="10px" px="12px" py="10px"
                   borderRadius="8px" border="1px solid" borderColor="#E2E8F0"
                   cursor="pointer"
+                  role="checkbox" aria-checked={covForm.count_in_tsi} tabIndex={0}
                   onClick={() => setCovForm(f => ({ ...f, count_in_tsi: !f.count_in_tsi }))}
+                  onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setCovForm(f => ({ ...f, count_in_tsi: !f.count_in_tsi })) } }}
                 >
                   <Box
                     w="16px" h="16px" borderRadius="4px" flexShrink={0}
@@ -996,12 +1029,21 @@ export default function PolicyDetail() {
           <Dialog.Content bg="white" borderRadius="12px" maxW="800px" w="95vw" shadow="xl">
             <Dialog.Header px="24px" pt="24px" pb="0" borderBottom="1px solid" borderColor="#E2E8F0">
               <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold" pb="16px">
-                Catat Endosemen
+                Endosemen Data Polis
               </Dialog.Title>
             </Dialog.Header>
 
             <Dialog.Body px="24px" py="20px" maxH="68vh" overflowY="auto">
               <Flex flexDir="column" gap="20px">
+
+                {itemOpsDone > 0 && (
+                  <Box bg="#FEF3C7" border="1px solid" borderColor="#FCD34D" borderRadius="8px" px="12px" py="10px" role="status">
+                    <Text color="#78350F" fontSize="14px" fontWeight="semibold">
+                      {itemOpsDone} perubahan item pertanggungan sudah tersimpan dan tidak ikut dibatalkan.
+                    </Text>
+                    <Text color="#92400E" fontSize="13px">Item pertanggungan langsung tersimpan saat Anda menekan Simpan di jendela item.</Text>
+                  </Box>
+                )}
 
                 {/* ── Item Pertanggungan ── */}
                 <Box>
@@ -1392,7 +1434,7 @@ export default function PolicyDetail() {
                 disabled={endorseSaving}
                 onClick={() => { setEndorseDialog(false); setEndorseError(null) }}
               >
-                Batal
+                {itemOpsDone > 0 ? "Tutup" : "Batal"}
               </Button>
               <Button
                 flex="1" bg="#D97706" color="white" fontSize="15px" borderRadius="8px"
@@ -1468,6 +1510,15 @@ export default function PolicyDetail() {
                 </Box>
 
                 <Box h="1px" bg="#E2E8F0" />
+
+                {itemOpsDone > 0 && (
+                  <Box bg="#FEF3C7" border="1px solid" borderColor="#FCD34D" borderRadius="8px" px="12px" py="10px" role="status">
+                    <Text color="#78350F" fontSize="14px" fontWeight="semibold">
+                      {itemOpsDone} perubahan item pertanggungan sudah tersimpan dan tidak ikut dibatalkan.
+                    </Text>
+                    <Text color="#92400E" fontSize="13px">Item pertanggungan langsung tersimpan saat Anda menekan Simpan di jendela item.</Text>
+                  </Box>
+                )}
 
                 {/* ── Item Pertanggungan ── */}
                 <Box>
@@ -1816,7 +1867,7 @@ export default function PolicyDetail() {
                 disabled={koreksiSaving}
                 onClick={() => { setKoreksiDialog(false); setKoreksiError(null) }}
               >
-                Batal
+                {itemOpsDone > 0 ? "Tutup" : "Batal"}
               </Button>
               <Button
                 flex="1" bg="#1D4ED8" color="white" fontSize="15px" borderRadius="8px"
@@ -1854,8 +1905,16 @@ export default function PolicyDetail() {
                   Anda yakin ingin menghapus polis{" "}
                   <Text as="span" fontWeight="bold" color="#1C2833">{policy?.policy_number}</Text>?{" "}
                   Untuk polis yang dibatalkan atau lapse, gunakan{" "}
-                  <Text as="span" fontWeight="semibold">Ubah Status Perpanjangan → Dibatalkan</Text> sebagai gantinya.
+                  <Text as="span" fontWeight="semibold">Batalkan Polis</Text> di bagian Tagihan sebagai gantinya.
                 </Text>
+                <Box>
+                  <Text fontSize="14px" color="#1C2833" mb="6px">Ketik nomor polis untuk melanjutkan:</Text>
+                  <Input
+                    value={deleteConfirmText} onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder={policy?.policy_number} aria-label="Ketik nomor polis untuk konfirmasi hapus"
+                    autoComplete="off" disabled={deleting}
+                  />
+                </Box>
                 {deleteError && <Text fontSize="13px" color="#DC2626">{deleteError}</Text>}
               </Flex>
             </Dialog.Body>
@@ -1871,6 +1930,7 @@ export default function PolicyDetail() {
               <Button
                 flex="1" bg="#DC2626" color="white" fontSize="15px" borderRadius="8px"
                 loading={deleting} loadingText="Menghapus..."
+                disabled={deleteConfirmText.trim().toLowerCase() !== (policy?.policy_number ?? '').trim().toLowerCase()}
                 _hover={{ bg: "#B91C1C" }}
                 onClick={handleDeletePolicy}
               >
@@ -2195,6 +2255,7 @@ export default function PolicyDetail() {
     )
   }
 
+  const caTotalPct = sumPct(coassurances.map((c) => parseFloat(c.share_percent)))
   const days = daysUntil(policy.coverage_end)
   const renewalStatusCfg = {
     pending:   { bg: "#FEF3C7", color: "#D97706", label: "Pending" },
@@ -2215,12 +2276,12 @@ export default function PolicyDetail() {
   const netCommissionAmount = policy.net_commission_amount != null ? Number(policy.net_commission_amount) : (commissionAmount - commissionTaxAmount)
 
   return shell(
-    <Flex flexDir="column" gap="24px" p="32px">
+    <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
       {/* Page header */}
       <Flex align="center" justify="space-between">
         <Flex align="center" gap="12px">
-          <Button size="sm" variant="ghost" color="#64748B" onClick={() => router.back()} px="0">
+          <Button size="sm" variant="ghost" color="#64748B" onClick={() => router.back()} px="0" aria-label="Kembali">
             <LuArrowLeft size={16} />
           </Button>
           <Box p="8px" bg="#EFF6FF" borderRadius="10px" color="#1D4ED8"><LuFileText size={20} /></Box>
@@ -2241,9 +2302,19 @@ export default function PolicyDetail() {
         </Flex>
       </Flex>
 
-      <Flex gap="24px" align="flex-start">
+      {loadIssues.length > 0 && (
+        <Flex align="center" justify="space-between" gap="12px" flexWrap="wrap" bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" px="16px" py="12px" role="alert">
+          <Text color="#991B1B" fontSize="15px">
+            Gagal memuat {loadIssues.join(', ')}. Daftar yang kosong di bawah belum tentu berarti tidak ada data.
+          </Text>
+          <Button size="sm" variant="outline" borderColor="#FCA5A5" color="#991B1B" onClick={reloadAll}>Muat ulang</Button>
+        </Flex>
+      )}
+
+      {/* Two columns from lg; stacked below it, with the actions column first so it is reachable on a phone (FF-05). */}
+      <Flex gap="24px" align="flex-start" flexDir={{ base: "column", lg: "row" }}>
         {/* ── Left column ── */}
-        <Flex flexDir="column" gap="16px" flex="1">
+        <Flex flexDir="column" gap="16px" flex="1" minW={0} w={{ base: "100%", lg: "auto" }} order={{ base: 2, lg: 1 }}>
 
           {/* Detail Polis */}
           <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
@@ -2278,7 +2349,9 @@ export default function PolicyDetail() {
                 <Text color="#1C2833" fontSize="15px">{formatDate(policy.coverage_start)} – {formatDate(policy.coverage_end)}</Text>
                 {days > 0
                   ? <Text color="#3B82F6" fontSize="13px">Sisa {days} hari</Text>
-                  : <Text color="#DC2626" fontSize="13px">Sudah berakhir {Math.abs(days)} hari lalu</Text>
+                  : days === 0
+                    ? <Text color="#D97706" fontSize="13px">Berakhir hari ini</Text>
+                    : <Text color="#DC2626" fontSize="13px">Sudah berakhir {Math.abs(days)} hari lalu</Text>
                 }
               </Flex>
             </Flex>
@@ -2382,7 +2455,7 @@ export default function PolicyDetail() {
               {/* Empty state */}
               {!coverageLoading && coverages.length === 0 && (
                 <Flex px="16px" py="20px" align="center" justify="center">
-                  <Text color="#64748B" fontSize="15px">Belum ada item coverage. Klik &quot;+ Tambah Item&quot; untuk mulai.</Text>
+                  <Text color="#64748B" fontSize="15px">Belum ada item pertanggungan. Tambahkan lewat Endosemen Data Polis atau Koreksi Data.</Text>
                 </Flex>
               )}
 
@@ -2498,7 +2571,7 @@ export default function PolicyDetail() {
             </>
           )}
           {riskGroup === "motor" && <VehiclesPanel policyId={policy.policy_id} cancelled={policy.renewal_status === "cancelled"} onChanged={reloadAll} />}
-          <PartiesPanel policyId={policy.policy_id} cancelled={policy.renewal_status === "cancelled"} onChanged={reloadAll} />
+          <LazyPanel><PartiesPanel policyId={policy.policy_id} cancelled={policy.renewal_status === "cancelled"} onChanged={reloadAll} /></LazyPanel>
 
           <PaymentsPanel
             policy={{ id: policy.policy_id, number: policy.policy_number, cancelled: policy.renewal_status === "cancelled" }}
@@ -2506,7 +2579,7 @@ export default function PolicyDetail() {
             onChanged={() => {
               loadLogs()
               const token = getAccessToken()
-              if (token) getPolicyDetail(token, id).then(setPolicy).catch(() => {})
+              if (token) getPolicyDetail(token, id).then(setPolicy).catch(() => flagIssue('data polis', true))
             }}
           />
 
@@ -2519,21 +2592,21 @@ export default function PolicyDetail() {
             refreshKey={`${policy.updated_at ?? ""}|${coverages.map((c) => `${c.coverage_id}:${c.sum_insured}:${c.rate_permille}`).join(",")}`}
           />
 
-          <PolicyMessagesPanel
+          <LazyPanel><PolicyMessagesPanel
             policy={{ id: policy.policy_id, number: policy.policy_number }}
             customer={{ id: policy.customer?.customer_id ?? policy.customer_id, name: policy.customer_name }}
             canSend={!!(policy.customer?.personal_whatsapp ?? policy.customer?.pic_whatsapp)}
             onChanged={loadLogs}
-          />
+          /></LazyPanel>
 
-          <ClaimsPanel
+          <LazyPanel><ClaimsPanel
             policy={{ id: policy.policy_id, number: policy.policy_number, coverage_start: policy.coverage_start, coverage_end: policy.coverage_end, cancelled: policy.renewal_status === "cancelled" }}
             onChanged={loadLogs}
-          />
+          /></LazyPanel>
 
-          <TasksPanel link={{ policy_id: policy.policy_id, label: policy.policy_number }} />
+          <LazyPanel><TasksPanel link={{ policy_id: policy.policy_id, label: policy.policy_number }} /></LazyPanel>
 
-          <DocumentsPanel policy={{ id: policy.policy_id, number: policy.policy_number }} onChanged={loadLogs} />
+          <LazyPanel><DocumentsPanel policy={{ id: policy.policy_id, number: policy.policy_number }} onChanged={loadLogs} /></LazyPanel>
 
           {/* Follow-up Log */}
           <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
@@ -2614,7 +2687,7 @@ export default function PolicyDetail() {
                         )}
                         {!isCorrection && (typeof meta.endorsement_number === "string" || typeof meta.effective_date === "string") && (
                           <Text color="#64748B" fontSize="13px">
-                            {typeof meta.endorsement_number === "string" && `No. endorsemen ${meta.endorsement_number}`}
+                            {typeof meta.endorsement_number === "string" && `No. endosemen ${meta.endorsement_number}`}
                             {typeof meta.endorsement_number === "string" && typeof meta.effective_date === "string" && " · "}
                             {typeof meta.effective_date === "string" && `efektif ${formatDate(meta.effective_date)}`}
                           </Text>
@@ -2637,12 +2710,12 @@ export default function PolicyDetail() {
         </Flex>
 
         {/* ── Right column ── */}
-        <Flex flexDir="column" gap="16px" w="280px" flexShrink={0}>
+        <Flex flexDir="column" gap="16px" w={{ base: "100%", lg: "280px" }} flexShrink={0} order={{ base: 1, lg: 2 }}>
 
           {/* Days to expiry + actions */}
           <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="20px" textAlign="center">
             <Text color="#64748B" fontSize="13px" fontWeight="bold" letterSpacing="0.08em" mb="12px">
-              {days >= 0 ? "HARI MENUJU EXPIRY" : "SUDAH BERAKHIR"}
+              {days > 0 ? "HARI MENUJU EXPIRY" : days === 0 ? "BERAKHIR HARI INI" : "SUDAH BERAKHIR"}
             </Text>
             <Text color={days < 0 ? "#DC2626" : "#0D1B3E"} fontSize="52px" fontWeight="bold" lineHeight="1">
               {Math.abs(days)}
@@ -2675,7 +2748,7 @@ export default function PolicyDetail() {
                 _hover={{ bg: "#FFFBEB" }}
                 onClick={openEndorseDialog}
               >
-                <LuClipboard size={13} /> Catat Endosemen
+                <LuClipboard size={13} /> Endosemen Data Polis
               </Button>
               <Button
                 w="100%" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" gap="6px"
@@ -2700,7 +2773,7 @@ export default function PolicyDetail() {
               <Button
                 w="100%" variant="outline" borderColor="#FECACA" color="#DC2626" fontSize="14px" gap="6px"
                 _hover={{ bg: "#FEF2F2" }}
-                onClick={() => { setDeleteError(null); setDeleteDialog(true) }}
+                onClick={() => { setDeleteError(null); setDeleteConfirmText(''); setDeleteDialog(true) }}
               >
                 <LuTrash2 size={13} /> Hapus Polis
               </Button>
@@ -2813,10 +2886,10 @@ export default function PolicyDetail() {
                     <Flex justify="flex-end" mt="4px">
                       <Box
                         px="8px" py="2px" borderRadius="full" fontSize="13px" fontWeight="semibold"
-                        bg={Math.abs(coassurances.reduce((s, c) => s + parseFloat(c.share_percent), 0) - 100) < 0.01 ? "#DCFCE7" : "#FEF3C7"}
-                        color={Math.abs(coassurances.reduce((s, c) => s + parseFloat(c.share_percent), 0) - 100) < 0.01 ? "#16A34A" : "#D97706"}
+                        bg={caTotalPct === 100 ? "#DCFCE7" : "#FEF3C7"}
+                        color={caTotalPct === 100 ? "#16A34A" : "#D97706"}
                       >
-                        Total: {coassurances.reduce((s, c) => s + parseFloat(c.share_percent), 0).toFixed(1)}%
+                        Total: {caTotalPct}%
                       </Box>
                     </Flex>
                   )}

@@ -43,7 +43,7 @@ export const REPORT_DEFS: ReportDef[] = [
     key: "accumulation", label: "Akumulasi Risiko", description: "Nilai pertanggungan aktif per kawasan, kota, kecamatan atau zona gempa — konsentrasi risiko banjir / gempa / kebakaran merambat.",
     groupBy: [{ value: "area", label: "Kawasan" }, { value: "city", label: "Kota" }, { value: "district", label: "Kecamatan" }, { value: "eq_zone", label: "Zona gempa" }],
   },
-  { key: "endorsements", label: "Endorsemen & Nota", description: "Nota debit / kredit endorsemen dan pembatalan, dengan komisinya.", year: true, month: true, insurer: true },
+  { key: "endorsements", label: "Endosemen & Nota", description: "Nota debit / kredit endosemen dan pembatalan, dengan komisinya.", year: true, month: true, insurer: true },
   { key: "statement", label: "Rekening Koran", description: "Semua nota yang ditagih ke satu nasabah atau grup perusahaan, dengan sisa tagihannya.", customer: true },
 ]
 

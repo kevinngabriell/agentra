@@ -2,11 +2,37 @@ export function fmtIDR(n: number): string {
   return "Rp " + Math.round(n).toLocaleString("id-ID")
 }
 
+const idNumber1 = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 })
+
+/** "Rp 1,5 jt" / "Rp 2 M" / "-Rp 3 rb": Indonesian decimal comma, negatives are abbreviated too. */
 export function fmtIDRCompact(n: number): string {
-  if (n >= 1_000_000_000) return `Rp ${(n / 1_000_000_000).toFixed(1)} M`
-  if (n >= 1_000_000) return `Rp ${(n / 1_000_000).toFixed(1)} jt`
-  if (n >= 1_000) return `Rp ${Math.round(n / 1_000)} rb`
-  return fmtIDR(n)
+  const sign = n < 0 ? "-" : ""
+  const abs = Math.abs(n)
+  if (abs >= 1_000_000_000) return `${sign}Rp ${idNumber1.format(abs / 1_000_000_000)} M`
+  if (abs >= 1_000_000) return `${sign}Rp ${idNumber1.format(abs / 1_000_000)} jt`
+  if (abs >= 1_000) return `${sign}Rp ${Math.round(abs / 1_000)} rb`
+  return sign + fmtIDR(abs)
+}
+
+/**
+ * Parses a number typed the Indonesian way: "." groups thousands, "," is the decimal mark
+ * ("15.750,5" → 15750.5). A lone "." followed by exactly 3 digits is thousands ("15.750" → 15750);
+ * otherwise it is a decimal point ("15750.5"). Returns null for empty, non-numeric or ≤ 0 input.
+ */
+export function parseDecimalID(v: string): number | null {
+  const t = v.trim().replace(/\s/g, "")
+  if (!t || !/^\d[\d.,]*$/.test(t)) return null
+  let s: string
+  if (t.includes(",")) s = t.replace(/\./g, "").replace(",", ".")
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) s = t.replace(/\./g, "")
+  else s = t
+  const n = Number(s)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/** Sums percentages without float noise (33.3 + 33.3 + 33.4 → 100). */
+export function sumPct(values: number[]): number {
+  return Math.round(values.reduce((s, v) => s + v, 0) * 100) / 100
 }
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -37,6 +63,25 @@ export function shiftMonth(month: string, delta: number): string {
 export function monthLabel(month: string): string {
   const [y, m] = month.split("-").map(Number)
   return new Date(y, m - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" })
+}
+
+/** "2026-12-31" → "31 Des 2026" (calendar date, no time-zone shift); "—" for empty or invalid input. */
+export function fmtDateID(iso: string | null | undefined, opts: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short", year: "numeric" }): string {
+  if (!iso) return "—"
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number)
+  if (!y || !m || !d) return "—"
+  return new Date(y, m - 1, d).toLocaleDateString("id-ID", opts)
+}
+
+/**
+ * Whole calendar days from today (local) to the date: 0 = today, negative = already past.
+ * Compares calendar dates, so a policy ending today is still in force all day (FF-13).
+ */
+export function daysUntilLocal(iso: string, now: Date = new Date()): number {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number)
+  const end = new Date(y, m - 1, d)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((end.getTime() - today.getTime()) / 86_400_000)
 }
 
 /** Adds whole years/days to a "YYYY-MM-DD" date without any time-zone drift. */
@@ -93,3 +138,24 @@ export function toApiPhone(input: string): string {
   const d = localPhoneDigits(input)
   return d ? `62${d}` : ""
 }
+
+// ── Masking (list views and pickers; full values belong on detail pages) ─────
+
+export function maskId(value: string | null | undefined): string {
+  if (!value || value === "—" || value.length <= 8) return value ?? "—"
+  return `${value.slice(0, 4)}****${value.slice(-4)}`
+}
+
+export function maskPhone(value: string | null | undefined): string {
+  if (!value || value === "—") return "—"
+  if (value.length <= 4) return value
+  return `${value.slice(0, 3)}***${value.slice(-3)}`
+}
+
+export function maskEmail(value: string | null | undefined): string {
+  if (!value || value === "—") return "—"
+  const at = value.indexOf("@")
+  if (at <= 1) return value
+  return `${value.slice(0, 1)}***${value.slice(at)}`
+}
+

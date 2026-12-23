@@ -240,14 +240,16 @@ export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; on
     const [open, setOpen] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const labels = { salvage: "Salvage", subrogation: "Subrogasi", other: "Lainnya" } as const
+    const { confirm, dialog } = useConfirm()
     async function remove(id: string) {
         const token = getAccessToken()
-        if (!token) return
+        if (!token || !(await confirm({ title: "Hapus pemulihan?", message: "Data salvage/subrogasi ini dihapus permanen.", danger: true, confirmLabel: "Hapus" }))) return
         try { await deleteClaimRecovery(token, claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
     if (!["approved", "partially_paid", "paid"].includes(claim.status) && claim.recoveries.length === 0) return null
     return (
         <Box {...CARD}>
+            {dialog}
             <Title icon={<LuRecycle size={15} />} action={<Button size="xs" variant="outline" fontSize="13px" onClick={() => setOpen(true)}><LuPlus size={12} /> Catat</Button>}>
                 Salvage & Subrogasi
             </Title>

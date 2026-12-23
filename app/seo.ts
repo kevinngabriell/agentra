@@ -19,10 +19,15 @@ export const SITE_URL = resolveSiteUrl();
 export const SITE_NAME = "Agentra";
 
 // Real, deliverable contact details (the old halo@agentra.id mailbox does not exist).
-export const SUPPORT_EMAIL = "kevin@getmovira.com";
-export const SUPPORT_WHATSAPP_E164 = "+628114411307";
-export const SUPPORT_WHATSAPP_DISPLAY = "+62 811-4411-307";
-export const SUPPORT_WHATSAPP_URL = "https://wa.me/628114411307";
+// One source for the WhatsApp number: NEXT_PUBLIC_SUPPORT_WHATSAPP (also used by the in-app help button),
+// with the production number as fallback. The email can be switched to a role alias without a code change.
+const WA_DIGITS = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "") || "628114411307";
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "kevin@getmovira.com";
+export const SUPPORT_WHATSAPP_E164 = `+${WA_DIGITS}`;
+export const SUPPORT_WHATSAPP_DISPLAY = WA_DIGITS.startsWith("62")
+  ? `+62 ${WA_DIGITS.slice(2, 5)}-${WA_DIGITS.slice(5, 9)}-${WA_DIGITS.slice(9)}`
+  : SUPPORT_WHATSAPP_E164;
+export const SUPPORT_WHATSAPP_URL = `https://wa.me/${WA_DIGITS}`;
 
 // Agentra is built by Movira, a software house in Tangerang.
 export const PARENT_NAME = "Movira";

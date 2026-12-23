@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuClock, LuTriangleAlert, LuWallet } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
@@ -62,8 +62,6 @@ export default function PaymentsPage() {
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
@@ -127,7 +125,7 @@ export default function PaymentsPage() {
                                                 <Table.Cell px="16px" fontSize="14px" fontWeight="medium">
                                                     {fmtIDR(r.amount_due)}
                                                     {r.is_installment && <Text color="#64748B" fontSize="13px" fontWeight="normal">cicilan</Text>}
-                                                    {r.kind === "endorsement" && <Text color="#B45309" fontSize="13px" fontWeight="normal">nota endorsemen {r.note_number ?? ""}</Text>}
+                                                    {r.kind === "endorsement" && <Text color="#B45309" fontSize="13px" fontWeight="normal">nota endosemen {r.note_number ?? ""}</Text>}
                                                     {r.kind === "year" && <Text color="#6D28D9" fontSize="13px" fontWeight="normal">premi {r.note_number?.toLowerCase()}</Text>}
                                                 </Table.Cell>
                                                 <Table.Cell px="16px">
@@ -160,7 +158,6 @@ export default function PaymentsPage() {
                 </Flex>
             </Box>
 
-            <MobileBottomNav />
         </Box>
     )
 }

@@ -1,13 +1,13 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuPlus } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
 import { deleteTask, getTasks, setTaskDone, type ApiTask, type TaskListParams, type TaskListResponse } from "@/lib/api/tasks"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import { TaskDialog, TaskRow } from "@/components/tasks"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
@@ -30,7 +30,7 @@ export default function Tasks() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     let cancelled = false
     getTasks(token, { ...TABS.find((t) => t.key === tab)!.params, limit: 100 })
       .then((data) => { if (!cancelled) setResult({ key, data, error: null }) })
@@ -64,8 +64,6 @@ export default function Tasks() {
   return (
     <Box bg="#F4F6F9" minH="100vh">
     {confirmDialog}
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -97,6 +95,7 @@ export default function Tasks() {
             ))}
           </Flex>
 
+          {(data?.items.length ?? 0) >= 100 && <Text color="#92400E" fontSize="14px" role="status">Hanya 100 tugas pertama yang ditampilkan.</Text>}
           {(error || actionError) && (
             <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px" role="alert">
               <Text color="#DC2626" fontSize="15px">{actionError ?? error}</Text>
@@ -113,7 +112,6 @@ export default function Tasks() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {dialog && (
         <TaskDialog task={dialog.task} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); setReloadKey((k) => k + 1) }} />

@@ -8,7 +8,7 @@ export type ApiDocumentType =
 
 export const DOCUMENT_TYPE_LABELS: Record<ApiDocumentType, string> = {
     policy:         'Polis',
-    endorsement:    'Endorsemen',
+    endorsement:    'Endosemen',
     sppa:           'SPPA',
     ktp:            'KTP',
     npwp:           'NPWP',

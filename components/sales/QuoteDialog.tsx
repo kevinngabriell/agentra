@@ -14,7 +14,7 @@ import type { ApiProspect } from "@/lib/api/prospects"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageType } from "@/lib/api/policies"
 import type { DeductibleType } from "@/lib/api/policy-terms"
 import { CURRENCIES } from "@/lib/api/schedules"
-import { addToISODate, fmtIDR, localISODate } from "@/lib/format"
+import { addToISODate, fmtIDR, localISODate, parseDecimalID, sumPct } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
@@ -97,7 +97,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
     const optionPremium = (o: OptionForm) => itemised
         ? items.reduce((s, it, idx) => s + (computedPremium(it.sum, o.item_rates[idx] ?? "") ?? 0), 0)
         : (o.premium ? Number(o.premium) : computedPremium(sum, o.rate) ?? 0)
-    const shareTotal = options.filter(o => o.insurer_id && o.share).reduce((s, o) => s + num(o.share), 0)
+    const shareTotal = sumPct(options.filter(o => o.insurer_id && o.share).map(o => num(o.share)))
 
     function termsOf(o: OptionForm): QuoteOptionTerm[] {
         const out: QuoteOptionTerm[] = []
@@ -120,7 +120,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
             if (items.length === 0 || items.some(i => !i.sum)) { setError("Isi nilai pertanggungan setiap item"); return }
         } else if (!sum || Number(sum) <= 0) { setError("Nilai pertanggungan wajib diisi"); return }
         if (start && end && end <= start) { setError("Akhir periode harus setelah awal periode"); return }
-        if (currency !== "IDR" && !(num(fx) > 0)) { setError("Isi kurs mata uang"); return }
+        if (currency !== "IDR" && parseDecimalID(fx) === null) { setError("Isi kurs dengan angka yang benar, contoh 15.750 atau 15750,5"); return }
         const used = options.filter(o => o.insurer_id)
         if (used.length === 0) { setError("Tambahkan minimal satu penawaran asuransi"); return }
         if (new Set(used.map(o => o.insurer_id)).size !== used.length) { setError("Satu asuransi hanya boleh muncul sekali"); return }
@@ -149,7 +149,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
             coverage_start: start || null, coverage_end: end || null, valid_until: validUntil || null,
             notes: notes.trim() || null, options: payloadOptions,
             ...(itemPayload !== undefined ? { items: itemPayload } : {}),
-            currency, ...(currency !== "IDR" ? { exchange_rate: num(fx) } : {}),
+            currency, ...(currency !== "IDR" ? { exchange_rate: parseDecimalID(fx) ?? 0 } : {}),
         }
         setSaving(true); setError(null)
         try {

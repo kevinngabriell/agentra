@@ -1,4 +1,4 @@
-import { getPlans, type Plan } from "@/lib/plans/plans"
+import { getPlansOrEmpty, type Plan } from "@/lib/plans/plans"
 import {
   HOME_DESCRIPTION,
   PARENT_NAME,
@@ -52,7 +52,7 @@ function planToOffer(plan: Plan) {
 }
 
 export async function StructuredData() {
-  const plans = await getPlans()
+  const plans = await getPlansOrEmpty()
   const offers = plans.map(planToOffer)
 
   const data = {

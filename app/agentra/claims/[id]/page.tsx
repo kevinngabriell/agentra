@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Dialog, Flex, Skeleton, Text } from "@chakra-ui/react"
 import {
     LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCircleDashed, LuFileText, LuMessageSquare, LuPencil,
     LuRefreshCw, LuShieldAlert, LuTrash2, LuUpload,
 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import {
     CLAIM_CHANNEL_LABELS, CLAIM_TRANSITIONS, deleteClaim, getClaimDetail,
     type ApiClaimChecklistItem, type ApiClaimDetail, type ApiClaimEvent,
@@ -66,7 +66,7 @@ export default function ClaimDetailPage() {
 
     useEffect(() => {
         const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
+        if (!token) { requireSession(); return }
         let cancelled = false
         Promise.all([
             getClaimDetail(token, id),
@@ -106,8 +106,6 @@ export default function ClaimDetailPage() {
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
@@ -329,7 +327,6 @@ export default function ClaimDetailPage() {
                     )}
                 </Flex>
             </Box>
-            <MobileBottomNav />
         </Box>
     )
 }

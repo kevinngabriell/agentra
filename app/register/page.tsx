@@ -1,8 +1,9 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Alert, Box, Button, Card, Field, Flex, Grid, Heading, Input, InputGroup, SimpleGrid, Steps, Text } from "@chakra-ui/react"
+import { Box, Button, Card, Checkbox, Field, Flex, Grid, Heading, Input, InputGroup, SimpleGrid, Steps, Text } from "@chakra-ui/react"
 import { Header } from "../../components/Header"
 import { Logo } from "../../components/Logo"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -388,6 +389,8 @@ function Step3Form({
   onNext,
   plans,
   loadingPlans,
+  plansError,
+  onRetryPlans,
   submitting,
   initialPlanId,
 }: {
@@ -395,6 +398,9 @@ function Step3Form({
   onNext: (plan: Plan) => void
   plans: Plan[]
   loadingPlans: boolean
+  /** True when the plan list could not be loaded (as opposed to loaded-but-empty). */
+  plansError?: boolean
+  onRetryPlans?: () => void
   submitting?: boolean
   /** Plan picked on the landing page's pricing section (?plan=…), preselected here. */
   initialPlanId?: string | null
@@ -425,7 +431,12 @@ function Step3Form({
           ))}
         </Grid>
       ) : plans.length === 0 ? (
-        <Text color="gray.400" fontSize="md" mb="32px">Paket tidak tersedia saat ini.</Text>
+        <Flex direction="column" align="center" gap="12px" mb="32px" role={plansError ? "alert" : undefined}>
+          <Text color={plansError ? "#B91C1C" : "gray.500"} fontSize="md" textAlign="center">
+            {plansError ? "Paket belum bisa dimuat. Periksa koneksi internet Anda, lalu coba lagi." : "Paket tidak tersedia saat ini."}
+          </Text>
+          {onRetryPlans && <Button variant="outline" onClick={onRetryPlans}>Muat ulang paket</Button>}
+        </Flex>
       ) : (
         <Grid templateColumns={{ base: "1fr", md: "1fr 1fr 1fr" }} gap="20px" mb="32px">
           {plans.map((plan, index) => {
@@ -444,7 +455,9 @@ function Step3Form({
                 p="24px"
                 bg="white"
                 cursor="pointer"
+                role="radio" aria-checked={isSelected} tabIndex={0}
                 onClick={() => setSelectedPlanId(plan.plan_id)}
+                onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); setSelectedPlanId(plan.plan_id) } }}
                 _hover={{ borderColor: "#0D1B3E", boxShadow: "sm" }}
                 transition="all 0.2s"
               >
@@ -612,6 +625,9 @@ function PageFooter() {
   )
 }
 
+// Bump when /terms or /privacy change materially; sent with the registration as proof of what was accepted.
+const TERMS_VERSION = "2026-12-23"
+
 export default function Register() {
   const router = useRouter()
 
@@ -621,7 +637,12 @@ export default function Register() {
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null)
   const [plans, setPlans] = useState<Plan[]>([])
   const [loadingPlans, setLoadingPlans] = useState(true)
+  const [plansError, setPlansError] = useState(false)
+  const [plansAttempt, setPlansAttempt] = useState(0)
   const [loading, setLoading] = useState(false)
+  // Stays true after a successful registration so the plan buttons remain disabled until the redirect.
+  const [registered, setRegistered] = useState(false)
+  const [acceptTerms, setAcceptTerms] = useState(false)
   const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
   // Read once on mount (window, not useSearchParams, so the page needs no Suspense boundary).
   const [initialPlanId] = useState(() =>
@@ -631,10 +652,11 @@ export default function Register() {
   useEffect(() => {
     let active = true
     getPlans()
-      .then((p) => { if (active) setPlans(p) })
+      .then((p) => { if (active) { setPlans(p); setPlansError(false) } })
+      .catch(() => { if (active) setPlansError(true) })
       .finally(() => { if (active) setLoadingPlans(false) })
     return () => { active = false }
-  }, [])
+  }, [plansAttempt])
 
   const [formData, setFormData] = useState({
     name: "",
@@ -660,7 +682,7 @@ export default function Register() {
     if (!formData.name.trim()) errs.name = "Nama wajib diisi"
     if (!formData.email.trim()) {
       errs.email = "Email wajib diisi"
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       errs.email = "Format email tidak valid"
     }
     if (!formData.password) {
@@ -682,6 +704,7 @@ export default function Register() {
         errs.phone = "Nomor telepon tidak valid. Contoh: 811-4411-307"
       }
     }
+    if (!acceptTerms) errs.terms = "Anda harus menyetujui Syarat & Ketentuan dan Kebijakan Privasi"
     setFieldErrors(errs)
     return Object.keys(errs).length === 0
   }
@@ -695,20 +718,24 @@ export default function Register() {
 
   const onRegister = async (planOverride?: Plan) => {
     const planToUse = planOverride ?? selectedPlan
+    if (loading || registered) return
     try {
       setLoading(true)
       setAlert(null)
       await RegisterAgent({
-        name: formData.name,
-        email: formData.email,
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
         password: formData.password,
         password_confirmation: formData.password_confirmation,
         phone: toApiPhone(formData.phone),
         whatsapp_number: toApiPhone(formData.phone),
-        business_name: formData.business_name,
-        city: formData.city,
+        business_name: formData.business_name.trim(),
+        city: formData.city.trim(),
         plan: planToUse?.plan_id ?? "",
+        terms_version: TERMS_VERSION,
+        terms_accepted_at: new Date().toISOString(),
       })
+      setRegistered(true)
       setAlert({
         status: "success",
         message: (planToUse?.price_idr ?? 0) > 0
@@ -719,17 +746,20 @@ export default function Register() {
     } catch (err: unknown) {
       const errors = (err as { errors?: Record<string, string> })?.errors
       if (errors && Object.keys(errors).length > 0) {
-        setFieldErrors(errors)
-        setCurrentStep(0)
+        // The API names fields by its own keys; show them on the field that holds them (whatsapp_number is the phone input).
+        const mapped: Record<string, string> = {}
+        for (const [k, v] of Object.entries(errors)) mapped[k === "whatsapp_number" ? "phone" : k] = v
+        setFieldErrors(mapped)
+        const stepOne = ["business_name", "city"]
+        setCurrentStep(Object.keys(mapped).some((k) => !stepOne.includes(k)) ? 0 : 1)
       }
       setAlert({
         status: "error",
         message: err instanceof Error && err.message ? err.message : "Pendaftaran gagal. Silakan coba lagi.",
         requestId: (err as { requestId?: string })?.requestId,
       })
-    } finally {
-      setLoading(false)
     }
+    setLoading(false)
   }
 
   return (
@@ -886,6 +916,27 @@ export default function Register() {
                     </Flex>
                   </Flex>
 
+                  <Field.Root invalid={!!fieldErrors.terms} mb="24px">
+                    <Checkbox.Root
+                      checked={acceptTerms}
+                      onCheckedChange={(e) => {
+                        setAcceptTerms(!!e.checked)
+                        if (fieldErrors.terms) setFieldErrors((prev) => { const next = { ...prev }; delete next.terms; return next })
+                      }}
+                    >
+                      <Checkbox.HiddenInput />
+                      <Checkbox.Control />
+                      <Checkbox.Label fontSize="14px" color="#1C2833" lineHeight="1.5">
+                        Saya menyetujui{" "}
+                        <Link href="/terms" target="_blank" style={{ color: "#006397", textDecoration: "underline" }}>Syarat &amp; Ketentuan</Link>
+                        {" "}dan{" "}
+                        <Link href="/privacy" target="_blank" style={{ color: "#006397", textDecoration: "underline" }}>Kebijakan Privasi</Link>
+                        {" "}Agentra.
+                      </Checkbox.Label>
+                    </Checkbox.Root>
+                    {fieldErrors.terms && <Field.ErrorText fontSize="12px">{fieldErrors.terms}</Field.ErrorText>}
+                  </Field.Root>
+
                   <Flex justify="flex-end" gap="12px">
                     <Button
                       variant="outline"
@@ -941,7 +992,9 @@ export default function Register() {
               }}
               plans={plans}
               loadingPlans={loadingPlans}
-              submitting={loading}
+              plansError={plansError}
+              onRetryPlans={() => { setLoadingPlans(true); setPlansAttempt((n) => n + 1) }}
+              submitting={loading || registered}
               initialPlanId={initialPlanId}
             />
           )}

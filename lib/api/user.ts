@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchOr } from "./client"
+import { onSessionEnd } from "@/lib/auth/session"
 
 export interface UserProfile {
     user_id: string
@@ -11,13 +12,15 @@ export interface UserProfile {
     account_status: string
 }
 
-// TopBar mounts on every page (there is no shared /agentra layout), so the profile is
+// TopBar mounts on every page (it is still rendered per page, unlike the sidebar), so the profile is
 // cached for the session instead of re-fetching /users/me on every navigation.
 let profileCache: Promise<UserProfile> | null = null
 
 export function clearProfileCache() {
     profileCache = null
 }
+// Also cleared when the session ends through endSession()/clearTokens(), not only via logout().
+onSessionEnd(clearProfileCache)
 
 export async function getMyProfile(token: string): Promise<UserProfile> {
     if (!profileCache) {
@@ -31,6 +34,7 @@ export interface UpdateProfilePayload {
     first_name?: string
     phone_number?: string
     language?: string
+    current_password?: string
 }
 
 export async function updateProfile(token: string, data: UpdateProfilePayload): Promise<UserProfile> {

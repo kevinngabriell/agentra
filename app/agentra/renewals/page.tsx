@@ -1,6 +1,6 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, NativeSelect, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -13,7 +13,7 @@ import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { renewPolicy } from "@/lib/api/policies"
 import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkflowDialog } from "@/components/renewals"
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import { getInitials, localISODate, localMonth, shiftMonth } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -71,7 +71,7 @@ export default function Renewals() {
   const [query, setQuery]   = useState("")
   const [open, setOpen]     = useState<Record<string, boolean>>({ urgent: true, followup: true, done: false })
   // Tagged with the month + filters it answers, so switching quickly can't show stale data.
-  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: string | null; total?: number } | null>(null)
 
   // Send WhatsApp (RN-003) dialog state
   const [waTarget, setWaTarget]   = useState<ApiRenewal | null>(null)
@@ -181,7 +181,7 @@ export default function Renewals() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     let cancelled = false
     Promise.all([
@@ -189,7 +189,7 @@ export default function Renewals() {
       getRenewalStats(token, month, JSON.parse(filterKey)),
     ])
       .then(([renewalsRes, statsRes]) => {
-        if (!cancelled) setResult({ month: requestKey, renewals: renewalsRes.data ?? [], stats: statsRes, error: null })
+        if (!cancelled) setResult({ month: requestKey, renewals: renewalsRes.data ?? [], stats: statsRes, error: null, total: renewalsRes.pagination?.total })
       })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
@@ -203,6 +203,7 @@ export default function Renewals() {
   const renewals = loading ? [] : result?.renewals ?? []
   const stats    = loading ? null : result?.stats ?? null
   const error    = loading ? null : result?.error ?? null
+  const truncatedTotal = !loading && result?.total && result.total > renewals.length ? result.total : null
 
   const q = query.trim().toLowerCase()
   const filtered = (urgency: Urgency) =>
@@ -220,8 +221,6 @@ export default function Renewals() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -342,6 +341,10 @@ export default function Renewals() {
             <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
               <Text color="#DC2626" fontSize="15px">{error}</Text>
             </Box>
+          )}
+
+          {truncatedTotal && (
+            <Text color="#92400E" fontSize="14px" role="status">Menampilkan {renewals.length} dari {truncatedTotal} polis bulan ini. Persempit dengan filter agar tidak ada yang terlewat.</Text>
           )}
 
           {/* Sections */}
@@ -476,7 +479,6 @@ export default function Renewals() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {workflowId && (
         <RenewalWorkflowDialog policyId={workflowId} onClose={() => setWorkflowId(null)} onChanged={handleWorkflowChanged} />
@@ -526,6 +528,7 @@ export default function Renewals() {
               <Button
                 flex="1" bg="#25D366" color="white" fontSize="15px" borderRadius="8px" gap="6px"
                 loading={waSending} loadingText="Mengirim..."
+                disabled={!!waSuccess}
                 onClick={handleSendWhatsapp}
               >
                 <FaWhatsapp /> Kirim

@@ -1,3 +1,5 @@
+import { rawFetch, readJson, unwrapList } from "@/lib/api/http"
+
 export interface Plan {
   plan_id: string
   name: string
@@ -8,23 +10,29 @@ export interface Plan {
   features: Array<{ label: string; sort_order: number }>
 }
 
+/**
+ * Public plan list. Throws when it cannot be loaded, so callers can tell "failed" from "empty"
+ * (the register step offers a retry; server components fall back to an empty list).
+ * `next.revalidate` lets server renders share one cached copy per hour (the landing page and its JSON-LD).
+ */
 export async function getPlans(): Promise<Plan[]> {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL
   const appId = process.env.NEXT_PUBLIC_APP_ID
   const params = appId ? `?app_id=${encodeURIComponent(appId)}` : ""
+  const res = await rawFetch(`/plans${params}`, { next: { revalidate: 3600 }, retry: true })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const json = await readJson(res)
+  return unwrapList(json.data as Plan[] | undefined).filter((p) => p.is_available !== false)
+}
 
+/** getPlans() for server components: never throws, an unreachable API just means no plans. */
+export async function getPlansOrEmpty(): Promise<Plan[]> {
   try {
-    const res = await fetch(`${baseUrl}/api/v1/plans${params}`)
-    if (!res.ok) return []
-
-    const json = await res.json()
-    return (json.data ?? []).filter((p: Plan) => p.is_available !== false)
+    return await getPlans()
   } catch (err) {
-    console.error('[plans] failed to load:', err)
+    console.error("[plans] failed to load:", err)
     return []
   }
 }
-
 export function formatPlanPrice(priceIdr: number): string {
   if (!priceIdr) return "Gratis"
   return new Intl.NumberFormat("id-ID", {

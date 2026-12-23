@@ -16,6 +16,14 @@ type Step = 1 | 2 | 3
 // (Client-side only: real brute-force protection must be enforced by the API.)
 const MAX_OTP_ATTEMPTS = 5
 
+// The "code" is the 32-character lowercase hex token the API sends via WhatsApp (16 random bytes),
+// not a 6-digit OTP. Spaces are stripped because codes are often copied with them.
+const RESET_CODE_PATTERN = /^[0-9a-f]{32}$/
+
+function normalizeResetCode(raw: string): string {
+    return raw.replace(/\s+/g, "").toLowerCase()
+}
+
 function StepDots({ current }: { current: Step }) {
     return (
         <Flex gap="6px" justify="center" mb="28px">
@@ -35,10 +43,11 @@ function StepDots({ current }: { current: Step }) {
 
 function calcStrength(pwd: string): number {
     let score = 0
+    // Mirrors the validation rule (8+ characters, letters and digits); the 4th point rewards length.
     if (pwd.length >= 8) score++
-    if (/[A-Z]/.test(pwd)) score++
+    if (/[A-Za-z]/.test(pwd)) score++
     if (/[0-9]/.test(pwd)) score++
-    if (/[^A-Za-z0-9]/.test(pwd)) score++
+    if (pwd.length >= 12) score++
     return score
 }
 
@@ -47,7 +56,7 @@ export default function ForgotPasswordPage() {
 
     const [step, setStep] = useState<Step>(1)
     const [email, setEmail] = useState("")
-    const [otp, setOtp] = useState(Array<string>(6).fill(""))
+    const [code, setCode] = useState("")
     const [newPassword, setNewPassword] = useState("")
     const [confirmPassword, setConfirmPassword] = useState("")
     const [loading, setLoading] = useState(false)
@@ -57,7 +66,7 @@ export default function ForgotPasswordPage() {
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
     const [otpAttempts, setOtpAttempts] = useState(0)
 
-    const otpRefs = useRef<(HTMLInputElement | null)[]>([])
+    const codeRef = useRef<HTMLInputElement | null>(null)
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
     useEffect(() => () => { if (timerRef.current) clearInterval(timerRef.current) }, [])
@@ -94,15 +103,15 @@ export default function ForgotPasswordPage() {
         setLoading(true)
         try {
             await ForgotPassword(email.trim())
-            setOtp(Array(6).fill(""))
+            setCode("")
             setOtpAttempts(0)
             startCountdown()
             setStep(2)
             // Same wording whether or not the email exists, so the form can't enumerate accounts.
-            setAlert({ status: "success", message: "Jika email terdaftar, kode OTP telah dikirim." })
-            setTimeout(() => otpRefs.current[0]?.focus(), 120)
+            setAlert({ status: "success", message: "Jika email terdaftar, kode reset telah dikirim via WhatsApp." })
+            setTimeout(() => codeRef.current?.focus(), 120)
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim kode OTP." })
+            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim kode reset." })
         } finally {
             setLoading(false)
         }
@@ -113,46 +122,26 @@ export default function ForgotPasswordPage() {
         setLoading(true)
         try {
             await ForgotPassword(email.trim())
-            setOtp(Array(6).fill(""))
+            setCode("")
             setOtpAttempts(0)
             startCountdown()
-            setTimeout(() => otpRefs.current[0]?.focus(), 120)
+            setTimeout(() => codeRef.current?.focus(), 120)
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim ulang kode OTP." })
+            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim ulang kode reset." })
         } finally {
             setLoading(false)
         }
     }
 
     // ── Step 2 ───────────────────────────────────────────────────────────────
-    function handleOtpChange(index: number, value: string) {
-        if (!/^\d*$/.test(value)) return
-        const next = [...otp]
-        next[index] = value.slice(-1)
-        setOtp(next)
-        if (value && index < 5) otpRefs.current[index + 1]?.focus()
-    }
-
-    function handleOtpKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
-        if (e.key === "Backspace" && !otp[index] && index > 0) {
-            const next = [...otp]; next[index - 1] = ""; setOtp(next)
-            otpRefs.current[index - 1]?.focus()
+    // One text field for the whole code: the old six single-digit boxes could not hold a hex code.
+    function handleVerifyCode() {
+        const normalized = normalizeResetCode(code)
+        if (!RESET_CODE_PATTERN.test(normalized)) {
+            setAlert({ status: "error", message: "Kode reset harus 32 karakter (huruf a–f dan angka 0–9). Salin ulang dari pesan WhatsApp." })
+            return
         }
-    }
-
-    function handleOtpPaste(e: React.ClipboardEvent) {
-        const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6)
-        if (!text) return
-        e.preventDefault()
-        const next = [...text.split(""), ...Array(6 - text.length).fill("")]
-        setOtp(next)
-        otpRefs.current[Math.min(text.length, 5)]?.focus()
-    }
-
-    function handleVerifyOtp() {
-        if (otp.join("").length < 6) {
-            setAlert({ status: "error", message: "Masukkan 6 digit kode OTP." }); return
-        }
+        setCode(normalized)
         setAlert(null)
         setNewPassword("")
         setConfirmPassword("")
@@ -178,7 +167,12 @@ export default function ForgotPasswordPage() {
         if (!validatePasswords()) return
         setLoading(true)
         try {
-            await ResetPassword({ token: otp.join(""), password: newPassword, password_confirmation: confirmPassword })
+            await ResetPassword({
+                email: email.trim(),
+                token: normalizeResetCode(code),
+                password: newPassword,
+                password_confirmation: confirmPassword,
+            })
             setAlert({ status: "success", message: "Password berhasil diubah! Mengarahkan ke halaman login..." })
             setTimeout(() => router.replace("/login"), 2000)
         } catch (err: unknown) {
@@ -188,14 +182,14 @@ export default function ForgotPasswordPage() {
             if (status && status >= 400 && status < 500 && status !== 429) {
                 const attempts = otpAttempts + 1
                 setOtpAttempts(attempts)
-                setOtp(Array(6).fill(""))
+                setCode("")
                 if (attempts >= MAX_OTP_ATTEMPTS) {
                     setStep(1)
-                    setAlert({ status: "error", message: "Terlalu banyak kode salah. Silakan minta kode OTP baru." })
+                    setAlert({ status: "error", message: "Terlalu banyak kode salah. Silakan minta kode reset baru." })
                 } else {
                     setStep(2)
                     setAlert({ status: "error", message })
-                    setTimeout(() => otpRefs.current[0]?.focus(), 120)
+                    setTimeout(() => codeRef.current?.focus(), 120)
                 }
             } else {
                 setAlert({ status: "error", message })
@@ -207,12 +201,12 @@ export default function ForgotPasswordPage() {
 
     function goBackToStart() {
         setStep(1)
-        setOtp(Array(6).fill(""))
+        setCode("")
         setAlert(null)
         setFieldErrors({})
     }
 
-    const otpComplete = otp.every((d) => d !== "")
+    const codeComplete = RESET_CODE_PATTERN.test(normalizeResetCode(code))
     const strength = calcStrength(newPassword)
 
     return (
@@ -236,7 +230,7 @@ export default function ForgotPasswordPage() {
                                 <Logo height={40} />
                                 <Text color="#001F40" fontSize="19px" fontWeight="bold" mt="8px">Lupa Password?</Text>
                                 <Text color="#5D6D7E" fontSize="13px" textAlign="center" lineHeight="1.6">
-                                    Masukkan email akun Anda. Kami akan mengirim kode OTP ke nomor WhatsApp Anda yang terdaftar.
+                                    Masukkan email akun Anda. Kami akan mengirim kode reset ke nomor WhatsApp Anda yang terdaftar.
                                 </Text>
                             </Flex>
 
@@ -278,7 +272,7 @@ export default function ForgotPasswordPage() {
                                     _hover={{ bg: "#0a2d5a" }}
                                     disabled={loading}
                                 >
-                                    Kirim Kode OTP
+                                    Kirim Kode Reset
                                 </Button>
 
                                 <Flex justify="center">
@@ -288,7 +282,7 @@ export default function ForgotPasswordPage() {
                                 </Flex>
                             </Flex>
 
-                            <Text color="#AEB6BF" fontSize="11px" pt="24px">Agent Portal v2.4.0 — Secured by Movira</Text>
+                            <Text color="#AEB6BF" fontSize="11px" pt="24px">Agent Portal — Secured by Movira</Text>
                         </>
                     )}
 
@@ -301,7 +295,7 @@ export default function ForgotPasswordPage() {
                                 </Flex>
                                 <Text color="#001F40" fontSize="19px" fontWeight="bold">Verifikasi WhatsApp</Text>
                                 <Text color="#5D6D7E" fontSize="13px" textAlign="center" lineHeight="1.6">
-                                    Masukkan 6 digit kode OTP yang kami kirim via WhatsApp ke nomor terkait{" "}
+                                    Masukkan kode reset yang kami kirim via WhatsApp ke nomor terkait{" "}
                                     <Text as="span" fontWeight="bold" color="#1C2833">{email}</Text>.
                                 </Text>
                                 <Box px="14px" py="5px" bg="#F0FDF4" borderRadius="full" border="1px solid" borderColor="#D1FAE5">
@@ -316,33 +310,31 @@ export default function ForgotPasswordPage() {
                                 </Alert.Root>
                             )}
 
-                            <Flex gap="10px" mb="12px" onPaste={handleOtpPaste} justify="center">
-                                {otp.map((digit, i) => (
-                                    <Input
-                                        key={i}
-                                        ref={(el) => { otpRefs.current[i] = el }}
-                                        value={digit}
-                                        onChange={(e) => handleOtpChange(i, e.target.value)}
-                                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                                        aria-label={`Digit kode OTP ${i + 1} dari 6`}
-                                        autoComplete={i === 0 ? "one-time-code" : "off"}
-                                        maxLength={1}
-                                        textAlign="center"
-                                        fontSize="22px"
-                                        fontWeight="bold"
-                                        w="48px"
-                                        h="56px"
-                                        p={0}
-                                        borderRadius="10px"
-                                        borderColor={digit ? "#0D1B3E" : "#DDE1E7"}
-                                        borderWidth="2px"
-                                        color="#0D1B3E"
-                                        _focus={{ borderColor: "#3B82F6", boxShadow: "0 0 0 3px rgba(59,130,246,0.15)" }}
-                                        disabled={loading}
-                                        inputMode="numeric"
-                                    />
-                                ))}
-                            </Flex>
+                            <Input
+                                ref={codeRef}
+                                value={code}
+                                onChange={(e) => setCode(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === "Enter") handleVerifyCode() }}
+                                aria-label="Kode reset password"
+                                placeholder="Tempel atau ketik kode dari WhatsApp"
+                                autoComplete="one-time-code"
+                                autoCapitalize="none"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                textAlign="center"
+                                fontFamily="monospace"
+                                fontSize="16px"
+                                fontWeight="semibold"
+                                letterSpacing="0.04em"
+                                h="48px"
+                                borderRadius="10px"
+                                borderColor={codeComplete ? "#0D1B3E" : "#DDE1E7"}
+                                borderWidth="2px"
+                                color="#0D1B3E"
+                                _focus={{ borderColor: "#3B82F6", boxShadow: "0 0 0 3px rgba(59,130,246,0.15)" }}
+                                disabled={loading}
+                                mb="12px"
+                            />
 
                             <Text fontSize="12px" color="#5D6D7E" mb="20px" textAlign="center">
                                 Kode berlaku selama 1 jam. Jangan bagikan kepada siapapun.
@@ -350,13 +342,13 @@ export default function ForgotPasswordPage() {
 
                             <Button
                                 w="100%"
-                                onClick={handleVerifyOtp}
-                                backgroundColor={otpComplete ? "#001F40" : "#D1D5DB"}
-                                color={otpComplete ? "white" : "#9CA3AF"}
+                                onClick={handleVerifyCode}
+                                backgroundColor={codeComplete ? "#001F40" : "#D1D5DB"}
+                                color={codeComplete ? "white" : "#9CA3AF"}
                                 fontSize="15px"
                                 borderRadius="8px"
-                                disabled={!otpComplete || loading}
-                                _hover={{ bg: otpComplete ? "#0a2d5a" : "#D1D5DB" }}
+                                disabled={!codeComplete || loading}
+                                _hover={{ bg: codeComplete ? "#0a2d5a" : "#D1D5DB" }}
                                 mb="16px"
                             >
                                 Verifikasi Kode
@@ -365,16 +357,17 @@ export default function ForgotPasswordPage() {
                             <Text fontSize="13px" color="#5D6D7E" textAlign="center" mb="8px">
                                 Tidak menerima kode?{" "}
                                 {canResend ? (
-                                    <Text
-                                        as="span"
+                                    <Button
+                                        type="button" variant="plain" h="auto" minW="0" p="0"
                                         color="#006397"
                                         fontWeight="semibold"
                                         cursor="pointer"
+                                        disabled={loading}
                                         onClick={!loading ? handleResend : undefined}
                                         opacity={loading ? 0.5 : 1}
                                     >
                                         {loading ? "Mengirim..." : "Kirim ulang"}
-                                    </Text>
+                                    </Button>
                                 ) : (
                                     <Text as="span">
                                         Kirim ulang dalam <Text as="span" fontWeight="bold" color="#001F40">{countdown}s</Text>
@@ -383,12 +376,12 @@ export default function ForgotPasswordPage() {
                             </Text>
 
                             <Flex justify="center" mt="4px">
-                                <Text fontSize="13px" color="#006397" cursor="pointer" onClick={goBackToStart}>
+                                <Button type="button" variant="plain" h="auto" minW="0" p="0" fontWeight="normal" fontSize="13px" color="#006397" cursor="pointer" onClick={goBackToStart}>
                                     ← Gunakan email lain
-                                </Text>
+                                </Button>
                             </Flex>
 
-                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal v2.4.0 — Secured by Movira</Text>
+                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal — Secured by Movira</Text>
                         </>
                     )}
 
@@ -466,13 +459,13 @@ export default function ForgotPasswordPage() {
                                 </Button>
 
                                 <Flex justify="center">
-                                    <Text fontSize="13px" color="#006397" cursor="pointer" onClick={goBackToStart}>
+                                    <Button type="button" variant="plain" h="auto" minW="0" p="0" fontWeight="normal" fontSize="13px" color="#006397" cursor="pointer" onClick={goBackToStart}>
                                         Kode kedaluwarsa? Minta kode baru
-                                    </Text>
+                                    </Button>
                                 </Flex>
                             </Flex>
 
-                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal v2.4.0 — Secured by Movira</Text>
+                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal — Secured by Movira</Text>
                         </>
                     )}
                 </Card.Body>

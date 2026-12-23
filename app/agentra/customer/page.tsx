@@ -1,10 +1,10 @@
 "use client"
 
-import { MobileBottomNav, MobileHeader, Sidebar, TopBar } from "@/components/layout";
+import { TopBar } from "@/components/layout"
 import { getAccessToken } from "@/lib/auth/session";
 import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type ApiCustomerStatus, type ApiCustomerType } from "@/lib/api/customers";
-import { ApiError, errorMessage, errorStatus, saveBlob } from "@/lib/api/client";
-import { getInitials } from "@/lib/format";
+import { ApiError, errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client";
+import { getInitials, maskId, maskPhone, maskEmail } from "@/lib/format";
 import {
   Avatar,
   Badge,
@@ -52,24 +52,6 @@ const avatarColors = ["#1D4ED8", "#047857", "#B45309", "#7C3AED", "#BE123C", "#0
 function getAvatarColor(id: string) {
   const hash = id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0)
   return avatarColors[hash % avatarColors.length]
-}
-
-function maskId(value: string | null | undefined): string {
-  if (!value || value === "—" || value.length <= 8) return value ?? "—"
-  return `${value.slice(0, 4)}****${value.slice(-4)}`
-}
-
-function maskPhone(value: string | null | undefined): string {
-  if (!value || value === "—") return "—"
-  if (value.length <= 4) return value
-  return `${value.slice(0, 3)}***${value.slice(-3)}`
-}
-
-function maskEmail(value: string | null | undefined): string {
-  if (!value || value === "—") return "—"
-  const at = value.indexOf("@")
-  if (at <= 1) return value
-  return `${value.slice(0, 1)}***${value.slice(at)}`
 }
 
 function getNik(c: ApiCustomer): string {
@@ -160,7 +142,7 @@ export default function Customer() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     const key = [debouncedQuery, filterType, filterStatus, page, retryKey].join("|")
     const controller = new AbortController()
@@ -201,10 +183,14 @@ export default function Customer() {
       if (customers.length === 1 && page > 1) setPage(page - 1)
       else setRetryKey((k) => k + 1)
     } catch (err: unknown) {
+      // Decide by status, not by matching backend text (FF-41): 409 / a constraint error means the customer is still in use.
       const raw: string = (err instanceof ApiError ? err.detail : undefined) ?? errorMessage(err, "")
-      const friendly = raw.toLowerCase().includes("foreign key")
+      const inUse = errorStatus(err) === 409 || /foreign key|constraint|referenced/i.test(raw)
+      const friendly = inUse
         ? "Nasabah tidak dapat dihapus karena masih memiliki polis atau data terkait. Hapus polis nasabah terlebih dahulu."
-        : raw || "Gagal menghapus nasabah. Coba lagi."
+        : errorStatus(err) !== undefined && errorStatus(err)! >= 500 || /sql|mysqli/i.test(raw)
+          ? "Gagal menghapus nasabah. Coba lagi nanti."
+          : raw || "Gagal menghapus nasabah. Coba lagi."
       setDeleteErrorMsg(friendly)
     } finally {
       setDeleting(false)
@@ -213,7 +199,7 @@ export default function Customer() {
 
   async function handleExport() {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setExporting(true)
     setExportErrorMsg("")
     try {
@@ -251,8 +237,6 @@ export default function Customer() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -586,7 +570,6 @@ export default function Customer() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* Delete confirmation dialog */}
       <Dialog.Root

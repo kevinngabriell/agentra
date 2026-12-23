@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
@@ -79,12 +79,15 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
     const [error, setError] = useState<string | null>(null)
     const [dialog, setDialog] = useState<DialogState>(null)
 
+    // Only the latest request may set state, so a slow answer for a previous policy can't overwrite this one (FF-16).
+    const latest = useRef(0)
     const load = useCallback(() => {
         const token = getAccessToken()
         if (!token) return
+        const reqId = ++latest.current
         getPolicyPayments(token, policy.id)
-            .then((d) => { setData(d); setError(null) })
-            .catch((err: unknown) => setError(errorMessage(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+            .then((d) => { if (latest.current === reqId) { setData(d); setError(null) } })
+            .catch((err: unknown) => { if (latest.current === reqId) setError(errorMessage(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
     }, [policy.id])
 
     useEffect(() => { load() }, [load])
@@ -329,7 +332,11 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         if (!token) return
         if (!clear) {
             if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError("Isi tanggal dan jumlah setiap cicilan"); return }
-            if (sum !== total) { setError(`Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`); return }
+            // Whole rupiah: compare rounded amounts, so a share like 1.000.000 / 3 does not fail on a rounding unit (FF-44).
+            if (Math.round(sum) !== Math.round(total)) { setError(`Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`); return }
+            for (let i = 1; i < rows.length; i++) {
+                if (rows[i].due_date < rows[i - 1].due_date) { setError(`Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}`); return }
+            }
         }
         setSaving(true)
         setError(null)

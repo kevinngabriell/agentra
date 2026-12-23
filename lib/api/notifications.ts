@@ -8,7 +8,8 @@ export type NotificationType =
 
 export interface AppNotification {
     notification_id: string
-    type: NotificationType
+    // The API adds types before the UI knows them; consumers must handle an unknown string (FI-06).
+    type: NotificationType | (string & {})
     title: string
     body: string | null
     /** App path of the record the notification is about. */

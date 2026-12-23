@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar, PageSkeleton } from "@/components/layout"
 import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuPlus, LuSearch, LuShieldAlert, LuWallet, LuX } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     CLAIM_STATUS_LABELS, CLAIM_STATUSES, getClaimSummary, getClaims,
@@ -43,6 +43,8 @@ function StatCard({ icon, label, value, sub, tone, onClick }: {
     icon: React.ReactNode; label: string; value: string | null; sub?: string; tone: { bg: string; color: string }; onClick?: () => void
 }) {
     return (
+        // Rendered as a real <button> whenever it is clickable; the lint rule cannot see the conditional `as`.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <Flex flex="1" minW="200px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="center"
             as={onClick ? "button" : undefined} textAlign="left" cursor={onClick ? "pointer" : undefined} _hover={onClick ? { borderColor: "#CBD5E1" } : undefined}
             onClick={onClick}>
@@ -87,7 +89,7 @@ export default function ClaimsPage() {
         let active = true
         async function check() {
             const token = getAccessToken()
-            if (!token) { router.replace("/login"); return }
+            if (!token) { requireSession(); return }
             if (active) setChecked(true)
             const list = await getInsurers(token).catch(() => [])
             if (active) setInsurers(list)
@@ -137,12 +139,10 @@ export default function ClaimsPage() {
     const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
     const end   = Math.min(page * PAGE_SIZE, total)
 
-    if (!checked) return null
+    if (!checked) return <PageSkeleton />
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
@@ -286,7 +286,6 @@ export default function ClaimsPage() {
                 onRegistered={(claim) => router.push(`/agentra/claims/${encodeURIComponent(claim.claim_id)}`)}
             />
 
-            <MobileBottomNav />
         </Box>
     )
 }

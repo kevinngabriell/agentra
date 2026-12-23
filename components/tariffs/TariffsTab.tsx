@@ -90,6 +90,7 @@ export function TariffsTab() {
     const [search, setSearch] = useState("")
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
+    const [importing, setImporting] = useState(false)
     const [dialog, setDialog] = useState<null | { occ: Occupation | null } | { band: TariffBand | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
@@ -105,11 +106,18 @@ export function TariffsTab() {
     async function importCsv(file: File | undefined) {
         const token = getAccessToken()
         if (!file || !token) return
+        if (file.size > 5 * 1024 * 1024) { setError("File terlalu besar. Maksimal 5 MB."); return }
+        setImporting(true)
+        try { await doImport(file, token) } finally { setImporting(false) }
+    }
+
+    async function doImport(file: File, token: string) {
         const rows = csvRecords(await readFileText(file), {
             code: ["kode", "code", "kode okupasi"], description: ["deskripsi", "description", "okupasi", "nama"],
             tariff_class: ["kelas", "kelas tarif", "tariff_class", "class"], notes: ["catatan", "notes"],
         }).filter((r) => r.code && r.description)
         if (!rows.length) { setError("CSV tidak berisi kolom Kode dan Deskripsi"); return }
+        if (rows.length > 2000) { setError(`CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.`); return }
         try {
             const res = await importOccupations(token, rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
             setNotice(`${res.imported} kode okupasi diimpor.`); load()
@@ -143,8 +151,8 @@ export function TariffsTab() {
                     <Text as="h2" fontSize="18px" fontWeight="bold" color="#0D1B3E">Daftar Jenis Usaha / Pekerjaan ({occ?.length ?? 0})</Text>
                     <Flex gap="8px">
                         <Button as="label" variant="outline" h="44px" px="16px" fontSize="15px" cursor="pointer" color="#111827" borderColor="#94A3B8" gap="6px">
-                            <LuUpload size={16} /> Impor dari file CSV
-                            <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = "" }} />
+                            <LuUpload size={16} /> {importing ? "Mengimpor…" : "Impor dari file CSV"}
+                            <input type="file" accept=".csv,text/csv" hidden disabled={importing} onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = "" }} />
                         </Button>
                         <Button h="44px" px="16px" fontSize="15px" bg="#0D1B3E" color="white" gap="6px" onClick={() => setDialog({ occ: null })}><LuPlus size={16} /> Tambah</Button>
                     </Flex>

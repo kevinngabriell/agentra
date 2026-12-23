@@ -1,8 +1,8 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Button, Dialog, Flex, Grid, Portal, Text } from "@chakra-ui/react"
-import { CLAIM_LABEL } from "@/components/claims/fields"
+import { Button, Dialog, Field, Flex, Grid, Portal, Text } from "@chakra-ui/react"
+import { FIELD_LABEL } from "./styles"
 import { useOpenOnMount } from "./use-open-on-mount"
 
 /**
@@ -53,11 +53,15 @@ export function FormDialog({ title, size = "520px", saving, error, submitLabel =
 
 export function FormField({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
     return (
-        <Flex flexDir="column" gap="6px">
-            <Text {...CLAIM_LABEL}>{label}</Text>
-            {children}
-            {hint && <Text fontSize="15px" color="#475569">{hint}</Text>}
-        </Flex>
+        // Field.Root gives the label and the control a shared id, so the label names the input and
+        // clicking it focuses the input (FI-19).
+        <Field.Root>
+            <Flex flexDir="column" gap="6px" w="100%">
+                <Field.Label {...FIELD_LABEL} mb={0}>{label}</Field.Label>
+                {children}
+                {hint && <Field.HelperText fontSize="15px" color="#475569">{hint}</Field.HelperText>}
+            </Flex>
+        </Field.Root>
     )
 }
 

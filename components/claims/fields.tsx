@@ -2,7 +2,7 @@
 
 import { Input, Text, type InputProps } from "@chakra-ui/react"
 
-export const CLAIM_LABEL = { fontSize: "15px", color: "#1F2937", fontWeight: "semibold" } as const
+export { FIELD_LABEL as CLAIM_LABEL } from "@/components/ui/styles"
 export const CLAIM_INPUT = { fontSize: "15px", h: "44px", borderColor: "#94A3B8", borderRadius: "10px" } as const
 
 export function Required() {

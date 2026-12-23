@@ -3,6 +3,7 @@
 import { Alert, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
 import { PasswordInput } from "../../components/ui/password-input"
 import { useEffect, useState, useSyncExternalStore } from "react"
+import NextLink from "next/link"
 import { useRouter } from "next/navigation"
 import { LoginAgent } from "@/lib/auth/auth"
 import { getAccessToken, getRememberedEmail, restoreAuthCookie, saveBrowserCredential, saveTokens, setRememberedEmail } from "@/lib/auth/session"
@@ -11,8 +12,17 @@ import { Logo } from "@/components/Logo"
 // Where to go after login: the protected page proxy.ts bounced the user from, if any.
 // Only same-app /agentra paths are accepted so ?from= can't become an open redirect.
 function redirectTarget(): string {
+    const fallback = "/agentra/dashboard"
     const from = new URLSearchParams(window.location.search).get("from")
-    return from && from.startsWith("/agentra") && !from.startsWith("//") ? from : "/agentra/dashboard"
+    if (!from) return fallback
+    try {
+        // Resolve against our own origin: anything that ends up elsewhere (//host, /\\host, https://…) is refused.
+        const u = new URL(from, window.location.origin)
+        const inApp = u.pathname === "/agentra" || u.pathname.startsWith("/agentra/")
+        return u.origin === window.location.origin && inApp ? u.pathname + u.search : fallback
+    } catch {
+        return fallback
+    }
 }
 
 function subscribeToStorage(onChange: () => void) {
@@ -74,11 +84,11 @@ export default function Login() {
             saveTokens(tokens.access_token, tokens.refresh_token, rememberMe)
             setRememberedEmail(rememberMe ? trimmedEmail : null)
             if (rememberMe) void saveBrowserCredential(trimmedEmail, password)
-            setAlert({ status: "success", message: "Login berhasil! Mengarahkan ke dashboard..." })
-            setTimeout(() => router.replace(redirectTarget()), 1500)
+            setAlert({ status: "success", message: "Login berhasil! Mengarahkan..." })
+            // Stay "loading" until the page changes, so the button can't be pressed again meanwhile.
+            router.replace(redirectTarget())
         } catch (err: unknown) {
             setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Email atau password salah. Silakan coba lagi." })
-        } finally {
             setLoading(false)
         }
     }
@@ -144,12 +154,9 @@ export default function Login() {
                                 <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px" mb={0}>
                                     Password
                                 </Field.Label>
-                                <Link
-                                    href="/forgot-password"
-                                    style={{ fontSize: "12px", color: "#006397", textDecoration: "none" }}
-                                >
+                                <Link asChild style={{ fontSize: "12px", color: "#006397", textDecoration: "none" }}><NextLink href="/forgot-password">
                                     Lupa password?
-                                </Link>
+                                </NextLink></Link>
                             </Flex>
                             <PasswordInput
                                 name="password"
@@ -196,16 +203,16 @@ export default function Login() {
                     </chakra.form>
 
                     <Text color="#AEB6BF" fontSize={12} pt="32px">
-                        Agent Portal v2.4.0 — Secured by Movira
+                        Agent Portal — Secured by Movira
                     </Text>
                 </Card.Body>
 
                 <Card.Footer p={0} justifyContent="center">
                     <Text color="#5D6D7E" fontSize="14px" fontWeight="semibold">
                         Belum punya akun?{" "}
-                        <Link href="/register" style={{ color: "#006397" }}>
+                        <Link asChild style={{ color: "#006397" }}><NextLink href="/register">
                             Daftar Disini
-                        </Link>
+                        </NextLink></Link>
                     </Text>
                 </Card.Footer>
             </Card.Root>
@@ -215,9 +222,9 @@ export default function Login() {
                     © {new Date().getFullYear()} Agentra. Seluruh hak cipta dilindungi undang-undang.
                 </Text>
                 <Flex justifyContent="space-between" width="max-content" gap="16px">
-                    <Link href="/terms" color="#859EC6" fontSize={12}>Syarat &amp; Ketentuan</Link>
-                    <Link href="/privacy" color="#859EC6" fontSize={12}>Kebijakan Privasi</Link>
-                    <Link href="/help" color="#859EC6" fontSize={12}>Bantuan</Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/terms">Syarat &amp; Ketentuan</NextLink></Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/privacy">Kebijakan Privasi</NextLink></Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/help">Bantuan</NextLink></Link>
                 </Flex>
             </Flex>
         </Flex>

@@ -185,7 +185,7 @@ function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: strin
     }
     return (
         <FormDialog title={`Keluarkan ${vehicle.plate_number ?? "kendaraan"} dari armada?`} saving={saving} error={error} submitLabel="Keluarkan" onClose={onClose} onSubmit={submit}>
-            <Text fontSize="13px" color="#64748B">Sebagai endorsemen, premi sisa periode ({fmtIDR(vehicle.premium_amount)} setahun) dikembalikan lewat nota kredit.</Text>
+            <Text fontSize="13px" color="#64748B">Sebagai endosemen, premi sisa periode ({fmtIDR(vehicle.premium_amount)} setahun) dikembalikan lewat nota kredit.</Text>
             <ChangeKindFields value={change} onChange={setChange} billing />
         </FormDialog>
     )
@@ -197,6 +197,8 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [query, setQuery] = useState("")
+    // Fleet policies can hold hundreds of vehicles: render 50 at a time (FF-46).
+    const [shown, setShown] = useState(50)
     const [dialog, setDialog] = useState<null | { edit: FleetVehicle | null } | { remove: FleetVehicle } | "import">(null)
 
     const load = useCallback(() => {
@@ -235,13 +237,16 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
                         TSI {fmtIDR(data.summary.total_sum_insured)} · premi setahun {fmtIDR(data.summary.total_premium)} · {data.summary.comprehensive_count} comprehensive, {data.summary.tlo_count} TLO
                     </Text>
                     {data.items.length > 8 && <Input {...CLAIM_INPUT} mb="8px" placeholder="Cari nomor polisi / rangka / merek" value={query} onChange={(e) => setQuery(e.target.value)} />}
+                    {rows.length > shown && (
+                        <Text fontSize="13px" color="#64748B" mb="6px">Menampilkan {shown} dari {rows.length} kendaraan. <Button size="2xs" variant="ghost" onClick={() => setShown((n) => n + 50)}>Tampilkan 50 lagi</Button></Text>
+                    )}
                     <Box overflowX="auto">
                         <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                             <Box as="thead"><Box as="tr" color="#64748B" textAlign="left">
                                 {["Kendaraan", "Jenis", "Nilai", "Rate", "Premi", ""].map((h) => <Box as="th" key={h} py="6px" pr="10px" fontWeight="semibold">{h}</Box>)}
                             </Box></Box>
                             <Box as="tbody">
-                                {rows.map((v) => (
+                                {rows.slice(0, shown).map((v) => (
                                     <Box as="tr" key={v.vehicle_id} borderTop="1px solid #E2E8F0">
                                         <Box as="td" py="6px" pr="10px">
                                             <Text fontWeight="semibold">{v.plate_number ?? "—"}</Text>

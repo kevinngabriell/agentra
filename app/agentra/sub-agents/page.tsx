@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav, PlanLocked } from "@/components/layout"
+import { TopBar, PlanLocked } from "@/components/layout"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuHandshake, LuPlus, LuSearch, LuShieldCheck, LuUserCheck, LuUsers, LuX } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, isPlanLockedError } from "@/lib/api/client"
+import { errorMessage, isPlanLockedError, requireSession } from "@/lib/api/client"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, getSubAgents,
     type ApiSubAgent, type SubAgentStatus,
@@ -60,7 +60,7 @@ export default function SubAgents() {
     // proxy.ts already bounces visitors without the session cookie; this covers a cookie
     // that outlived its tokens.
     useEffect(() => {
-        if (!getAccessToken()) router.replace("/login")
+        if (!getAccessToken()) requireSession()
     }, [router])
 
     const queryKey = [search, status, page, reloadKey].join("|")
@@ -109,8 +109,6 @@ export default function SubAgents() {
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
@@ -264,7 +262,6 @@ export default function SubAgents() {
                 onSaved={(agent) => { setFormOpen(false); setReloadKey((k) => k + 1); router.push(`/agentra/sub-agents/${encodeURIComponent(agent.sub_agent_id)}`) }}
             />
 
-            <MobileBottomNav />
         </Box>
     )
 }

@@ -9,9 +9,9 @@ import {
   FiFileText, FiRefreshCw, FiDollarSign, FiCheckCircle, FiCalendar, FiPlus,
   FiAlertCircle, FiAlertTriangle, FiClock, FiChevronRight, FiPhoneCall,
 } from "react-icons/fi"
-import { Sidebar, TopBar, MobileHeader, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorStatus } from "@/lib/api/client"
+import { errorStatus, requireSession } from "@/lib/api/client"
 import {
   getDashboardStats, getDashboardActivity, getTodayActions,
   type DashboardStats, type ActivityItem, type TodayAction, type RenewalBreakdown,
@@ -21,8 +21,9 @@ import { useProductOptions } from "@/lib/hooks/useProductOptions"
 import { fmtIDR } from "@/lib/format"
 
 // ─── Design tokens ───────────────────────────────────────────────────────────
-// Built for readers aged 50+: body text is never below 16px, secondary text keeps
+// Built for readers aged 50+: running body text aims for 16px, secondary text keeps
 // at least a 7:1 contrast on white (WCAG AAA), and every tappable control is 48px tall.
+// (Many compact elements use 15px; 16px is the target for running text.)
 
 const INK = "#111827"        // main text
 const INK_SOFT = "#374151"    // secondary text (10:1 on white)
@@ -320,7 +321,9 @@ interface PageData {
   stats: DashboardStats
   actions: TodayAction[]
   activities: ActivityItem[]
-  user: UserProfile
+  user: UserProfile | null
+  /** Widgets whose request failed; the rest of the page still renders (FF-23). */
+  failed: string[]
 }
 
 export default function DashboardPage() {
@@ -333,20 +336,32 @@ export default function DashboardPage() {
     async function init() {
       const token = getAccessToken()
       if (!token) {
-        if (!cancelled) router.replace("/login")
+        if (!cancelled) requireSession()
         return
       }
 
       // Token refresh and an unrecoverable 401 (→ /login) are handled by lib/api/client.
       try {
-        const [stats, activityRes, todayRes, user] = await Promise.all([
+        // The stats are the page; the other widgets may fail on their own without blanking everything.
+        const [statsR, activityR, todayR, userR] = await Promise.allSettled([
           getDashboardStats(token),
           getDashboardActivity(token, 5),
           getTodayActions(token, 10),
           getMyProfile(token),
         ])
         if (cancelled) return
-        setData({ stats, actions: todayRes.items, activities: activityRes.items, user })
+        if (statsR.status === "rejected") throw statsR.reason
+        const failed = [
+          activityR.status === "rejected" && "aktivitas terbaru",
+          todayR.status === "rejected" && "tugas hari ini",
+        ].filter((x): x is string => !!x)
+        setData({
+          stats: statsR.value,
+          actions: todayR.status === "fulfilled" ? todayR.value.items : [],
+          activities: activityR.status === "fulfilled" ? activityR.value.items : [],
+          user: userR.status === "fulfilled" ? userR.value : null,
+          failed,
+        })
         setPageStatus("ready")
       } catch (err: unknown) {
         if (cancelled || errorStatus(err) === 401) return
@@ -359,12 +374,9 @@ export default function DashboardPage() {
 
   const shell = (children: React.ReactNode) => (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         {children}
       </Box>
-      <MobileBottomNav />
     </Box>
   )
 
@@ -390,7 +402,7 @@ export default function DashboardPage() {
     )
   }
 
-  const { stats, actions, activities, user } = data!
+  const { stats, actions, activities, user, failed } = data!
   const urgentCount = actions.filter((a) => a.days_until_expiry <= 2).length
 
   const statsCards: StatCardData[] = [
@@ -437,16 +449,22 @@ export default function DashboardPage() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Dashboard" userName={user.first_name} />
+          <TopBar title="Dashboard" userName={user?.first_name} />
         </Box>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column" maxW="1400px">
-          <Welcome name={user.first_name || "Bapak/Ibu"} urgentCount={urgentCount} />
+          <Welcome name={user?.first_name || "Bapak/Ibu"} urgentCount={urgentCount} />
+
+          {failed.length > 0 && (
+            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="14px" role="alert">
+              <Text color="#991B1B" fontSize="15px">
+                Bagian {failed.join(" dan ")} belum bisa dimuat. Bagian lain tetap bisa dipakai; muat ulang halaman untuk mencoba lagi.
+              </Text>
+            </Box>
+          )}
 
           <Grid templateColumns={{ base: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" }} gap="16px">
             {statsCards.map((s) => (
@@ -488,7 +506,6 @@ export default function DashboardPage() {
         </Link>
       </IconButton>
 
-      <MobileBottomNav />
     </Box>
   )
 }

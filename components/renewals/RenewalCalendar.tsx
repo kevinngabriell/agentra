@@ -132,7 +132,7 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
                 {selectedItems.map((r) => {
                   const st = STATUS_STYLE[statusOf(r)]
                   return (
-                    <Link key={r.policy_id} href={`/agentra/policies/${r.policy_id}`} style={{ textDecoration: "none" }}>
+                    <Link key={r.policy_id} href={`/agentra/policies/${encodeURIComponent(r.policy_id)}`} style={{ textDecoration: "none" }}>
                       <Flex justify="space-between" align="center" gap="8px" p="8px" borderRadius="8px" border="1px solid" borderColor="#E2E8F0" _hover={{ bg: "#F8FAFC" }}>
                         <Flex flexDir="column" minW={0}>
                           <Text fontSize="15px" fontWeight="semibold" color="#1C2833" truncate>{r.customer_name ?? "-"}</Text>

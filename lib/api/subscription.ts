@@ -1,4 +1,4 @@
-import { apiFetch } from "./client"
+import { apiFetch, apiPath } from "./client"
 
 export type PlanTier = 'starter' | 'pro' | 'team'
 
@@ -66,7 +66,7 @@ export async function checkoutPlan(token: string, serviceId: string): Promise<Ap
 }
 
 export async function getSubscriptionPayment(token: string, paymentId: string): Promise<ApiSubscriptionPayment> {
-    return apiFetch<ApiSubscriptionPayment>(`/subscription/payments/${encodeURIComponent(paymentId)}`, { token })
+    return apiFetch<ApiSubscriptionPayment>(apiPath`/subscription/payments/${paymentId}`, { token })
 }
 
 /** Moves the company down to a free plan. Paid plans are bought through checkoutPlan. */

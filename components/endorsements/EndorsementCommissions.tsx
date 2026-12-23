@@ -29,7 +29,7 @@ export function EndorsementCommissions({ insurerId }: { insurerId?: string }) {
         const token = getAccessToken()
         if (!token) return
         getCompanyEndorsements(token, { status, insurer_id: insurerId || undefined })
-            .then(setData).catch((err) => setError(errorMessage(err, "Komisi endorsemen belum bisa dimuat.")))
+            .then(setData).catch((err) => setError(errorMessage(err, "Komisi endosemen belum bisa dimuat.")))
     }, [status, insurerId])
     useEffect(() => { load() }, [load])
 
@@ -48,7 +48,7 @@ export function EndorsementCommissions({ insurerId }: { insurerId?: string }) {
     return (
         <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="20px">
             <Flex justify="space-between" align="center" mb="10px" gap="8px" flexWrap="wrap">
-                <Flex align="center" gap="8px"><LuReceipt size={16} color="#0D1B3E" /><Text fontSize="15px" fontWeight="semibold" color="#1C2833">Komisi Endorsemen & Pembatalan</Text></Flex>
+                <Flex align="center" gap="8px"><LuReceipt size={16} color="#0D1B3E" /><Text fontSize="15px" fontWeight="semibold" color="#1C2833">Komisi Endosemen & Pembatalan</Text></Flex>
                 <Flex gap="6px">
                     {(["commission_pending", "all"] as const).map((s) => (
                         <Button key={s} size="xs" fontSize="13px" variant={status === s ? "solid" : "outline"} bg={status === s ? "#0D1B3E" : undefined} color={status === s ? "white" : undefined}
@@ -57,10 +57,10 @@ export function EndorsementCommissions({ insurerId }: { insurerId?: string }) {
                 </Flex>
             </Flex>
             <Text fontSize="13px" color="#64748B" mb="8px">
-                Tambahan komisi dari premi endorsemen {fmtIDR(toCollect)} · komisi yang akan ditarik penanggung (pembatalan / pengurangan) {fmtIDR(toReturn)}
+                Tambahan komisi dari premi endosemen {fmtIDR(toCollect)} · komisi yang akan ditarik penanggung (pembatalan / pengurangan) {fmtIDR(toReturn)}
             </Text>
             {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
-            {!data ? <Skeleton h="60px" /> : rows.length === 0 ? <Text fontSize="13px" color="#64748B">Tidak ada komisi endorsemen.</Text> : rows.map((r) => (
+            {!data ? <Skeleton h="60px" /> : rows.length === 0 ? <Text fontSize="13px" color="#64748B">Tidak ada komisi endosemen.</Text> : rows.map((r) => (
                 <Flex key={r.endorsement_id} justify="space-between" align="center" gap="10px" py="7px" borderTop="1px solid #F1F5F9" fontSize="13px" flexWrap="wrap">
                     <Box minW="0">
                         <Text color="#1C2833">

@@ -287,7 +287,7 @@ export interface CustomerOverview {
 }
 
 export async function getCustomerOverview(token: string, customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CustomerOverview> {
-    return apiFetch<CustomerOverview>(withQuery(`/customers/${encodeURIComponent(customerId)}/overview`, new URLSearchParams({ scope })), { token })
+    return apiFetch<CustomerOverview>(withQuery(apiPath`/customers/${customerId}/overview`, new URLSearchParams({ scope })), { token })
 }
 
 export interface CrossSellSuggestion {
@@ -300,6 +300,6 @@ export interface CrossSellSuggestion {
 
 export async function getCustomerCrossSell(token: string, customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CrossSellSuggestion[]> {
     const res = await apiFetch<{ suggestions: CrossSellSuggestion[] }>(
-        withQuery(`/customers/${encodeURIComponent(customerId)}/cross-sell`, new URLSearchParams({ scope })), { token })
+        withQuery(apiPath`/customers/${customerId}/cross-sell`, new URLSearchParams({ scope })), { token })
     return res.suggestions
 }

@@ -1,10 +1,10 @@
 "use client"
 
-import { Sidebar, MobileHeader, MobileBottomNav, TopBar } from "@/components/layout";
+import { TopBar } from "@/components/layout"
 import { getAccessToken } from "@/lib/auth/session";
 import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers";
-import { errorMessage, errorStatus } from "@/lib/api/client";
-import { fmtIDR, fmtFileSize, formatLocalPhone, localPhoneDigits } from "@/lib/format";
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client";
+import { fmtIDR, fmtFileSize, formatLocalPhone, toApiPhone } from "@/lib/format";
 import { PhoneInput as SharedPhoneInput } from "@/components/ui/phone-input";
 import {
     Badge, Box, Button, Card, Checkbox, Field, Flex, Icon, Image,
@@ -46,7 +46,8 @@ const BUSINESS_TYPE_OPTIONS = ["PT", "CV", "Firma", "Koperasi"].map(v => ({ valu
 // ─── Phone helpers ───────────────────────────────────────────────────────────
 
 function toDisplay(raw?: string | null) { return formatLocalPhone(raw) }
-function toApi(v: string) { const d = localPhoneDigits(v); return d ? "0" + d : "" }
+// Same 62… format as prospects, settings and sub-agents, so one number is never stored two ways (FF-09).
+function toApi(v: string) { return toApiPhone(v) }
 
 // ─── Friendly API error parser ───────────────────────────────────────────────
 
@@ -75,9 +76,12 @@ const MSG_ID: Record<string, string> = {
 }
 
 function friendlyError(raw: string): string {
+    // Database internals (constraint names, SQL) must never reach the user (FF-41).
+    if (/foreign key|constraint|sql|mysqli|stack trace/i.test(raw)) return "Data belum bisa disimpan. Periksa isian Anda atau coba lagi."
     let msg = raw
-    Object.entries(FIELD_ID).forEach(([en, id]) => { msg = msg.replaceAll(en, id) })
-    Object.entries(MSG_ID).forEach(([en, id])  => { msg = msg.replaceAll(en, id) })
+    // Whole-word matches only, so "nik" inside another word is left alone.
+    Object.entries(FIELD_ID).forEach(([en, id]) => { msg = msg.replace(new RegExp(`\\b${en}\\b`, "g"), id) })
+    Object.entries(MSG_ID).forEach(([en, id])  => { msg = msg.replace(new RegExp(`\\b${en}\\b`, "g"), id) })
     return msg.charAt(0).toUpperCase() + msg.slice(1)
 }
 
@@ -295,7 +299,7 @@ function CustomerDetailForm() {
     useEffect(() => {
         if (!isEdit || !customerId) return
         const token = getAccessToken()
-        if (!token) { router.push("/login"); return }
+        if (!token) { requireSession(); return }
 
         let cancelled = false
         getCustomerDetail(token, customerId)
@@ -429,27 +433,29 @@ function CustomerDetailForm() {
         }
 
         const token = getAccessToken()
-        if (!token) { router.push("/login"); return }
+        if (!token) { requireSession(); return }
 
         setSaving(true); setSaveError(null)
 
         try {
+            // On edit an emptied optional field is sent as "" so the API clears it; omitting the key would keep the old value (FF-08).
+            const opt = (v: string | undefined | null) => v || (isEdit ? "" : undefined)
             let newCustomerId: string | undefined
             if (activeTab === "individual") {
                 const payload = {
                     customer_type:     "individual",
                     display_name:      ind.display_name,
                     nik:               ind.nik,
-                    npwp_personal:     ind.npwp_personal  || undefined,
-                    date_of_birth:     ind.date_of_birth  || undefined,
-                    personal_email:    ind.personal_email || undefined,
-                    personal_phone:    ind.personal_phone    ? toApi(ind.personal_phone)    : undefined,
-                    personal_whatsapp: ind.personal_whatsapp ? toApi(ind.personal_whatsapp) : undefined,
-                    personal_address:  ind.personal_address || undefined,
+                    npwp_personal:     opt(ind.npwp_personal),
+                    date_of_birth:     opt(ind.date_of_birth),
+                    personal_email:    opt(ind.personal_email),
+                    personal_phone:    ind.personal_phone    ? toApi(ind.personal_phone)    : opt(""),
+                    personal_whatsapp: ind.personal_whatsapp ? toApi(ind.personal_whatsapp) : opt(""),
+                    personal_address:  opt(ind.personal_address),
                     status:            ind.status,
                     source:            ind.source,
                     referred_by_agent_id: ind.source === "referral" ? ind.referred_by_agent_id : "",
-                    notes:             ind.notes || undefined,
+                    notes:             opt(ind.notes),
                 }
                 if (isEdit && customerId) await updateCustomer(token, customerId, payload)
                 else newCustomerId = (await createCustomer(token, payload)).customer_id
@@ -459,14 +465,14 @@ function CustomerDetailForm() {
                     display_name:       corp.display_name,
                     company_legal_name: corp.company_legal_name,
                     npwp_company:       corp.npwp_company,
-                    nib:                corp.nib             || undefined,
-                    business_type:      corp.business_type   || undefined,
-                    company_email:      corp.company_email   || undefined,
-                    company_phone:      corp.company_phone   || undefined,
-                    operational_address: corp.operational_address || undefined,
-                    legal_address:      corp.legal_address   || undefined,
+                    nib:                opt(corp.nib),
+                    business_type:      opt(corp.business_type),
+                    company_email:      opt(corp.company_email),
+                    company_phone:      opt(corp.company_phone),
+                    operational_address: opt(corp.operational_address),
+                    legal_address:      opt(corp.legal_address),
                     pic_name:           corp.pic_name,
-                    pic_role:           corp.pic_role         || undefined,
+                    pic_role:           opt(corp.pic_role),
                     pic_phone:          corp.pic_phone    ? toApi(corp.pic_phone)    : "",
                     pic_whatsapp:       corp.pic_whatsapp ? toApi(corp.pic_whatsapp) : undefined,
                     status:             corp.status,
@@ -499,7 +505,9 @@ function CustomerDetailForm() {
 
     function pickPendingDoc(f: File | undefined) {
         if (!f) return
-        if (!DOCUMENT_ACCEPT.split(",").includes(f.type)) { setPendingErr("Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG."); return }
+        // Some browsers/OSes (files from WhatsApp Desktop...) leave f.type empty, so fall back to the extension (FF-27).
+        const extOk = /\.(pdf|jpe?g|png)$/i.test(f.name)
+        if (!(f.type ? DOCUMENT_ACCEPT.split(",").includes(f.type) : extOk)) { setPendingErr("Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG."); return }
         if (f.size > DOCUMENT_MAX_BYTES) { setPendingErr("File terlalu besar. Maksimal 10MB."); return }
         setPendingErr(null)
         setPendingDoc({ file: f, type: pendingTypeRef.current })
@@ -883,10 +891,10 @@ function CustomerDetailForm() {
                                     <Field.Root>
                                         <Flex justify="space-between" align="center">
                                             <Field.Label {...clbl} mb="0">Alamat Legal (Sesuai Domisili/NPWP)</Field.Label>
-                                            <Text color="#3B82F6" fontSize="13px" cursor="pointer"
+                                            <Button type="button" variant="plain" h="auto" minW="0" p="0" fontWeight="normal" color="#3B82F6" fontSize="13px" cursor="pointer"
                                                 onClick={() => updCorp("legal_address")(corp.operational_address)}>
                                                 ⟳ Samakan dengan Operasional
-                                            </Text>
+                                            </Button>
                                         </Flex>
                                         <Input placeholder="Alamat sesuai dokumen hukum..." mt="2"
                                             value={corp.legal_address} onChange={(e) => updCorp("legal_address")(e.target.value)} />
@@ -1062,8 +1070,6 @@ function CustomerDetailForm() {
 export default function CustomerDetailPage() {
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
             <Suspense fallback={
                 <Box ml={{ base: 0, md: "250px" }} p={{ base: "16px", md: "32px" }}>
                     <Skeleton h="32px" w="200px" borderRadius="8px" mb="24px" />
@@ -1072,7 +1078,6 @@ export default function CustomerDetailPage() {
             }>
                 <CustomerDetailForm />
             </Suspense>
-            <MobileBottomNav />
         </Box>
     )
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import { EndorsementCommissions } from "@/components/endorsements/EndorsementCommissions"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import {
   Badge, Box, Button, Dialog, Field, Flex, Grid, Input, Skeleton, Table, Text, Textarea,
 } from "@chakra-ui/react"
@@ -15,7 +15,7 @@ import {
   getCommissions, getCommissionSummary, markCommissionReceived,
   type ApiCommission, type CommissionStatus, type CommissionSummaryResponse,
 } from "@/lib/api/commissions"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
+import { errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client"
 import { exportReport } from "@/lib/api/reports"
 import { localISODate, localMonth } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
@@ -100,7 +100,7 @@ export default function Commissions() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   // Tagged with the request it answers so `loading` is derived and stale months are ignored.
-  const [result, setResult] = useState<{ key: string; commissions: ApiCommission[]; summary: CommissionSummaryResponse | null; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; commissions: ApiCommission[]; summary: CommissionSummaryResponse | null; total: number; error: string | null } | null>(null)
 
   const [markDialog, setMarkDialog]   = useState(false)
   const [selected, setSelected]       = useState<ApiCommission | null>(null)
@@ -121,7 +121,7 @@ export default function Commissions() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     const key = `${month}|${insurerId}|${productType}|${reloadKey}`
     const filters = {
       month,
@@ -134,11 +134,11 @@ export default function Commissions() {
       getCommissionSummary(token, filters),
     ])
       .then(([listRes, sumRes]) => {
-        if (!cancelled) setResult({ key, commissions: listRes.data ?? [], summary: sumRes, error: null })
+        if (!cancelled) setResult({ key, commissions: listRes.data ?? [], summary: sumRes, total: listRes.pagination?.total ?? (listRes.data ?? []).length, error: null })
       })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
-          setResult({ key, commissions: [], summary: null, error: errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+          setResult({ key, commissions: [], summary: null, total: 0, error: errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
         }
       })
     return () => { cancelled = true }
@@ -148,6 +148,7 @@ export default function Commissions() {
   const commissions = loading ? [] : result?.commissions ?? []
   const summary     = loading ? null : result?.summary ?? null
   const error       = loading ? null : result?.error ?? null
+  const total       = loading ? 0 : result?.total ?? 0
 
   // ── filtered rows ──────────────────────────────────────────────────────────
 
@@ -165,7 +166,7 @@ export default function Commissions() {
 
   async function handleExport() {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setExporting(true)
     setExportError(null)
     try {
@@ -196,7 +197,7 @@ export default function Commissions() {
     if (!rawAmt) { setMarkError("Jumlah yang diterima wajib diisi"); return }
 
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     setSubmitting(true)
     setMarkError(null)
@@ -259,8 +260,6 @@ export default function Commissions() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -365,6 +364,13 @@ export default function Commissions() {
             <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
               <Text color="#DC2626" fontSize="15px">{error}</Text>
             </Box>
+          )}
+
+          {/* The list holds at most 100 rows while the summary cards cover everything; say so instead of hiding it (FF-14). */}
+          {!loading && total > commissions.length && (
+            <Text color="#92400E" fontSize="15px" role="status">
+              Menampilkan {commissions.length} dari {total} komisi. Pencarian dan filter status hanya berlaku pada baris yang tampil; persempit bulan, asuransi, atau produk untuk melihat sisanya.
+            </Text>
           )}
 
           {/* Table */}
@@ -487,7 +493,6 @@ export default function Commissions() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* Mark Received Dialog */}
       <Dialog.Root open={markDialog} onOpenChange={(d) => setMarkDialog(d.open)}>

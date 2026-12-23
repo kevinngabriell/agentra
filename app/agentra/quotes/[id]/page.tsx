@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuCheck, LuFileCheck, LuPencil, LuPrinter, LuSend, LuTrash2 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import {
     PLACEMENT_STATUS_COLORS, PLACEMENT_STATUS_LABELS, QUOTE_TRANSITIONS, acceptQuote, changeQuoteStatus, deleteQuote, getQuote, updateOptionPlacement,
     type ApiQuoteDetail, type PlacementStatus, type QuoteOption,
@@ -53,7 +53,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
 
     useEffect(() => {
         const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
+        if (!token) { requireSession(); return }
         let cancelled = false
         getQuote(token, id)
             .then(async (q) => {

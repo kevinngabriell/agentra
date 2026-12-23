@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Input, Skeleton, Tabs, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import {
     MESSAGE_TYPE_LABELS, TEMPLATE_TYPE_LABELS, deleteMessageTemplate, getBroadcasts, getMessageTemplates, previewBroadcast, sendBroadcast,
     type BroadcastFilters, type BroadcastPreview, type BroadcastRecord, type MessageTemplate, type MessageType,
@@ -109,6 +109,8 @@ function BroadcastTab() {
     const [busy, setBusy]           = useState(false)
     const [error, setError]         = useState<string | null>(null)
     const [result, setResult]       = useState<string | null>(null)
+    // Signature (name + body + segment) of the broadcast that just went out; the same one cannot be sent twice in a row (FF-11).
+    const [sentSignature, setSentSignature] = useState<string | null>(null)
     const filterKey = JSON.stringify(filters)
 
     useEffect(() => {
@@ -137,6 +139,9 @@ function BroadcastTab() {
         finally { setBusy(false) }
     }
 
+    const signature = `${name.trim()}\u0000${body.trim()}\u0000${filterKey}`
+    const alreadySent = sentSignature === signature
+
     async function send() {
         const token = getAccessToken()
         if (!token || !current) return
@@ -146,6 +151,7 @@ function BroadcastTab() {
         setBusy(true); setError(null); setResult(null)
         try {
             const r = await sendBroadcast(token, { name: name.trim(), filters, template_id: templateId || undefined, body: body.trim() })
+            setSentSignature(signature)
             setResult(`Terkirim ${r.sent} dari ${r.recipients} penerima${r.failed ? `, ${r.failed} gagal (lihat Riwayat)` : ""}.`)
             getBroadcasts(token).then(setHistory).catch(() => {})
         } catch (err) {
@@ -204,10 +210,11 @@ function BroadcastTab() {
                         <Text fontSize="15px" color="#64748B">{"{customer_name}"} diisi dengan nama masing-masing nasabah. Penanda polis tidak tersedia di broadcast.</Text></Flex>
                     {error && <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>}
                     {result && <Text color="#16A34A" fontSize="15px" role="status">{result}</Text>}
-                    <Box><Button bg="#25D366" color="white" fontSize="15px" gap="6px" loading={busy && !!current} disabled={!current || current.reachable === 0 || current.reachable > current.max_recipients} onClick={() => void send()}>
+                    <Box><Button bg="#25D366" color="white" fontSize="15px" gap="6px" loading={busy && !!current} disabled={!current || alreadySent || current.reachable === 0 || current.reachable > current.max_recipients} onClick={() => void send()}>
                         <LuSend size={14} /> Kirim Broadcast
                     </Button>
-                    {!current && <Text mt="4px" fontSize="15px" color="#64748B">Hitung penerima dulu setelah mengubah filter.</Text>}</Box>
+                    {!current && <Text mt="4px" fontSize="15px" color="#64748B">Hitung penerima dulu setelah mengubah filter.</Text>}
+                    {alreadySent && <Text mt="4px" fontSize="15px" color="#64748B">Broadcast ini sudah terkirim. Ubah nama, isi pesan, atau filter untuk mengirim lagi.</Text>}</Box>
                 </Flex>
             </Box>
 
@@ -249,12 +256,10 @@ function LogTab() {
 
 export default function CommunicationsPage() {
     const router = useRouter()
-    useEffect(() => { if (!getAccessToken()) router.push("/login") }, [router])
+    useEffect(() => { if (!getAccessToken()) requireSession() }, [router])
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}><TopBar title="Communications" /></Box>
                 <Flex flexDir="column" gap="20px" p={{ base: "16px", md: "32px" }}>
@@ -262,7 +267,7 @@ export default function CommunicationsPage() {
                         <Text color="#1C2833" fontSize="22px" fontWeight="bold">Komunikasi Nasabah</Text>
                         <Text color="#5D6D7E" fontSize="15px">Template pesan, ucapan otomatis, broadcast ke segmen nasabah, dan riwayat semua pesan WhatsApp.</Text>
                     </Flex>
-                    <Tabs.Root defaultValue="templates" variant="plain">
+                    <Tabs.Root defaultValue="templates" variant="plain" lazyMount unmountOnExit>
                         <Tabs.List bg="#EDEDF0" borderRadius="10px" p="4px" gap="2px" w="max-content" maxW="100%" overflowX="auto" mb="16px">
                             <Tabs.Trigger value="templates" {...TAB}>Template Pesan</Tabs.Trigger>
                             <Tabs.Trigger value="broadcast" {...TAB}>Broadcast</Tabs.Trigger>
@@ -274,7 +279,6 @@ export default function CommunicationsPage() {
                     </Tabs.Root>
                 </Flex>
             </Box>
-            <MobileBottomNav />
         </Box>
     )
 }

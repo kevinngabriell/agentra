@@ -1,13 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Dialog, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, deleteSubAgent, disableSubAgentAccount, getSubAgent, getSubAgentCustomers,
     getSubAgentPerformance, getSubAgentPolicies, getSubAgentSummary, saveSubAgentAccount,
@@ -17,6 +17,7 @@ import { fmtIDR, fmtIDRCompact, monthLabel } from "@/lib/format"
 import { SubAgentFormDialog } from "./SubAgentFormDialog"
 import { CLAIM_INPUT, CLAIM_LABEL } from "@/components/claims/fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 
 type Tab = "customers" | "policies" | "insurers"
 
@@ -103,6 +104,9 @@ function MonthlyChart({ perf }: { perf: SubAgentPerformance }) {
 /**
  * Sub-agent profile. `self` is the sub-agent's own portal (id "me"): read-only, without the
  * main agent's private fields, and without the way back to the sub-agent list.
+ *
+ * Differences in `self` mode (kept in one place so they are not missed, FF-53/FF-22): customer and
+ * policy rows are not links, no "Nonaktifkan akun", no delete, and no back link.
  */
 export function SubAgentProfile({ id, self = false }: { id: string; self?: boolean }) {
     const router = useRouter()
@@ -116,16 +120,22 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState<string | null>(null)
     const [accountOpen, setAccountOpen] = useState(false)
+    const [disablingAccount, setDisablingAccount] = useState(false)
+    const { confirm, dialog: confirmDialog } = useConfirm()
 
+    // Switching profiles must not let a slow answer for the previous one overwrite this one (FF-16).
+    const latest = useRef(0)
     const load = useCallback(() => {
         const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
+        if (!token) { requireSession(); return }
+        const reqId = ++latest.current
+        const current = () => latest.current === reqId
         getSubAgent(token, id)
-            .then((a) => { setAgent(a); setLoadError(null) })
-            .catch((err: unknown) => { if (errorStatus(err) !== 401) setLoadError(errorMessage(err, "Gagal memuat sub-agen")) })
-        getSubAgentPerformance(token, id).then(setPerf).catch(() => setPerf(null))
-        getSubAgentSummary(token, id).then(setSummary).catch(() => setSummary(null))
-    }, [id, router])
+            .then((a) => { if (current()) { setAgent(a); setLoadError(null) } })
+            .catch((err: unknown) => { if (current() && errorStatus(err) !== 401) setLoadError(errorMessage(err, "Gagal memuat sub-agen")) })
+        getSubAgentPerformance(token, id).then((p) => { if (current()) setPerf(p) }).catch(() => { if (current()) setPerf(null) })
+        getSubAgentSummary(token, id).then((m) => { if (current()) setSummary(m) }).catch(() => { if (current()) setSummary(null) })
+    }, [id])
 
     useEffect(() => { load() }, [load])
 
@@ -146,10 +156,8 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
 
-            <Box ml={{ base: 0, md: "200px" }} paddingY={{ base: "56px", md: 0 }}>
+            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
                     <TopBar title={self ? "Portal Sub-Agen" : "Sub Agents"} />
                 </Box>
@@ -238,10 +246,14 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                     <Flex gap="8px">
                                         {agent.account?.enabled && (
                                             <Button variant="outline" bg="white" borderColor="#FCA5A5" color="#DC2626" fontSize="14px" h="36px" _hover={{ bg: "#FEF2F2" }}
+                                                loading={disablingAccount}
                                                 onClick={async () => {
                                                     const token = getAccessToken()
                                                     if (!token) return
+                                                    if (!(await confirm({ title: "Nonaktifkan akun login?", message: `${agent.account?.email ?? "Sub-agen ini"} tidak bisa masuk lagi sampai akunnya diaktifkan kembali.`, confirmLabel: "Nonaktifkan", danger: true }))) return
+                                                    setDisablingAccount(true)
                                                     try { setAgent(await disableSubAgentAccount(token, id)) } catch (err) { setLoadError(errorMessage(err, "Gagal menonaktifkan akun")) }
+                                                    finally { setDisablingAccount(false) }
                                                 }}>
                                                 Nonaktifkan
                                             </Button>
@@ -264,8 +276,8 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                         </Button>
                                     ))}
                                 </Flex>
-                                {tab === "customers" && <CustomersTab id={id} />}
-                                {tab === "policies" && <PoliciesTab id={id} />}
+                                {tab === "customers" && <CustomersTab id={id} self={self} />}
+                                {tab === "policies" && <PoliciesTab id={id} self={self} />}
                                 {tab === "insurers" && <InsurersTab summary={summary} />}
                             </Box>
                         </>
@@ -307,14 +319,14 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                 </Dialog.Positioner>
             </Dialog.Root>
 
-            <MobileBottomNav />
+            {confirmDialog}
         </Box>
     )
 }
 
 type Loaded<T> = { key: string; data: T[]; pagination: Pagination | null; error: string | null }
 
-function CustomersTab({ id }: { id: string }) {
+function CustomersTab({ id, self }: { id: string; self: boolean }) {
     const router = useRouter()
     const [page, setPage] = useState(1)
     const [res, setRes] = useState<Loaded<SubAgentCustomer> | null>(null)
@@ -342,8 +354,9 @@ function CustomersTab({ id }: { id: string }) {
                     </Table.Header>
                     <Table.Body>
                         {res.data.map((c) => (
-                            <Table.Row key={c.customer_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor="pointer" _hover={{ bg: "#F8FAFC" }}
-                                onClick={() => router.push(`/agentra/customer/detail?id=${encodeURIComponent(c.customer_id)}`)}>
+                            <Table.Row key={c.customer_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor={self ? "default" : "pointer"} _hover={self ? undefined : { bg: "#F8FAFC" }}
+                                // A sub-agent is kept on /agentra/my, so a detail link would only bounce back (FF-22).
+                                onClick={self ? undefined : () => router.push(`/agentra/customer/detail?id=${encodeURIComponent(c.customer_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="14px" fontWeight="semibold">{c.display_name}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.customer_type === "company" ? "Korporat" : "Individu"}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.policies_count}</Table.Cell>
@@ -358,7 +371,7 @@ function CustomersTab({ id }: { id: string }) {
     )
 }
 
-function PoliciesTab({ id }: { id: string }) {
+function PoliciesTab({ id, self }: { id: string; self: boolean }) {
     const router = useRouter()
     const [page, setPage] = useState(1)
     const [res, setRes] = useState<Loaded<SubAgentPolicy> | null>(null)
@@ -386,8 +399,8 @@ function PoliciesTab({ id }: { id: string }) {
                     </Table.Header>
                     <Table.Body>
                         {res.data.map((p) => (
-                            <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor="pointer" _hover={{ bg: "#F8FAFC" }}
-                                onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
+                            <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor={self ? "default" : "pointer"} _hover={self ? undefined : { bg: "#F8FAFC" }}
+                                onClick={self ? undefined : () => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="13px" fontFamily="mono" whiteSpace="nowrap">{p.policy_number}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>

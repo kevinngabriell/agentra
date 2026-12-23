@@ -65,10 +65,14 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     useEffect(() => {
         const token = getAccessToken()
         if (!token || !f.effective) return
+        // Answers can arrive out of order: only the latest request may set the preview (FF-15).
+        let stale = false
         const t = setTimeout(() => {
-            previewEndorsement(token, policy.id, body()).then(setPreview).catch(() => setPreview(null))
+            previewEndorsement(token, policy.id, body())
+                .then((p) => { if (!stale) setPreview(p) })
+                .catch(() => { if (!stale) setPreview(null) })
         }, 300)
-        return () => clearTimeout(t)
+        return () => { stale = true; clearTimeout(t) }
     }, [body, f.effective, policy.id])
 
     async function submit() {
@@ -78,24 +82,24 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
         if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError("Isi nominal premi dari penanggung"); return }
         setSaving(true); setError(null)
         try { await addEndorsement(token, policy.id, body()); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal mencatat endorsemen")); setSaving(false) }
+        catch (err) { setError(errorMessage(err, "Gagal mencatat endosemen")); setSaving(false) }
     }
 
     return (
-        <FormDialog title="Catat Endorsemen dari Penanggung" size="620px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
+        <FormDialog title="Catat Endosemen dari Penanggung" size="620px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Text fontSize="13px" color="#64748B">
                 Untuk perubahan item pertanggungan, kendaraan armada, atau lokasi, ubah langsung di panelnya (nota dibuat otomatis).
-                Pakai formulir ini untuk endorsemen lain, misalnya perpanjangan periode atau nominal yang sudah dihitung penanggung.
+                Pakai formulir ini untuk endosemen lain, misalnya perpanjangan periode atau nominal yang sudah dihitung penanggung.
             </Text>
             <FormRow>
-                <FormField label="Jenis endorsemen">
+                <FormField label="Jenis endosemen">
                     <SearchSelect value={f.type} onChange={(v) => set({ type: v as EndorsementType })}
                         options={(Object.entries(ENDORSEMENT_TYPE_LABELS) as [EndorsementType, string][]).filter(([k]) => k !== "cancellation" && k !== "stock_adjustment").map(([value, label]) => ({ value, label }))} />
                 </FormField>
                 <FormField label="Tanggal efektif"><Input {...CLAIM_INPUT} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Nomor endorsemen"><Input {...CLAIM_INPUT} maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
+                <FormField label="Nomor endosemen"><Input {...CLAIM_INPUT} maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
                 <FormField label="Perhitungan premi">
                     <SearchSelect value={f.method} onChange={(v) => set({ method: v as EndorsementCalcMethod })}
                         options={(Object.entries(CALC_METHOD_LABELS) as [EndorsementCalcMethod, string][]).map(([value, label]) => ({ value, label }))} />
@@ -104,12 +108,12 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
             <FormRow>
                 <FormField label="Perubahan premi setahun (Rp)" hint="Tekan +/− untuk penambahan / pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
-                    ? <FormField label="Premi endorsemen dari penanggung (Rp)"><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></FormField>
+                    ? <FormField label="Premi endosemen dari penanggung (Rp)"><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></FormField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}
             </FormRow>
             <FormRow>
                 <FormField label="Materai nota (Rp)"><MoneyInput value={f.materai} onChange={(v) => set({ materai: v })} /></FormField>
-                <FormField label="Biaya endorsemen (Rp)"><MoneyInput value={f.biaya} onChange={(v) => set({ biaya: v })} /></FormField>
+                <FormField label="Biaya endosemen (Rp)"><MoneyInput value={f.biaya} onChange={(v) => set({ biaya: v })} /></FormField>
             </FormRow>
             <FormField label="Keterangan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
             {!policy.hasCoverageItems && (
@@ -165,7 +169,7 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
                     <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
                 </FormRow>
             )}
-            <FormField label={`Komisi endorsemen (${signed(row.commission_delta)})`}
+            <FormField label={`Komisi endosemen (${signed(row.commission_delta)})`}
                 hint={row.commission_delta < 0 ? "Komisi negatif: ditarik kembali / dipotong penanggung dari komisi berikutnya." : undefined}>
                 <SearchSelect value={comm} onChange={(v) => setComm(v as typeof comm)}
                     options={(row.commission_delta < 0 ? ["pending", "clawed_back", "waived"] : ["pending", "received", "waived"])
@@ -234,7 +238,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
             </FormField>
             {method === "manual" && <FormField label="Nominal pengembalian (Rp)"><MoneyInput value={refund} onChange={setRefund} /></FormField>}
             <FormRow>
-                <FormField label="Nomor endorsemen pembatalan"><Input {...CLAIM_INPUT} maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
+                <FormField label="Nomor endosemen pembatalan"><Input {...CLAIM_INPUT} maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
                 <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
             </FormRow>
             {preview && (
@@ -253,7 +257,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     )
 }
 
-/** "Nota & Endorsemen": the original debit note, every endorsement note with its commission, and cancellation. */
+/** "Nota & Endosemen": the original debit note, every endorsement note with its commission, and cancellation. */
 export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProps) {
     const [data, setData] = useState<PolicyEndorsementsResponse | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -263,7 +267,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     const load = useCallback(() => {
         const token = getAccessToken()
         if (!token) return
-        getPolicyEndorsements(token, policy.id).then(setData).catch((err) => setError(errorMessage(err, "Nota endorsemen belum bisa dimuat.")))
+        getPolicyEndorsements(token, policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorMessage(err, "Nota endosemen belum bisa dimuat.")))
     }, [policy.id])
     useEffect(() => { load() }, [load, refreshKey])
 
@@ -283,11 +287,11 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
             <Flex align="center" justify="space-between" gap="8px" mb="16px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuReceipt size={16} color="#0D1B3E" />
-                    <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nota & Endorsemen</Text>
+                    <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nota & Endosemen</Text>
                 </Flex>
                 {!policy.cancelled && (
                     <Flex gap="8px">
-                        <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("add")}><LuPlus size={12} /> Catat Endorsemen</Button>
+                        <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("add")}><LuPlus size={12} /> Endosemen Premi (terbitkan nota)</Button>
                         <Button size="xs" variant="outline" fontSize="13px" color="#DC2626" borderColor="#FECACA" onClick={() => setDialog("cancel")}><LuBan size={12} /> Batalkan Polis</Button>
                     </Flex>
                 )}
@@ -306,8 +310,8 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                     <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(4, 1fr)" }} gap="10px">
                         {[
                             ["Nota debit polis", s?.debit_note_number ?? "—", fmtIDR(s?.issued_premium ?? 0)],
-                            ["Premi endorsemen", `${s?.endorsement_count ?? 0} nota`, signed(s?.endorsement_premium ?? 0)],
-                            ["Total premi ditagih", "polis + endorsemen", fmtIDR(s?.billed_premium ?? 0)],
+                            ["Premi endosemen", `${s?.endorsement_count ?? 0} nota`, signed(s?.endorsement_premium ?? 0)],
+                            ["Total premi ditagih", "polis + endosemen", fmtIDR(s?.billed_premium ?? 0)],
                             ["Belum lunas", `kredit ${fmtIDR(s?.open_credit_amount ?? 0)}`, fmtIDR(s?.open_debit_amount ?? 0)],
                         ].map(([label, sub, value]) => (
                             <Box key={label} p="10px 12px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor="#E2E8F0">
@@ -319,7 +323,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                     </Grid>
 
                     {data.items.length === 0
-                        ? <Text color="#64748B" fontSize="14px">Belum ada endorsemen yang mengubah premi.</Text>
+                        ? <Text color="#64748B" fontSize="14px">Belum ada endosemen yang mengubah premi.</Text>
                         : (
                             <Box overflowX="auto">
                                 <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>

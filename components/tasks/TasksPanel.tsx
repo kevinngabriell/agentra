@@ -17,13 +17,16 @@ export function TasksPanel({ link }: { link: TaskLink }) {
     const [dialog, setDialog] = useState<{ task?: ApiTask } | null>(null)
     const [showDone, setShowDone] = useState(false)
     const [actionError, setActionError] = useState<string | null>(null)
-    const scope = { customer_id: link.customer_id, policy_id: link.policy_id, claim_id: link.claim_id }
-    const key = `${JSON.stringify(scope)}|${reloadKey}`
+    const { customer_id, policy_id, claim_id } = link
+    const key = `${JSON.stringify({ customer_id, policy_id, claim_id })}|${reloadKey}`
+    // Tasks being toggled right now: a second click on the same row must not flip it back (FF-45).
+    const [busyIds, setBusyIds] = useState<Set<string>>(new Set())
     const [result, setResult] = useState<{ key: string; open: ApiTask[]; done: ApiTask[]; error: string | null } | null>(null)
 
     useEffect(() => {
         const token = getAccessToken()
         if (!token) return
+        const scope = { customer_id, policy_id, claim_id }
         let cancelled = false
         Promise.all([
             getTasks(token, { ...scope, status: "open", limit: 100 }),
@@ -32,8 +35,7 @@ export function TasksPanel({ link }: { link: TaskLink }) {
             .then(([open, done]) => { if (!cancelled) setResult({ key, open: open.items, done: done.items, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setResult({ key, open: [], done: [], error: errorMessage(err, "Data tugas belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key])
+    }, [key, customer_id, policy_id, claim_id])
 
     const loading = result?.key !== key
     const open = loading ? [] : result?.open ?? []
@@ -42,9 +44,12 @@ export function TasksPanel({ link }: { link: TaskLink }) {
     async function toggle(t: ApiTask) {
         const token = getAccessToken()
         if (!token) return
+        if (busyIds.has(t.task_id)) return
         setActionError(null)
+        setBusyIds((prev) => new Set(prev).add(t.task_id))
         try { await setTaskDone(token, t.task_id, t.status === "open"); setReloadKey((k) => k + 1) }
         catch (err: unknown) { setActionError(errorMessage(err, "Gagal memperbarui tugas")) }
+        finally { setBusyIds((prev) => { const next = new Set(prev); next.delete(t.task_id); return next }) }
     }
 
     async function remove(t: ApiTask) {
@@ -73,18 +78,19 @@ export function TasksPanel({ link }: { link: TaskLink }) {
             </Flex>
 
             <Box px="24px" pb="16px">
+                {open.length >= 100 && <Text color="#92400E" fontSize="14px" role="status" py="4px">Hanya 100 tugas terbuka pertama yang ditampilkan.</Text>}
                 {(result?.error || actionError) && <Text color="#DC2626" fontSize="15px" role="alert" py="8px">{actionError ?? result?.error}</Text>}
                 {loading ? <Skeleton h="60px" borderRadius="8px" /> : open.length === 0 ? (
                     <Text color="#64748B" fontSize="15px" py="12px">Belum ada tugas terbuka.</Text>
                 ) : open.map((t) => (
-                    <TaskRow key={t.task_id} task={t} showLink={false} onToggle={toggle} onEdit={(x) => setDialog({ task: x })} onDelete={remove} />
+                    <TaskRow key={t.task_id} task={t} showLink={false} busy={busyIds.has(t.task_id)} onToggle={toggle} onEdit={(x) => setDialog({ task: x })} onDelete={remove} />
                 ))}
                 {done.length > 0 && (
                     <>
                         <Box as="button" fontSize="15px" color="#1D4ED8" mt="8px" onClick={() => setShowDone((v) => !v)}>
                             {showDone ? "Sembunyikan" : "Tampilkan"} tugas selesai ({done.length})
                         </Box>
-                        {showDone && done.map((t) => <TaskRow key={t.task_id} task={t} showLink={false} onToggle={toggle} onDelete={remove} />)}
+                        {showDone && done.map((t) => <TaskRow key={t.task_id} task={t} showLink={false} busy={busyIds.has(t.task_id)} onToggle={toggle} onDelete={remove} />)}
                     </>
                 )}
             </Box>

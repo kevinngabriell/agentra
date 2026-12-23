@@ -4,15 +4,15 @@ import { use, useEffect, useState } from "react"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuPrinter } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import { getPolicyDetail, type ApiPolicyDetail } from "@/lib/api/policies"
 import { getPolicyPayments, type PolicyPayments } from "@/lib/api/payments"
 import { ENDORSEMENT_TYPE_LABELS, getPolicyEndorsements, type PolicyEndorsement } from "@/lib/api/endorsements"
-import { fmtIDR } from "@/lib/format"
+import { fmtDateID, fmtIDR } from "@/lib/format"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
 
 function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })
+    return fmtDateID(iso, { day: "2-digit", month: "long", year: "numeric" })
 }
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
@@ -33,11 +33,16 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
 
     useEffect(() => {
         const token = getAccessToken()
-        if (!token) return
+        if (!token) { requireSession(); return }
         // ?note=<endorsement_id> prints that endorsement's debit / credit note instead of the policy's.
         const noteId = new URLSearchParams(window.location.search).get("note")
         Promise.all([getPolicyDetail(token, id), getPolicyPayments(token, id), noteId ? getPolicyEndorsements(token, id) : Promise.resolve(null)])
-            .then(([policy, payments, ends]) => setState({ policy, payments, note: ends?.items.find((e) => e.endorsement_id === noteId) ?? null }))
+            .then(([policy, payments, ends]) => {
+                const note = ends?.items.find((e) => e.endorsement_id === noteId) ?? null
+                // A ?note= that cannot be found must not silently print the policy's own note instead (FF-10).
+                if (noteId && !note) { setError("Nota tidak ditemukan. Buka lagi dari daftar tagihan polis."); return }
+                setState({ policy, payments, note })
+            })
             .catch((err: unknown) => setError(errorMessage(err, "Invoice belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [id])
 
@@ -71,7 +76,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
                     </Box>
                     <Box textAlign="right">
                         <Text fontSize="14px" color="#64748B">Tanggal terbit</Text>
-                        <Text fontSize="15px" fontWeight="semibold">{fmtDate(new Date().toISOString())}</Text>
+                        <Text fontSize="15px" fontWeight="semibold">{p.created_at ? fmtDate(p.created_at) : "—"}</Text>
                         <Text fontSize="14px" color="#64748B" mt="6px">Jatuh tempo</Text>
                         <Text fontSize="15px" fontWeight="semibold">{fmtDate(payments.effective_due_date)}</Text>
                     </Box>
@@ -107,7 +112,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
 
                 {endorsementCount > 0 && (
                     <Text mt="16px" fontSize="13px" color="#64748B">
-                        Polis ini memiliki {endorsementCount} nota endorsemen yang ditagih terpisah (lihat panel Nota &amp; Endorsemen).
+                        Polis ini memiliki {endorsementCount} nota endosemen yang ditagih terpisah (lihat panel Nota &amp; Endosemen).
                     </Text>
                 )}
 
@@ -133,7 +138,7 @@ function EndorsementNote({ policy: p, note: n, productName }: { policy: ApiPolic
                     <Box>
                         <Text fontSize="20px" fontWeight="bold">{credit ? "CREDIT NOTE" : "DEBIT NOTE"}</Text>
                         <Text fontSize="15px" fontWeight="semibold">No. {n.note_number ?? "—"}</Text>
-                        <Text fontSize="14px" color="#64748B">Polis {p.policy_number}{n.endorsement_number ? ` · Endorsemen ${n.endorsement_number}` : ""}</Text>
+                        <Text fontSize="14px" color="#64748B">Polis {p.policy_number}{n.endorsement_number ? ` · Endosemen ${n.endorsement_number}` : ""}</Text>
                     </Box>
                     <Box textAlign="right">
                         <Text fontSize="14px" color="#64748B">Berlaku efektif</Text>
@@ -154,12 +159,12 @@ function EndorsementNote({ policy: p, note: n, productName }: { policy: ApiPolic
                 <Box mb="20px" fontSize="14px">
                     <Text><b>Penanggung:</b> {p.insurer_name}</Text>
                     <Text><b>Produk:</b> {productName}</Text>
-                    <Text><b>Endorsemen:</b> {ENDORSEMENT_TYPE_LABELS[n.endorsement_type]}{n.description ? ` — ${n.description}` : ""}</Text>
+                    <Text><b>Endosemen:</b> {ENDORSEMENT_TYPE_LABELS[n.endorsement_type]}{n.description ? ` — ${n.description}` : ""}</Text>
                     <Text><b>Periode polis:</b> {fmtDate(p.coverage_start)} – {fmtDate(p.coverage_end)}</Text>
                 </Box>
                 <Row label={credit ? "Pengembalian premi" : "Premi tambahan"} value={fmtIDR(abs(n.premium_delta))} />
                 {n.materai_amount > 0 && <Row label="Biaya materai" value={fmtIDR(n.materai_amount)} />}
-                {n.biaya_polis > 0 && <Row label="Biaya endorsemen" value={fmtIDR(n.biaya_polis)} />}
+                {n.biaya_polis > 0 && <Row label="Biaya endosemen" value={fmtIDR(n.biaya_polis)} />}
                 <Row label={credit ? "Total dikembalikan ke nasabah" : "Total yang harus dibayar"} value={fmtIDR(abs(n.gross_amount))} bold />
                 <Text mt="24px" fontSize="13px" color="#64748B">
                     {credit ? "Pengembalian dihitung dari sisa periode pertanggungan sesuai ketentuan polis." : "Mohon lakukan pembayaran sebelum jatuh tempo dan sertakan nomor nota pada berita transfer."}

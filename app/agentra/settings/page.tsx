@@ -1,15 +1,16 @@
 "use client"
 
 import { TariffsTab } from "@/components/tariffs/TariffsTab"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import {
   Box, Button, Dialog, Field, Flex, Grid, Input, InputGroup, Skeleton, Switch, Table, Text, Textarea,
 } from "@chakra-ui/react"
 import { Fragment, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { LuUser, LuLock, LuBell, LuCheck, LuBuilding2, LuChevronDown, LuChevronUp, LuPencil, LuTrash2, LuPlus, LuX, LuCircle, LuPackage, LuCrown } from "react-icons/lu"
+import { LuUser, LuLock, LuBell, LuCheck, LuBuilding2, LuChevronDown, LuChevronUp, LuPencil, LuTrash2, LuPlus, LuCircle, LuPackage, LuCrown } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { invalidateProductOptions } from "@/lib/hooks/useProductOptions"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import { SearchSelect } from "@/components/ui/search-select"
 import { formatLocalPhone, localPhoneDigits, toApiPhone } from "@/lib/format"
 import { PhoneInput } from "@/components/ui/phone-input"
@@ -68,19 +69,23 @@ function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u: UserP
   const [firstName, setFirstName]   = useState(user.first_name ?? "")
   // Shown without the country code ("811-4411-307"); the API gets "628114411307".
   const [phone, setPhone]           = useState(formatLocalPhone(user.phone_number))
-  const [errors, setErrors]         = useState<{ name?: string; phone?: string }>({})
-  const [language, setLanguage]     = useState(user.language ?? "id")
+  const [errors, setErrors]         = useState<{ name?: string; phone?: string; password?: string }>({})
+  // Changing the phone number (the reset-password channel) requires the current password (AC-09).
+  const [currentPassword, setCurrentPassword] = useState("")
+  const phoneChanged = localPhoneDigits(phone) !== localPhoneDigits(formatLocalPhone(user.phone_number))
+  const language = user.language ?? "id" // kept as-is on save; the selector is hidden (FF-29)
   const [saving, setSaving]         = useState(false)
   const [feedback, setFeedback]     = useState<{ type: "success" | "error"; msg: string } | null>(null)
   // The form is initialised from `user` once; after a save the API's response is what the
   // user just typed, so there is nothing to re-sync (the old effect only caused a re-render).
 
   function validate() {
-    const errs: { name?: string; phone?: string } = {}
+    const errs: { name?: string; phone?: string; password?: string } = {}
     if (!firstName.trim()) errs.name = "Nama lengkap wajib diisi"
     const digits = localPhoneDigits(phone)
     if (!digits) errs.phone = "Nomor telepon wajib diisi"
     else if (!/^8\d{8,11}$/.test(digits)) errs.phone = "Nomor telepon tidak valid. Contoh: 811-4411-307"
+    if (phoneChanged && !errs.phone && !currentPassword) errs.password = "Masukkan password saat ini untuk mengganti nomor telepon"
     setErrors(errs)
     return Object.keys(errs).length === 0
   }
@@ -99,7 +104,9 @@ function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u: UserP
         first_name: name,
         phone_number: apiPhone,
         language,
+        ...(phoneChanged ? { current_password: currentPassword } : {}),
       })
+      setCurrentPassword("")
       // Some deployments answer the PUT without echoing the profile; never replace the user with undefined.
       onUpdate(updated ?? { ...user, first_name: name, phone_number: apiPhone, language })
       setFeedback({ type: "success", msg: "Profil berhasil diperbarui." })
@@ -149,18 +156,24 @@ function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u: UserP
               : <Field.HelperText fontSize="14px" color="#475569">Tanpa angka 0 di depan. Nomor ini dipakai untuk WhatsApp.</Field.HelperText>}
           </Field.Root>
 
-          <Field.Root>
-            <Field.Label {...lbl}>Bahasa tampilan</Field.Label>
-            <SearchSelect
-              fontSize="15px"
-              value={language}
-              onChange={setLanguage}
-              options={[
-                { value: "id", label: "Bahasa Indonesia" },
-                { value: "en", label: "English" },
-              ]}
-            />
-          </Field.Root>
+          {phoneChanged && (
+            <Field.Root required invalid={!!errors.password}>
+              <Field.Label {...lbl}>Password saat ini <Field.RequiredIndicator /></Field.Label>
+              <Input
+                type="password" autoComplete="current-password" value={currentPassword}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                  setCurrentPassword(e.target.value)
+                  if (errors.password) setErrors((p) => ({ ...p, password: undefined }))
+                }}
+                fontSize="15px"
+              />
+              {errors.password
+                ? <Field.ErrorText fontSize="14px">{errors.password}</Field.ErrorText>
+                : <Field.HelperText fontSize="14px" color="#475569">Diperlukan karena nomor ini dipakai untuk reset password.</Field.HelperText>}
+            </Field.Root>
+          )}
+
+          {/* The display-language selector is hidden until the UI is actually translated: it was saved to the profile but never read (FF-29). */}
 
           {feedback && <Toast type={feedback.type} message={feedback.msg} />}
 
@@ -633,13 +646,17 @@ function ProductConfig({ insurerId, onClose }: { insurerId: string; onClose: () 
     setFeedback(null)
     try {
       // Only lines that are active or already have a saved rate; untouched inactive lines are not written.
-      await Promise.all(
-        drafts.filter((d) => d.is_active || d.insurer_product_id).map((d) => upsertInsurerProduct(token, insurerId, {
-          product_type: d.product_type,
-          commission_rate: parseFloat(d.commission_rate) || 0,
-          is_active: d.is_active,
-        }))
-      )
+      const lines = drafts.filter((d) => d.is_active || d.insurer_product_id)
+      const results = await Promise.allSettled(lines.map((d) => upsertInsurerProduct(token, insurerId, {
+        product_type: d.product_type,
+        commission_rate: parseFloat(d.commission_rate) || 0,
+        is_active: d.is_active,
+      })))
+      const failed = lines.filter((_, i) => results[i].status === "rejected").map((d) => d.label)
+      if (failed.length > 0) {
+        setFeedback({ type: "error", msg: `${failed.length} dari ${lines.length} baris belum tersimpan: ${failed.join(", ")}. Coba simpan lagi.` })
+        return
+      }
       setFeedback({ type: "success", msg: "Komisi berhasil disimpan." })
     } catch (err: unknown) {
       setFeedback({ type: "error", msg: errorMessage(err, "Belum bisa disimpan") })
@@ -725,6 +742,8 @@ function InsurersTab() {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  // Shown inside the confirm dialog: a failure in the tab behind the overlay went unseen (FF-07).
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [feedback, setFeedback]   = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
   useEffect(() => {
@@ -753,7 +772,7 @@ function InsurersTab() {
         notes: addForm.notes || undefined,
       })
       const newInsurer: ApiInsurer = { insurer_id, name: addForm.name, short_name: addForm.short_name, agent_code: addForm.agent_code || null, is_primary: addForm.is_primary, is_active: true }
-      setInsurers((prev) => [newInsurer, ...prev])
+      setInsurers((prev) => [newInsurer, ...(newInsurer.is_primary ? prev.map((i) => ({ ...i, is_primary: false })) : prev)])
       setAddForm({ name: "", short_name: "", agent_code: "", is_primary: false, notes: "" })
       setShowAdd(false)
       setFeedback({ type: "success", msg: `${addForm.name} berhasil ditambahkan.` })
@@ -772,6 +791,10 @@ function InsurersTab() {
   async function saveEdit(insurerId: string) {
     const token = getAccessToken()
     if (!token) return
+    if (!(editForm.name ?? "").trim() || !(editForm.short_name ?? "").trim()) {
+      setFeedback({ type: "error", msg: "Nama dan nama singkat perusahaan asuransi wajib diisi." })
+      return
+    }
     setSavingId(insurerId)
     try {
       await updateInsurer(token, insurerId, {
@@ -783,7 +806,10 @@ function InsurersTab() {
         notes: (editForm as Partial<ApiInsurer> & { notes?: string }).notes || undefined,
         assistance_phone: toApiPhone(editForm.assistance_phone ?? "") || null,
       })
-      setInsurers((prev) => prev.map((ins) => ins.insurer_id === insurerId ? { ...ins, ...editForm } as ApiInsurer : ins))
+      // Only one insurer is primary: making this one primary clears the flag on the others (FF-32).
+      setInsurers((prev) => prev.map((ins) => ins.insurer_id === insurerId
+        ? { ...ins, ...editForm } as ApiInsurer
+        : editForm.is_primary ? { ...ins, is_primary: false } : ins))
       setEditingId(null)
     } catch (err: unknown) {
       setFeedback({ type: "error", msg: errorMessage(err, "Belum bisa disimpan") })
@@ -809,13 +835,14 @@ function InsurersTab() {
     const token = getAccessToken()
     if (!token) return
     setDeletingId(insurerId)
+    setDeleteError(null)
     try {
       await deleteInsurer(token, insurerId)
       setInsurers((prev) => prev.filter((i) => i.insurer_id !== insurerId))
       if (expandedId === insurerId) setExpandedId(null)
       setConfirmDeleteId(null)
     } catch (err: unknown) {
-      setFeedback({ type: "error", msg: errorMessage(err, "Belum bisa dihapus") })
+      setDeleteError(errorMessage(err, "Belum bisa dihapus"))
     } finally {
       setDeletingId(null)
     }
@@ -983,7 +1010,7 @@ function InsurersTab() {
         </Dialog.Positioner>
       </Dialog.Root>
 
-      <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) setConfirmDeleteId(null) }}>
+      <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) { setConfirmDeleteId(null); setDeleteError(null) } }}>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="400px" mx="16px">
@@ -991,10 +1018,11 @@ function InsurersTab() {
               <Dialog.Title fontSize="18px" fontWeight="bold" color="#0D1B3E">Hapus Perusahaan Asuransi?</Dialog.Title>
             </Dialog.Header>
             <Dialog.Body py="20px">
-              <Text fontSize="15px" color="#1F2937">Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapusnya?</Text>
+              <Text fontSize="15px" color="#1F2937">Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapus <b>{insurers.find((i) => i.insurer_id === confirmDeleteId)?.name ?? "perusahaan asuransi ini"}</b>?</Text>
+              {deleteError && <Text mt="12px" fontSize="15px" fontWeight="semibold" color="#B91C1C" role="alert">{deleteError}</Text>}
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">
-              <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => setConfirmDeleteId(null)}>Batal</Button>
+              <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => { setConfirmDeleteId(null); setDeleteError(null) }}>Batal</Button>
               <Button h="44px" px="28px" fontSize="15px" fontWeight="semibold" bg="#B91C1C" color="white" _hover={{ bg: "#991B1B" }} loading={deletingId === confirmDeleteId} onClick={() => { if (confirmDeleteId) handleDelete(confirmDeleteId) }}>
                 Hapus
               </Button>
@@ -1110,6 +1138,8 @@ function MasterProductsTab() {
   const [saving, setSaving]         = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  // Shown inside the confirm dialog: a failure in the tab behind the overlay went unseen (FF-07).
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [feedback, setFeedback]     = useState<{ type: "success" | "error"; msg: string } | null>(null)
   const [addErrors, setAddErrors]   = useState<ProductFormErrors>({})
   const [editErrors, setEditErrors] = useState<ProductFormErrors>({})
@@ -1158,6 +1188,7 @@ function MasterProductsTab() {
         policy_prefixes:  addForm.policy_prefixes || null,
         is_active:        1,
       } as import("@/lib/api/master-products").ApiMasterProduct, ...prev])
+      invalidateProductOptions()
       setAddForm(EMPTY_PRODUCT_FORM)
       setAddOpen(false)
       setFeedback({ type: "success", msg: `${addForm.product_name} berhasil ditambahkan.` })
@@ -1217,6 +1248,7 @@ function MasterProductsTab() {
             }
           : p
       ))
+      invalidateProductOptions()
       setEditTarget(null)
     } catch (err: unknown) {
       setEditError(errorMessage(err, "Belum bisa disimpan"))
@@ -1232,6 +1264,7 @@ function MasterProductsTab() {
     setProducts((prev) => prev.map((prod) => prod.product_id === p.product_id ? { ...prod, is_active: next } : prod))
     try {
       await updateMasterProduct(token, p.product_id, { is_active: Boolean(next) })
+      invalidateProductOptions()
     } catch (err: unknown) {
       setProducts((prev) => prev.map((prod) => prod.product_id === p.product_id ? { ...prod, is_active: p.is_active } : prod))
       setFeedback({ type: "error", msg: errorMessage(err, "Status belum bisa diubah") })
@@ -1242,12 +1275,14 @@ function MasterProductsTab() {
     const token = getAccessToken()
     if (!token) return
     setDeletingId(productId)
+    setDeleteError(null)
     try {
       await deleteMasterProduct(token, productId)
+      invalidateProductOptions()
       setProducts((prev) => prev.filter((p) => p.product_id !== productId))
       setConfirmDeleteId(null)
     } catch (err: unknown) {
-      setFeedback({ type: "error", msg: errorMessage(err, "Produk belum bisa dihapus") })
+      setDeleteError(errorMessage(err, "Produk belum bisa dihapus"))
     } finally {
       setDeletingId(null)
     }
@@ -1333,7 +1368,7 @@ function MasterProductsTab() {
       }
 
       {/* Delete confirmation dialog */}
-      <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) setConfirmDeleteId(null) }}>
+      <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) { setConfirmDeleteId(null); setDeleteError(null) } }}>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="400px" mx="16px">
@@ -1341,10 +1376,11 @@ function MasterProductsTab() {
               <Dialog.Title fontSize="18px" fontWeight="bold" color="#0D1B3E">Hapus Produk?</Dialog.Title>
             </Dialog.Header>
             <Dialog.Body py="20px">
-              <Text fontSize="15px" color="#1F2937">Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapusnya?</Text>
+              <Text fontSize="15px" color="#1F2937">Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapus <b>{products.find((p) => p.product_id === confirmDeleteId)?.product_name ?? "produk ini"}</b>?</Text>
+              {deleteError && <Text mt="12px" fontSize="15px" fontWeight="semibold" color="#B91C1C" role="alert">{deleteError}</Text>}
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">
-              <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => setConfirmDeleteId(null)}>Batal</Button>
+              <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => { setConfirmDeleteId(null); setDeleteError(null) }}>Batal</Button>
               <Button h="44px" px="28px" fontSize="15px" fontWeight="semibold" bg="#B91C1C" color="white" _hover={{ bg: "#991B1B" }} loading={deletingId === confirmDeleteId} onClick={() => { if (confirmDeleteId) handleDelete(confirmDeleteId) }}>
                 Hapus
               </Button>
@@ -1460,14 +1496,22 @@ function SubscriptionTab() {
   }
 
   useEffect(() => {
-    Promise.all([refresh(), getPlans().then(setPlans)]).finally(() => setLoading(false))
+    Promise.all([
+      refresh(),
+      getPlans().then(setPlans).catch(() => setError((e) => e ?? "Daftar paket belum bisa dimuat. Muat ulang halaman untuk mencoba lagi.")),
+    ]).finally(() => setLoading(false))
   }, [])
 
   // While a payment is open in another tab, keep checking until the webhook activates the plan.
   const waiting = !!sub?.pending_payment
   useEffect(() => {
     if (!waiting) return
-    const id = setInterval(refresh, 5000)
+    // Stops after 10 minutes and pauses while the tab is hidden, instead of polling all night (FF-32).
+    const startedAt = Date.now()
+    const id = setInterval(() => {
+      if (Date.now() - startedAt > 10 * 60_000) { clearInterval(id); return }
+      if (document.visibilityState === "visible") refresh()
+    }, 5000)
     return () => clearInterval(id)
   }, [waiting])
 
@@ -1584,7 +1628,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     // A 401 is handled by lib/api/client (redirect to /login); anything else is shown
     // here instead of logging the user out over e.g. a 500.
@@ -1596,8 +1640,6 @@ export default function SettingsPage() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -1682,7 +1724,6 @@ export default function SettingsPage() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
     </Box>
   )
 }

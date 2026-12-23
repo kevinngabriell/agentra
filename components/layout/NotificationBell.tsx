@@ -21,10 +21,17 @@ const TYPE_STYLE: Record<NotificationType, { label: string; color: string }> = {
   claim_status:        { label: "Status klaim", color: "#1D4ED8" },
   covernote_due:       { label: "Covernote", color: "#B45309" },
   claim_deadline:      { label: "Batas waktu klaim", color: "#DC2626" },
-  endorsement_due:     { label: "Nota endorsemen", color: "#B45309" },
+  endorsement_due:     { label: "Nota endosemen", color: "#B45309" },
   warranty_due:        { label: "Warranty / survei", color: "#C2410C" },
   party_proof_due:     { label: "Bank / leasing", color: "#6D28D9" },
   year_premium_due:    { label: "Premi multi-tahun", color: "#B45309" },
+}
+
+const FALLBACK_STYLE = { label: "Notifikasi", color: "#475569" }
+
+/** Only in-app links are followed; a link from the API must never become an open redirect (FI-31). */
+function safeLink(link: string | null | undefined): string | null {
+  return link && /^\/agentra(\/|\?|$)/.test(link) && !link.includes("\\") ? link : null
 }
 
 function timeAgo(iso: string): string {
@@ -42,6 +49,8 @@ export function NotificationBell() {
   const [unread, setUnread]   = useState(0)
   const [failed, setFailed]   = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     const token = getAccessToken()
@@ -66,7 +75,9 @@ export function NotificationBell() {
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); buttonRef.current?.focus() } }
+    // Move focus into the panel so keyboard and screen-reader users land on the list (FI-20).
+    panelRef.current?.focus()
     document.addEventListener("mousedown", onDown)
     document.addEventListener("keydown", onKey)
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey) }
@@ -80,7 +91,8 @@ export function NotificationBell() {
       setUnread((c) => Math.max(0, c - 1))
       markNotificationRead(token, n.notification_id).catch(() => load())
     }
-    if (n.link) router.push(n.link)
+    const target = safeLink(n.link)
+    if (target) router.push(target)
   }
 
   async function readAll() {
@@ -93,21 +105,21 @@ export function NotificationBell() {
 
   return (
     <Box position="relative" ref={rootRef}>
-      <Flex as="button" w="36px" h="36px" align="center" justify="center" borderRadius="full" position="relative"
+      <Flex as="button" ref={buttonRef} w="36px" h="36px" align="center" justify="center" borderRadius="full" position="relative"
         aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"} aria-expanded={open} aria-haspopup="true"
         _hover={{ bg: "#F1F5F9" }} onClick={() => { setOpen((o) => !o); if (!open) load() }}>
         <FiBell size={16} color="#64748B" />
         {unread > 0 && (
-          <Flex position="absolute" top="2px" right="2px" minW="16px" h="16px" px="4px" borderRadius="full" bg="#DC2626"
+          <Flex position="absolute" top="2px" right="2px" minW="18px" h="18px" px="4px" borderRadius="full" bg="#DC2626"
             align="center" justify="center" aria-hidden="true">
-            <Text color="white" fontSize="15px" fontWeight="bold" lineHeight="1">{unread > 99 ? "99+" : unread}</Text>
+            <Text color="white" fontSize="11px" fontWeight="bold" lineHeight="1">{unread > 99 ? "99+" : unread}</Text>
           </Flex>
         )}
       </Flex>
 
       {open && (
         <Box position="absolute" right={0} top="42px" w="360px" maxW="calc(100vw - 32px)" bg="white" border="1px solid" borderColor="#E2E8F0"
-          borderRadius="12px" boxShadow="0 10px 30px rgba(15,23,42,0.12)" zIndex={50} overflow="hidden" role="dialog" aria-label="Notifikasi">
+          borderRadius="12px" boxShadow="0 10px 30px rgba(15,23,42,0.12)" zIndex={50} overflow="hidden" role="dialog" aria-label="Notifikasi" tabIndex={-1} ref={panelRef} outline="none">
           <Flex px="16px" py="12px" justify="space-between" align="center" borderBottom="1px solid" borderColor="#E2E8F0">
             <Text fontSize="15px" fontWeight="bold" color="#0F172A">Notifikasi</Text>
             {unread > 0 && (
@@ -120,14 +132,14 @@ export function NotificationBell() {
                 {failed ? "Data notifikasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi." : "Belum ada notifikasi"}
               </Text>
             ) : items.map((n) => {
-              const style = TYPE_STYLE[n.type]
+              const style = TYPE_STYLE[n.type as NotificationType] ?? FALLBACK_STYLE
               return (
                 <Flex as="button" key={n.notification_id} w="100%" textAlign="left" gap="10px" px="16px" py="10px"
                   borderBottom="1px solid" borderColor="#F1F5F9" bg={n.read_at ? "white" : "#F8FAFF"} _hover={{ bg: "#F1F5F9" }}
                   onClick={() => openItem(n)}>
                   <Box mt="5px" w="8px" h="8px" borderRadius="full" flexShrink={0} bg={n.read_at ? "transparent" : style.color} />
                   <Flex flexDir="column" gap="2px" minW={0} flex="1">
-                    <Text fontSize="15px" fontWeight="bold" color={style.color}>{style.label.toUpperCase()}</Text>
+                    <Text fontSize="13px" fontWeight="semibold" color={style.color}>{style.label}</Text>
                     <Text fontSize="15px" fontWeight={n.read_at ? "normal" : "semibold"} color="#1C2833">{n.title}</Text>
                     {n.body && <Text fontSize="15px" color="#64748B">{n.body}</Text>}
                     <Text fontSize="15px" color="#64748B">{timeAgo(n.created_at)}</Text>

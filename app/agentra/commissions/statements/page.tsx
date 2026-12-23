@@ -1,6 +1,6 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import {
   Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Skeleton, Table, Text, Textarea,
 } from "@chakra-ui/react"
@@ -14,7 +14,7 @@ import {
   type ApiCommission, type ApiCommissionStatement, type ApiCommissionStatementDetail,
 } from "@/lib/api/commissions"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import { fmtIDR, localISODate } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -57,13 +57,13 @@ export default function CommissionStatements() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     getInsurers(token).then(setInsurers).catch(() => {})
   }, [router])
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     const key = `${insurerFilter}|${reloadKey}`
     let cancelled = false
     getCommissionStatements(token, { ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
@@ -86,7 +86,7 @@ export default function CommissionStatements() {
     if (!form.statement_date) { setCreateError("Tanggal wajib diisi"); return }
     if (!amount) { setCreateError("Jumlah wajib diisi"); return }
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setCreating(true)
     setCreateError(null)
     try {
@@ -121,7 +121,7 @@ export default function CommissionStatements() {
 
   async function openDetail(statementId: string) {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setDetail(null)
     setDetailError(null)
     setCandidates(null)
@@ -158,7 +158,7 @@ export default function CommissionStatements() {
   async function submitMatch() {
     if (!detail) return
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setBusy(true)
     setDetailError(null)
     try {
@@ -178,7 +178,7 @@ export default function CommissionStatements() {
   async function unmatch(commissionId: string) {
     if (!detail) return
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setBusy(true)
     setDetailError(null)
     try {
@@ -197,7 +197,7 @@ export default function CommissionStatements() {
     if (!detail) return
     if (!(await confirm({ title: "Hapus statement ini?", message: "Semua komisi yang cocok akan kembali menjadi Menunggu.", confirmLabel: "Hapus", danger: true }))) return
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     setBusy(true)
     try {
       await deleteCommissionStatement(token, detail.statement_id)
@@ -215,8 +215,6 @@ export default function CommissionStatements() {
   return (
     <Box bg="#F4F6F9" minH="100vh">
     {dialog}
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -246,6 +244,7 @@ export default function CommissionStatements() {
               ariaLabel="Filter penanggung" placeholder="Semua penanggung" options={insurerOptions} />
           </Box>
 
+          {rows.length >= 100 && <Text color="#92400E" fontSize="14px" role="status">Hanya 100 statement terbaru yang ditampilkan. Pilih penanggung untuk mempersempit.</Text>}
           {error && (
             <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
               <Text color="#DC2626" fontSize="15px">{error}</Text>
@@ -309,7 +308,6 @@ export default function CommissionStatements() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* Create statement */}
       <Dialog.Root open={createOpen} onOpenChange={(d) => setCreateOpen(d.open)}>

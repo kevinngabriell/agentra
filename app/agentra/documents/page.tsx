@@ -1,15 +1,16 @@
 "use client"
 
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar, PageSkeleton } from "@/components/layout"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
 import {
     LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuFileText,
     LuFolderOpen, LuSearch, LuUpload, LuUser, LuX,
 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorMessage, requireSession } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     DOCUMENT_TYPE_LABELS, archiveExpiredDocuments, getDocumentSummary, getDocuments, getKycList,
@@ -336,13 +337,14 @@ export default function Documents() {
     const [summary, setSummary]   = useState<DocumentSummary | null>(null)
     const [insurers, setInsurers] = useState<ApiInsurer[]>([])
     const [archiving, setArchiving] = useState(false)
+    const { confirm, dialog: confirmDialog } = useConfirm()
     const [notice, setNotice]     = useState<{ ok: boolean; text: string } | null>(null)
 
     useEffect(() => {
         let active = true
         async function check() {
             const token = getAccessToken()
-            if (!token) { router.replace("/login"); return }
+            if (!token) { requireSession(); return }
             if (active) setChecked(true)
             const list = await getInsurers(token).catch(() => [])
             if (active) setInsurers(list)
@@ -366,6 +368,8 @@ export default function Documents() {
     async function handleArchiveExpired() {
         const token = getAccessToken()
         if (!token) return
+        const n = summary?.expired_policy_active
+        if (!(await confirm({ title: "Arsipkan dokumen polis yang sudah berakhir?", message: `${n ?? "Semua"} dokumen dari polis yang sudah berakhir akan dipindahkan ke arsip.`, confirmLabel: "Arsipkan" }))) return
         setArchiving(true)
         setNotice(null)
         try {
@@ -379,12 +383,11 @@ export default function Documents() {
         }
     }
 
-    if (!checked) return null
+    if (!checked) return <PageSkeleton />
 
     return (
         <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+            {confirmDialog}
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Box display={{ base: "none", md: "block" }}>
@@ -394,7 +397,7 @@ export default function Documents() {
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex gap="4px" flexDir="column">
                         <Text color="#1C2833" fontSize="22px" fontWeight="bold">Dokumen</Text>
-                        <Text color="#5D6D7E" fontSize="15px">Polis, endorsemen, SPPA, dokumen KYC, foto survei, dan dokumen klaim nasabah</Text>
+                        <Text color="#5D6D7E" fontSize="15px">Polis, endosemen, SPPA, dokumen KYC, foto survei, dan dokumen klaim nasabah</Text>
                     </Flex>
 
                     <Flex gap="12px" flexWrap="wrap">
@@ -442,7 +445,6 @@ export default function Documents() {
                 </Flex>
             </Box>
 
-            <MobileBottomNav />
         </Box>
     )
 }

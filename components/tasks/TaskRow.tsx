@@ -15,14 +15,16 @@ export function dueLabel(t: ApiTask): { text: string; color: string } {
 
 /** Where the task points to; the most specific record wins. */
 function taskTarget(t: ApiTask): { href: string; label: string } | null {
-    if (t.claim_id) return { href: `/agentra/claims/${t.claim_id}`, label: `Klaim ${t.claim_number ?? ""}`.trim() }
-    if (t.policy_id) return { href: `/agentra/policies/${t.policy_id}`, label: `Polis ${t.policy_number ?? ""}`.trim() }
-    if (t.customer_id) return { href: `/agentra/customer/detail?id=${t.customer_id}`, label: t.customer_name ?? "Nasabah" }
+    if (t.claim_id) return { href: `/agentra/claims/${encodeURIComponent(t.claim_id)}`, label: `Klaim ${t.claim_number ?? ""}`.trim() }
+    if (t.policy_id) return { href: `/agentra/policies/${encodeURIComponent(t.policy_id)}`, label: `Polis ${t.policy_number ?? ""}`.trim() }
+    if (t.customer_id) return { href: `/agentra/customer/detail?id=${encodeURIComponent(t.customer_id)}`, label: t.customer_name ?? "Nasabah" }
     return null
 }
 
-export function TaskRow({ task, showLink = true, onToggle, onEdit, onDelete }: {
+export function TaskRow({ task, showLink = true, busy = false, onToggle, onEdit, onDelete }: {
     task: ApiTask
+    /** A toggle request for this task is still running. */
+    busy?: boolean
     showLink?: boolean
     onToggle: (t: ApiTask) => void
     onEdit?: (t: ApiTask) => void
@@ -33,7 +35,7 @@ export function TaskRow({ task, showLink = true, onToggle, onEdit, onDelete }: {
     const done = task.status === "done"
     return (
         <Flex align="flex-start" gap="14px" py="14px" borderBottom="1px solid" borderColor="#F1F5F9">
-            <input type="checkbox" checked={done} onChange={() => onToggle(task)}
+            <input type="checkbox" checked={done} disabled={busy} onChange={() => onToggle(task)}
                 aria-label={done ? `Buka kembali: ${task.title}` : `Selesaikan: ${task.title}`}
                 style={{ marginTop: 2, width: 22, height: 22, cursor: "pointer", flexShrink: 0 }} />
             <Flex flexDir="column" gap="2px" flex="1" minW={0}>

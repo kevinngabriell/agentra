@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Dialog, Flex, IconButton, Text } from "@chakra-ui/react"
 import { LuCrown, LuTriangleAlert, LuX } from "react-icons/lu"
@@ -25,11 +25,20 @@ function writeDismissed(value: string) {
 export async function startPlanPayment(token: string, sub: ApiSubscription | null, serviceId: string): Promise<void> {
   const pending = sub?.pending_payment
   if (pending?.payment_link_url && pending.service_id === serviceId) {
-    window.location.assign(pending.payment_link_url)
+    goToPaymentPage(pending.payment_link_url)
     return
   }
   const checkout = await checkoutPlan(token, serviceId)
-  window.location.assign(checkout.payment_link_url)
+  goToPaymentPage(checkout.payment_link_url)
+}
+
+// Payment links come from the API; only follow https URLs so a bad value can't become a redirect to
+// javascript:/data: or plain http (FI-31).
+function goToPaymentPage(url: string) {
+  let parsed: URL
+  try { parsed = new URL(url) } catch { throw new Error("Tautan pembayaran tidak valid.") }
+  if (parsed.protocol !== "https:") throw new Error("Tautan pembayaran tidak valid.")
+  window.location.assign(parsed.href)
 }
 
 /**
@@ -46,9 +55,10 @@ export function PlanGate() {
   const [paying, setPaying] = useState(false)
   const [payError, setPayError] = useState<string | null>(null)
   // The banner kind ("unpaid:<plan>" / "near-limit") the user closed this session; a different state shows again.
-  const [dismissed, setDismissed] = useState<string | null>(null)
-
-  useEffect(() => { setDismissed(readDismissed()) }, [])
+  // Read synchronously from sessionStorage (null on the server) instead of a setState-in-effect (FI-05).
+  const stored = useSyncExternalStore(() => () => {}, readDismissed, () => null)
+  const [dismissedLocal, setDismissed] = useState<string | null>(null)
+  const dismissed = dismissedLocal ?? stored
 
   useEffect(() => {
     if (isSubAgent) return
@@ -119,6 +129,7 @@ export function PlanGate() {
     <>
       {visible && t && (
         <Box
+          className="no-print"
           position="fixed" zIndex={30}
           // Bottom-right toast stacked above the help button (52px tall at bottom 24px / 84px on mobile).
           left={{ base: "12px", md: "auto" }} right={{ base: "12px", md: "16px" }}

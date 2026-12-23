@@ -11,7 +11,7 @@ import {
     DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, uploadDocument,
     type ApiDocument, type ApiDocumentType,
 } from "@/lib/api/documents"
-import { fmtFileSize } from "@/lib/format"
+import { fmtFileSize, maskId } from "@/lib/format"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
 const LABEL = { fontSize: "13px", color: "#5D6D7E", fontWeight: "medium" } as const
@@ -251,7 +251,7 @@ export function CustomerPicker({ value, onChange, disabled }: {
                             <Text color="#1C2833" fontSize="14px">{c.display_name}</Text>
                             <Text color="#64748B" fontSize="13px">
                                 {c.customer_type === "company" ? "Perusahaan" : "Perorangan"}
-                                {c.nik ? ` · ${c.nik}` : c.npwp_company ? ` · ${c.npwp_company}` : ""}
+                                {c.nik ? ` · ${maskId(c.nik)}` : c.npwp_company ? ` · ${maskId(c.npwp_company)}` : ""}
                             </Text>
                         </Box>
                     ))}

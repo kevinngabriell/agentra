@@ -286,12 +286,6 @@ export interface AddFollowUpPayload {
     outcome?: string
 }
 
-export interface PaymentSummaryParams {
-    insurer_id: string
-    month?: string
-    payment_status?: 'all' | ApiPaymentStatus
-}
-
 export async function getPolicies(
     token: string,
     params: PoliciesListParams = {},
@@ -420,18 +414,6 @@ export async function addPolicyFollowUp(
     return apiFetch<{ follow_up_id: string }>(apiPath`/policies/${policyId}/follow-ups`, {
         method: 'POST', token, body: data,
     })
-}
-
-// The response shape is not documented yet and nothing in the UI consumes it, so it is
-// typed as `unknown`: callers must narrow it before use instead of trusting an `any`.
-export async function getPaymentSummary(
-    token: string,
-    params: PaymentSummaryParams,
-): Promise<unknown> {
-    const qs = new URLSearchParams({ insurer_id: params.insurer_id })
-    if (params.month) qs.set('month', params.month)
-    if (params.payment_status) qs.set('payment_status', params.payment_status)
-    return apiFetch<unknown>(withQuery('/policies/payment-summary', qs), { token })
 }
 
 // ── Coverages ──────────────────────────────────────────────────────────────

@@ -7,8 +7,8 @@ import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 
 const KINDS: { kind: ChangeKind; title: string; hint: string }[] = [
-    { kind: "correction",  title: "Koreksi kesalahan input", hint: "Agen salah mengisi. Tanpa nomor endorsemen, tidak perlu persetujuan nasabah." },
-    { kind: "endorsement", title: "Endorsemen dari penanggung", hint: "Penanggung mengubah kontrak. Catat nomor endorsemen dan tanggal efektifnya." },
+    { kind: "correction",  title: "Koreksi kesalahan input", hint: "Agen salah mengisi. Tanpa nomor endosemen, tidak perlu persetujuan nasabah." },
+    { kind: "endorsement", title: "Endosemen dari penanggung", hint: "Penanggung mengubah kontrak. Catat nomor endosemen dan tanggal efektifnya." },
 ]
 
 /**
@@ -41,7 +41,7 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
             ) : (
                 <>
                 <FormRow>
-                    <FormField label="Nomor endorsemen">
+                    <FormField label="Nomor endosemen">
                         <Input {...CLAIM_INPUT} maxLength={60} value={value.endorsement_number} onChange={(e) => set({ endorsement_number: e.target.value })} />
                     </FormField>
                     <FormField label="Tanggal efektif">
@@ -50,7 +50,7 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
                 </FormRow>
                 {billing && (
                     <>
-                        <FormField label="Perhitungan premi endorsemen"
+                        <FormField label="Perhitungan premi endosemen"
                             hint="Selisih premi ditagih / dikembalikan lewat nota debit / kredit sendiri. Nota polis awal tidak berubah.">
                             <SearchSelect value={value.calc_method ?? "pro_rata"} onChange={(v) => set({ calc_method: v as EndorsementCalcMethod })}
                                 options={(Object.entries(CALC_METHOD_LABELS) as [EndorsementCalcMethod, string][])
@@ -60,7 +60,7 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
                             <FormField label="Materai nota (Rp)">
                                 <MoneyInput value={value.endorsement_materai ?? ""} onChange={(v) => set({ endorsement_materai: v })} />
                             </FormField>
-                            <FormField label="Biaya endorsemen (Rp)">
+                            <FormField label="Biaya endosemen (Rp)">
                                 <MoneyInput value={value.endorsement_biaya_polis ?? ""} onChange={(v) => set({ endorsement_biaya_polis: v })} />
                             </FormField>
                         </FormRow>

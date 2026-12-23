@@ -1,6 +1,6 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import {
   Avatar, Badge, Box, Button, ButtonGroup, Checkbox, Dialog, Flex, Grid, IconButton, Input,
   Pagination, Skeleton, Table, Text,
@@ -8,13 +8,13 @@ import {
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import {
-  LuEye, LuPencil, LuFlame, LuCar, LuSettings, LuHospital, LuPlus,
+  LuEye, LuFlame, LuCar, LuSettings, LuHospital, LuPlus,
   LuChevronLeft, LuChevronRight, LuFileStack, LuTrendingUp, LuTriangleAlert, LuSearch, LuX,
   LuShip, LuPlane, LuDownload, LuUpload,
 } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
-import { getInitials } from "@/lib/format"
+import { errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client"
+import { daysUntilLocal, fmtDateID, getInitials } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import {
   getPolicies, exportPolicies,
@@ -47,14 +47,14 @@ const STATUS_CFG: Record<PolicyStatus, { bg: string; color: string }> = {
 
 function getPolicyStatus(p: ApiPolicy): PolicyStatus {
   if (p.renewal_status === "lapsed" || p.renewal_status === "cancelled") return "Sudah Berakhir"
-  const daysLeft = Math.ceil((new Date(p.coverage_end).getTime() - Date.now()) / 86400000)
+  const daysLeft = daysUntilLocal(p.coverage_end) // calendar days: the last day is still in force (FF-13)
   if (daysLeft < 0) return "Sudah Berakhir"
   if (daysLeft <= 30 && p.renewal_status === "pending") return "Akan Berakhir"
   return "Aktif"
 }
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
+  return fmtDateID(iso)
 }
 
 function fmt(n: number | string) {
@@ -172,7 +172,7 @@ export default function Policies() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
 
     const key = [page, debouncedSearch, productFilter, statusFilter, retryKey].join("|")
     const controller = new AbortController()
@@ -206,8 +206,6 @@ export default function Policies() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         <Box display={{ base: "none", md: "block" }}>
@@ -352,7 +350,7 @@ export default function Policies() {
                     const ProductIcon = PRODUCT_ICONS[p.product_type] ?? LuSettings
                     const insurerColor = getInsurerColor(p.insurer_name)
                     const status = getPolicyStatus(p)
-                    const endExpired = new Date(p.coverage_end) < new Date()
+                    const endExpired = daysUntilLocal(p.coverage_end) < 0
 
                     return (
                       <Table.Row
@@ -374,7 +372,9 @@ export default function Policies() {
                         {/* Nasabah */}
                         <Table.Cell px="20px" py="14px"
                           cursor="pointer"
+                          role="link" tabIndex={0}
                           onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}
+                          onKeyDown={(e) => { if (e.key === "Enter") router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`) }}
                         >
                           <Flex align="center" gap="8px">
                             <Avatar.Root w="34px" h="34px" bg={getAvatarColor(p.customer_id)} borderRadius="full">
@@ -398,7 +398,7 @@ export default function Policies() {
                             <Text color="#1C2833" fontSize="14px">{productCatalog.label(p.product_type)}</Text>
                           </Flex>
                           <Badge px="6px" py="1px" borderRadius="4px" fontSize="13px" fontWeight="bold"
-                            bg={insurerColor + "20"} color={insurerColor}>
+                            bg={`color-mix(in srgb, ${insurerColor} 12%, transparent)`} color={insurerColor}>
                             {p.insurer_short_name ?? p.insurer_name}
                           </Badge>
                         </Table.Cell>
@@ -430,10 +430,6 @@ export default function Policies() {
                             <IconButton size="sm" variant="ghost" aria-label="Lihat detail polis" color="#3B82F6" _hover={{ bg: "#EFF6FF" }}
                               onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
                               <LuEye size={14} />
-                            </IconButton>
-                            <IconButton size="sm" variant="ghost" aria-label="Ubah polis" color="#64748B" _hover={{ bg: "#F1F5F9", color: "#0D1B3E" }}
-                              onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
-                              <LuPencil size={14} />
                             </IconButton>
                           </Flex>
                         </Table.Cell>
@@ -479,7 +475,6 @@ export default function Policies() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* ── Export Dialog ──────────────────────────────────────────────────── */}
       <Dialog.Root

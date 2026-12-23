@@ -1,4 +1,4 @@
-import { apiFetch, apiPath } from "./client"
+import { apiFetch, apiPath, unwrapList } from "./client"
 
 /** Fixed insurance lines; mirrors PRODUCT_TYPES in the API (helpers/product_types.php). */
 export type ApiProductTypeCode =
@@ -42,12 +42,12 @@ export interface CreateMasterProductPayload {
 export async function getMasterProducts(token: string): Promise<ApiMasterProduct[]> {
     const res = await apiFetch<ApiMasterProduct[] | { data?: ApiMasterProduct[] }>('/master-products', { token })
     // The endpoint wraps the list as `data: { data: [...] }`; accept a flat `data: [...]` too.
-    return Array.isArray(res) ? res : res?.data ?? []
+    return unwrapList(res)
 }
 
 export async function getProductTypes(token: string): Promise<ApiProductTypeInfo[]> {
     const res = await apiFetch<ApiProductTypeInfo[] | { data?: ApiProductTypeInfo[] }>('/master-products/types', { token })
-    return Array.isArray(res) ? res : res?.data ?? []
+    return unwrapList(res)
 }
 
 export async function createMasterProduct(

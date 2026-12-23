@@ -1,6 +1,7 @@
 import { Box, Flex, HStack, Button, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { Logo } from "./Logo"
+import { MobileNav } from "./MobileNav"
 
 export function Header() {
   return (
@@ -83,6 +84,7 @@ export function Header() {
           <Button asChild backgroundColor={"#0D1B3E"} size={"sm"} color={"white"} _hover={{ bg: "#1a2f5c" }} minH={"40px"} px={5}>
             <Link href="/register">Coba Gratis</Link>
           </Button>
+          <MobileNav />
         </HStack>
       </Flex>
     </Box>

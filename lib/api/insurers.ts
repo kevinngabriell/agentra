@@ -1,4 +1,4 @@
-import { apiFetch, apiPath, withQuery } from "./client"
+import { apiFetch, apiPath, withQuery, unwrapList } from "./client"
 
 export interface ApiInsurer {
     insurer_id: string
@@ -40,7 +40,7 @@ export async function getInsurers(token: string, isActive?: boolean): Promise<Ap
     if (isActive !== undefined) qs.set('is_active', String(isActive))
     const res = await apiFetch<ApiInsurer[] | { data?: ApiInsurer[] }>(withQuery('/insurers', qs), { token })
     // Tolerate both `data: [...]` and a nested `data: { data: [...] }` envelope.
-    return Array.isArray(res) ? res : res?.data ?? []
+    return unwrapList(res)
 }
 
 export async function getInsurerDetail(token: string, insurerId: string): Promise<ApiInsurer> {
@@ -68,7 +68,7 @@ export async function deleteInsurer(token: string, insurerId: string): Promise<v
 
 export async function getInsurerProducts(token: string, insurerId: string): Promise<ApiInsurerProduct[]> {
     const res = await apiFetch<ApiInsurerProduct[] | { data?: ApiInsurerProduct[] }>(apiPath`/insurers/${insurerId}/products`, { token })
-    return Array.isArray(res) ? res : res?.data ?? []
+    return unwrapList(res)
 }
 
 export async function upsertInsurerProduct(

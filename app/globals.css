@@ -1,15 +1,19 @@
-@import "tailwindcss";
+/* Tailwind without its preflight reset: Chakra already ships one (FI-35). Only a few utility classes are used. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Light only: keeps form controls and scrollbars light even when the OS is dark. */
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
 body {

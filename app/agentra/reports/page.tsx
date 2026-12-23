@@ -1,6 +1,6 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
+import { TopBar } from "@/components/layout"
 import { Box, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -8,7 +8,7 @@ import Link from "next/link"
 import { LuTrendingUp, LuUsers, LuFileText } from "react-icons/lu"
 import { getAccessToken } from "@/lib/auth/session"
 import { getRevenueSummary, type RevenueSummaryResponse } from "@/lib/api/revenue"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
 import { localMonth } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { REPORT_DEFS, ReportView } from "@/components/reports/ReportView"
@@ -34,7 +34,7 @@ export default function Reports() {
 
   useEffect(() => {
     const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!token) { requireSession(); return }
     if (tab !== PRODUCTION_TAB) return
 
     let cancelled = false
@@ -61,8 +61,6 @@ export default function Reports() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Box className="no-print"><Sidebar /></Box>
-      <Box className="no-print"><MobileHeader /></Box>
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }} css={{ "@media print": { marginLeft: 0, padding: 0 } }}>
         <Box display={{ base: "none", md: "block" }} className="no-print">
@@ -220,7 +218,6 @@ export default function Reports() {
         </Flex>
       </Box>
 
-      <Box className="no-print"><MobileBottomNav /></Box>
     </Box>
   )
 }

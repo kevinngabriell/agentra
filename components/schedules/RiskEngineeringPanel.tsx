@@ -191,7 +191,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                         rata-rata {fmtIDR(stock.calculation.average_declared)} ({stock.calculation.months_declared} bulan) · puncak {fmtIDR(stock.calculation.peak_declared)}
                     </Text>
                     {stock.calculation.months_over_max > 0 && (
-                        <Text fontSize="13px" color="#B91C1C">{stock.calculation.months_over_max} bulan melebihi nilai maksimum: stok di atas batas tidak terjamin penuh. Pertimbangkan endorsemen kenaikan nilai.</Text>
+                        <Text fontSize="13px" color="#B91C1C">{stock.calculation.months_over_max} bulan melebihi nilai maksimum: stok di atas batas tidak terjamin penuh. Pertimbangkan endosemen kenaikan nilai.</Text>
                     )}
                     <Text fontSize="13px" color="#0D1B3E" fontWeight="semibold" mt="4px">
                         Premi akhir {fmtIDR(stock.calculation.earned_premium)} → {stock.calculation.adjustment >= 0 ? "tagihan tambahan" : "pengembalian"} {fmtIDR(Math.abs(stock.calculation.adjustment))}
