@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSearch, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     DEDUCTIBLE_TYPE_LABELS, TERM_TYPE_LABELS, addPolicyTerm, deletePolicyTerm, getPolicyTerms, updatePolicyTerm,
@@ -83,8 +82,6 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
     }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token && !onDraft) return
         const body: PolicyTermPayload = {
             term_type: type,
             coverage_id: form.coverage === WHOLE_POLICY ? null : form.coverage,
@@ -108,9 +105,8 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
         if (changeProblem) { setError(changeProblem); return }
         setSaving(true); setError(null)
         try {
-            if (!token) return
-            if (editing) await updatePolicyTerm(token, policyId, editing.term_id, body, changeFields(change))
-            else await addPolicyTerm(token, policyId, body, changeFields(change))
+            if (editing) await updatePolicyTerm(policyId, editing.term_id, body, changeFields(change))
+            else await addPolicyTerm(policyId, body, changeFields(change))
             onSaved()
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan"))
@@ -175,13 +171,11 @@ function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: st
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const problem = validateChange(change)
         if (problem) { setError(problem); return }
         setSaving(true); setError(null)
         try {
-            await deletePolicyTerm(token, policyId, term.term_id, changeFields(change))
+            await deletePolicyTerm(policyId, term.term_id, changeFields(change))
             onDeleted()
         } catch (err) {
             setError(errorMessage(err, "Gagal menghapus"))
@@ -242,9 +236,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
     const coverageKey = coverages.map(c => c.coverage_id).join(",")
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getPolicyTerms(token, policyId).then(setTerms).catch((err) => setError(errorMessage(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getPolicyTerms(policyId).then(setTerms).catch((err) => setError(errorMessage(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policyId])
 
     useEffect(() => { load() }, [load, coverageKey])

@@ -4,13 +4,12 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Badge, Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     getCustomerCrossSell, getCustomerGroups, getCustomerOverview, setCustomerGroup,
     type CrossSellSuggestion, type CustomerGroup, type CustomerOverview, type PolicyStanding,
 } from "@/lib/api/customers"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtDateID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 
 const STANDING: Record<PolicyStanding, { label: string; bg: string; color: string }> = {
@@ -21,8 +20,6 @@ const STANDING: Record<PolicyStanding, { label: string; bg: string; color: strin
 }
 
 const TH = { color: "#64748B", fontSize: "15px", fontWeight: "bold", px: "16px", py: "8px" } as const
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-
 /**
  * Customer 360: every product the customer holds across insurers, the related-company group it belongs to,
  * and cross-sell suggestions from what is missing.
@@ -42,28 +39,22 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
     const [showAll, setShowAll]     = useState(false)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        Promise.all([getCustomerOverview(token, customerId, scope), getCustomerCrossSell(token, customerId, scope)])
+        Promise.all([getCustomerOverview(customerId, scope), getCustomerCrossSell(customerId, scope)])
             .then(([o, s]) => { if (!cancelled) { setOverview(o); setSuggestions(s); setError(null) } })
             .catch((err) => { if (!cancelled) setError(errorMessage(err, "Data ringkasan nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [customerId, scope, reload])
 
     const startEditGroup = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
         setEditingGroup(true)
-        getCustomerGroups(token).then(setGroups).catch(() => setGroups([]))
+        getCustomerGroups().then(setGroups).catch(() => setGroups([]))
     }, [])
 
     async function saveGroup(data: { group_id?: string | null; group_name?: string }) {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await setCustomerGroup(token, customerId, data)
+            await setCustomerGroup(customerId, data)
             setEditingGroup(false); setPickedGroup(""); setNewGroup("")
             setScope("customer")
             setReload((k) => k + 1)
@@ -208,7 +199,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                                                     </Table.Cell>
                                                     {overview.scope === "group" && <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">{p.customer_name}</Table.Cell>}
                                                     <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">{p.insurer_name ?? "—"}</Table.Cell>
-                                                    <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">s/d {fmtDate(p.coverage_end)}</Table.Cell>
+                                                    <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">s/d {fmtDateID(p.coverage_end)}</Table.Cell>
                                                     <Table.Cell px="16px" py="8px" fontSize="15px">{fmtIDR(p.premium_amount)}</Table.Cell>
                                                     <Table.Cell px="16px" py="8px"><Badge px="8px" borderRadius="full" bg={st.bg} color={st.color} fontSize="15px">{st.label}</Badge></Table.Cell>
                                                 </Table.Row>

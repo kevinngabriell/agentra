@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuBuilding2, LuCalendarRange, LuCheck, LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     PARTY_TYPE_LABELS, clearYears, deleteParty, generateYears, getParties, getYears, saveParty, updateYear,
     type PartyType, type PolicyParty, type PolicyYear, type YearsResponse,
@@ -14,8 +13,6 @@ import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 
 function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string; editing: PolicyParty | null; onClose: () => void; onSaved: () => void }) {
     const [f, setF] = useState({
@@ -27,12 +24,10 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
     const [error, setError] = useState<string | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.name.trim()) { setError("Isi nama bank / leasing"); return }
         setSaving(true); setError(null)
         try {
-            await saveParty(token, policyId, editing?.party_id ?? null, {
+            await saveParty(policyId, editing?.party_id ?? null, {
                 party_type: f.type, name: f.name.trim(), branch: f.branch.trim() || null, reference_number: f.ref.trim() || null,
                 tenor_end: f.tenor || null, on_insurer_panel: f.panel === "" ? null : f.panel === "yes", qq_in_name: f.qq, notify_renewal: f.notify,
                 proof_sent_date: f.proof || null, notes: f.notes.trim() || null,
@@ -74,28 +69,21 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
     const [error, setError] = useState<string | null>(null)
     const { confirm, dialog } = useConfirm()
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getYears(token, policyId).then(setData).catch(() => setData({ items: [], total_premium: 0, unpaid_premium: 0 }))
+        getYears(policyId).then(setData).catch(() => setData({ items: [], total_premium: 0, unpaid_premium: 0 }))
     }, [policyId])
     useEffect(() => { load() }, [load])
 
     async function generate() {
-        const token = getAccessToken()
-        if (!token) return
         setBusy(true); setError(null)
-        try { setData(await generateYears(token, policyId, Number(years) || 2, Number(dep.replace(",", ".")) || 0)) }
+        try { setData(await generateYears(policyId, Number(years) || 2, Number(dep.replace(",", ".")) || 0)) }
         catch (err) { setError(errorMessage(err, "Gagal membuat jadwal")) } finally { setBusy(false) }
     }
     async function pay(y: PolicyYear) {
-        const token = getAccessToken()
-        if (!token) return
-        try { setData(await updateYear(token, policyId, y.year_id, { paid_date: y.is_paid ? null : localISODate() })) } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        try { setData(await updateYear(policyId, y.year_id, { paid_date: y.is_paid ? null : localISODate() })) } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
     }
     async function clear() {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: "Hapus jadwal multi-tahun?", message: "Tahun yang sudah dibayar tetap tersimpan.", danger: true, confirmLabel: "Hapus" }))) return
-        try { setData(await clearYears(token, policyId)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: "Hapus jadwal multi-tahun?", message: "Tahun yang sudah dibayar tetap tersimpan.", danger: true, confirmLabel: "Hapus" }))) return
+        try { setData(await clearYears(policyId)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
 
     return (
@@ -117,13 +105,13 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
                 <>
                     {data.items.map((y) => (
                         <Flex key={y.year_id} justify="space-between" align="center" gap="8px" py="6px" borderTop="1px dashed #E2E8F0" fontSize="13px" flexWrap="wrap">
-                            <Text color="#1C2833"><Text as="span" fontWeight="semibold">Tahun {y.year_no}</Text> · {fmtDate(y.period_start)} – {fmtDate(y.period_end)}</Text>
+                            <Text color="#1C2833"><Text as="span" fontWeight="semibold">Tahun {y.year_no}</Text> · {fmtDateID(y.period_start)} – {fmtDateID(y.period_end)}</Text>
                             <Flex gap="10px" align="center">
                                 <Text color="#64748B">TSI {fmtIDR(y.sum_insured)} · premi {fmtIDR(y.premium_amount)}</Text>
                                 {y.year_no === 1
                                     ? <Badge fontSize="13px" bg="#F1F5F9" color="#475569">Nota polis</Badge>
                                     : <Button size="2xs" variant={y.is_paid ? "subtle" : "outline"} fontSize="13px" disabled={cancelled} onClick={() => pay(y)}>
-                                        {y.is_paid ? <><LuCheck size={12} /> Dibayar {fmtDate(y.paid_date)}</> : "Tandai dibayar"}</Button>}
+                                        {y.is_paid ? <><LuCheck size={12} /> Dibayar {fmtDateID(y.paid_date)}</> : "Tandai dibayar"}</Button>}
                             </Flex>
                         </Flex>
                     ))}
@@ -145,22 +133,17 @@ export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: str
     const [dialog, setDialog] = useState<{ editing: PolicyParty | null } | null>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getParties(token, policyId).then(setData).catch((err) => setError(errorMessage(err, "Data bank / leasing belum bisa dimuat.")))
+        getParties(policyId).then(setData).catch((err) => setError(errorMessage(err, "Data bank / leasing belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load(); onChanged?.() }
 
     async function markSent(p: PolicyParty) {
-        const token = getAccessToken()
-        if (!token) return
-        try { await saveParty(token, policyId, p.party_id, { proof_sent_date: localISODate() }); saved() } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        try { await saveParty(policyId, p.party_id, { proof_sent_date: localISODate() }); saved() } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
     }
     async function remove(p: PolicyParty) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: `Hapus ${p.name}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteParty(token, policyId, p.party_id); saved() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: `Hapus ${p.name}?`, danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteParty(policyId, p.party_id); saved() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
 
     return (
@@ -183,8 +166,8 @@ export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: str
                                     <Badge fontSize="13px" bg="#EDE9FE" color="#6D28D9">{p.party_type_label}</Badge>
                                     {p.on_insurer_panel === false && <Badge fontSize="13px" bg="#FEE2E2" color="#B91C1C">Penanggung bukan rekanan</Badge>}
                                 </Flex>
-                                <Text fontSize="13px" color="#64748B">{[p.branch, p.reference_number && `No. ${p.reference_number}`, p.tenor_end && `tenor s/d ${fmtDate(p.tenor_end)}`].filter(Boolean).join(" · ")}</Text>
-                                <Text fontSize="13px" color={p.proof_sent_date ? "#16A34A" : "#B45309"}>{p.proof_sent_date ? `Bukti polis dikirim ${fmtDate(p.proof_sent_date)}` : "Bukti polis belum dikirim"}</Text>
+                                <Text fontSize="13px" color="#64748B">{[p.branch, p.reference_number && `No. ${p.reference_number}`, p.tenor_end && `tenor s/d ${fmtDateID(p.tenor_end)}`].filter(Boolean).join(" · ")}</Text>
+                                <Text fontSize="13px" color={p.proof_sent_date ? "#16A34A" : "#B45309"}>{p.proof_sent_date ? `Bukti polis dikirim ${fmtDateID(p.proof_sent_date)}` : "Bukti polis belum dikirim"}</Text>
                             </Box>
                             {!cancelled && (
                                 <Flex flexShrink={0}>

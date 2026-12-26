@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Dialog, Flex, IconButton, Text } from "@chakra-ui/react"
 import { LuCrown, LuTriangleAlert, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { PLAN_LIMIT_EVENT, type PlanLimitDetail } from "@/lib/api/client"
 import { checkoutPlan, getCurrentSubscription, type ApiSubscription } from "@/lib/api/subscription"
 import { useAgentMode } from "./AgentMode"
@@ -25,9 +24,9 @@ function writeDismissed(value: string) {
  * Membuat tagihan untuk paket berbayar (transfer bank manual). Kalau tagihan untuk paket ini sudah ada,
  * tidak dibuat ulang: rekeningnya tampil di halaman Paket. Paket aktif setelah transfer dikonfirmasi admin.
  */
-export async function startPlanPayment(token: string, sub: ApiSubscription | null, serviceId: string): Promise<void> {
+export async function startPlanPayment(sub: ApiSubscription | null, serviceId: string): Promise<void> {
   if (sub?.pending_payment && sub.pending_payment.service_id === serviceId) return
-  await checkoutPlan(token, serviceId)
+  await checkoutPlan(serviceId)
 }
 
 /**
@@ -49,10 +48,8 @@ export function PlanGate() {
 
   useEffect(() => {
     if (isSubAgent) return
-    const token = getAccessToken()
-    if (!token) return
     let cancelled = false
-    getCurrentSubscription(token).then((s) => { if (!cancelled) setSub(s) }).catch(() => {})
+    getCurrentSubscription().then((s) => { if (!cancelled) setSub(s) }).catch(() => {})
     return () => { cancelled = true }
   }, [isSubAgent])
 

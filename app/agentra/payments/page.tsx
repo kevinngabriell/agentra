@@ -2,18 +2,16 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuClock, LuTriangleAlert, LuWallet } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getOverduePremiums,
     type OverdueScope, type OverduePremium, type OverduePremiumSummary,
 } from "@/lib/api/payments"
 import { paymentReminderText } from "@/components/payments"
-import { fmtIDR, whatsappUrl } from "@/lib/format"
+import { fmtIDR, whatsappUrl, fmtDateID } from "@/lib/format"
 
 const SCOPES: { value: OverdueScope; label: string }[] = [
     { value: "attention", label: "Perlu Perhatian" },
@@ -21,10 +19,6 @@ const SCOPES: { value: OverdueScope; label: string }[] = [
     { value: "due_soon", label: "Segera Jatuh Tempo" },
     { value: "all", label: "Semua Belum Dibayar" },
 ]
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
 
 function StatCard({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string | null; sub?: string; tone: { bg: string; color: string } }) {
     return (
@@ -41,32 +35,29 @@ function StatCard({ icon, label, value, sub, tone }: { icon: React.ReactNode; la
 
 export default function PaymentsPage() {
     const [scope, setScope] = useState<OverdueScope>("attention")
-    const [result, setResult] = useState<{ scope: OverdueScope; rows: OverduePremium[]; summary: OverduePremiumSummary; error: string | null } | null>(null)
+    const [page, setPage] = useState(1)
+    const [result, setResult] = useState<{ id: string; rows: OverduePremium[]; summary: OverduePremiumSummary; totalPages: number; error: string | null } | null>(null)
+    const requestId = `${scope}:${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getOverduePremiums(token, scope)
-            .then((r) => { if (!cancelled) setResult({ scope, rows: r.data, summary: r.summary, error: null }) })
+        getOverduePremiums(scope, page)
+            .then((r) => { if (!cancelled) setResult({ id: `${scope}:${page}`, rows: r.data, summary: r.summary, totalPages: r.pagination.total_pages, error: null }) })
             .catch((err: unknown) => {
-                if (!cancelled) setResult({ scope, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorMessage(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                if (!cancelled) setResult({ id: `${scope}:${page}`, totalPages: 0, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorMessage(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
-    }, [scope])
+    }, [scope, page])
 
-    const loading = result?.scope !== scope
+    const loading = result?.id !== requestId
     const rows = loading ? [] : result?.rows ?? []
     const summary = result?.summary
     const error = loading ? null : result?.error ?? null
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Premium Billing" />
-                </Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Box>
@@ -86,7 +77,7 @@ export default function PaymentsPage() {
                     <Flex gap="8px" flexWrap="wrap">
                         {SCOPES.map((s) => (
                             <Button key={s.value} size="sm" fontSize="14px" variant={scope === s.value ? "solid" : "outline"}
-                                bg={scope === s.value ? "#0D1B3E" : undefined} color={scope === s.value ? "white" : "#374151"} onClick={() => setScope(s.value)}>
+                                bg={scope === s.value ? "#0D1B3E" : undefined} color={scope === s.value ? "white" : "#374151"} onClick={() => { setScope(s.value); setPage(1) }}>
                                 {s.label}
                             </Button>
                         ))}
@@ -119,7 +110,7 @@ export default function PaymentsPage() {
                                                 </Table.Cell>
                                                 <Table.Cell px="16px" fontSize="14px">{r.customer_name}</Table.Cell>
                                                 <Table.Cell px="16px" fontSize="14px">
-                                                    {fmtDate(r.due_date)}
+                                                    {fmtDateID(r.due_date)}
                                                     <Text color="#64748B" fontSize="13px">{r.days_until_due >= 0 ? `${r.days_until_due} hari lagi` : `Terlambat ${Math.abs(r.days_until_due)} hari`}</Text>
                                                 </Table.Cell>
                                                 <Table.Cell px="16px" fontSize="14px" fontWeight="medium">
@@ -155,6 +146,14 @@ export default function PaymentsPage() {
                             </Table.Root>
                         )}
                     </Box>
+
+                    {!error && !loading && (result?.totalPages ?? 0) > 1 && (
+                        <Flex gap="10px" align="center" justify="flex-end">
+                            <Button size="sm" variant="outline" fontSize="14px" disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
+                            <Text color="#64748B" fontSize="14px">Halaman {page} dari {result?.totalPages}</Text>
+                            <Button size="sm" variant="outline" fontSize="14px" disabled={page >= (result?.totalPages ?? 1)} onClick={() => setPage(page + 1)}>Berikutnya</Button>
+                        </Flex>
+                    )}
                 </Flex>
             </Box>
 

@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuBan, LuCheck, LuPlus, LuPrinter, LuReceipt, LuUndo2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     CANCELLATION_METHOD_LABELS, CANCELLATION_REASON_LABELS, ENDORSEMENT_COMMISSION_LABELS, ENDORSEMENT_TYPE_LABELS,
     addEndorsement, cancelPolicy, getPolicyEndorsements, previewCancellation, previewEndorsement, updateEndorsement,
@@ -19,8 +18,6 @@ import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
 const signed = (n: number) => (n < 0 ? `− ${fmtIDR(-n)}` : fmtIDR(n))
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
-
 export interface BillingPanelProps {
     policy: { id: string; number: string; coverage_start: string; coverage_end: string; cancelled: boolean; hasCoverageItems: boolean }
     /** Called after any change so the page reloads the policy and its timeline. */
@@ -63,12 +60,11 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     }), [f])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !f.effective) return
+        if (!f.effective) return
         // Answers can arrive out of order: only the latest request may set the preview (FF-15).
         let stale = false
         const t = setTimeout(() => {
-            previewEndorsement(token, policy.id, body())
+            previewEndorsement(policy.id, body())
                 .then((p) => { if (!stale) setPreview(p) })
                 .catch(() => { if (!stale) setPreview(null) })
         }, 300)
@@ -76,12 +72,10 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     }, [body, f.effective, policy.id])
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) { setError(`Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})`); return }
         if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError("Isi nominal premi dari penanggung"); return }
         setSaving(true); setError(null)
-        try { await addEndorsement(token, policy.id, body()); onSaved() }
+        try { await addEndorsement(policy.id, body()); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal mencatat endosemen")); setSaving(false) }
     }
 
@@ -147,11 +141,9 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await updateEndorsement(token, policyId, row.endorsement_id, {
+            await updateEndorsement(policyId, row.endorsement_id, {
                 ...(row.note_type !== "none" ? { settled_date: date || null, settled_reference: ref.trim() || null } : {}),
                 commission_status: comm,
             })
@@ -201,21 +193,18 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     const previewable = !!date && date >= policy.coverage_start && date <= policy.coverage_end && !(method === "manual" && !refund)
     const preview = previewable && previewed?.key === previewKey ? previewed.data : null
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !previewable) return
+        if (!previewable) return
         const t = setTimeout(() => {
-            previewCancellation(token, policy.id, { cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund) } : {}) })
+            previewCancellation(policy.id, { cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund) } : {}) })
                 .then((d) => setPreviewed({ key: previewKey, data: d })).catch(() => setPreviewed({ key: previewKey, data: null }))
         }, 250)
         return () => clearTimeout(t)
     }, [date, reason, method, refund, policy.id, previewable, previewKey])
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await cancelPolicy(token, policy.id, {
+            await cancelPolicy(policy.id, {
                 cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund || 0) } : {}),
                 ...(note.trim() ? { note: note.trim() } : {}), ...(number.trim() ? { endorsement_number: number.trim() } : {}),
             })
@@ -265,9 +254,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getPolicyEndorsements(token, policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorMessage(err, "Nota endosemen belum bisa dimuat.")))
+        getPolicyEndorsements(policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorMessage(err, "Nota endosemen belum bisa dimuat.")))
     }, [policy.id])
     useEffect(() => { load() }, [load, refreshKey])
 
@@ -275,10 +262,8 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     const s = data?.summary
 
     async function voidRow(r: PolicyEndorsement) {
-        const token = getAccessToken()
-        if (!token) return
         if (!(await confirm({ title: `Void nota ${r.note_number ?? ""}?`, message: "Nota tidak dihitung lagi di tagihan dan komisi. Pakai bila nota salah dibuat.", danger: true, confirmLabel: "Void" }))) return
-        try { await updateEndorsement(token, policy.id, r.endorsement_id, { is_void: true }); saved() }
+        try { await updateEndorsement(policy.id, r.endorsement_id, { is_void: true }); saved() }
         catch (err) { setError(errorMessage(err, "Gagal membatalkan nota")) }
     }
 
@@ -300,7 +285,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
             {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
             {data?.cancellation && (
                 <Box mb="12px" p="12px" bg="#F1F5F9" borderRadius="8px" fontSize="13px">
-                    <Text fontWeight="semibold" color="#1C2833">Polis dibatalkan per {fmtDate(data.cancellation.date)}</Text>
+                    <Text fontWeight="semibold" color="#1C2833">Polis dibatalkan per {fmtDateID(data.cancellation.date)}</Text>
                     <Text color="#64748B">{CANCELLATION_REASON_LABELS[data.cancellation.reason] ?? data.cancellation.reason} · {CANCELLATION_METHOD_LABELS[data.cancellation.method] ?? data.cancellation.method}{data.cancellation.note ? ` · ${data.cancellation.note}` : ""}</Text>
                 </Box>
             )}
@@ -339,7 +324,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                                     <Text fontWeight="semibold">{r.note_number ?? "—"}</Text>
                                                     {r.endorsement_number && <Text color="#64748B">End. {r.endorsement_number}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">{fmtDate(r.effective_date)}</Box>
+                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">{fmtDateID(r.effective_date)}</Box>
                                                 <Box as="td" py="8px" pr="10px">
                                                     <Text>{ENDORSEMENT_TYPE_LABELS[r.endorsement_type] ?? r.endorsement_type}</Text>
                                                     {r.description && <Text color="#64748B" lineClamp={2}>{r.description}</Text>}
@@ -354,8 +339,8 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                                 </Box>
                                                 <Box as="td" py="8px" pr="10px">
                                                     {r.note_type === "none" ? "—" : r.is_settled
-                                                        ? <Badge bg="#DCFCE7" color="#16A34A" fontSize="13px">{r.note_type === "credit" ? "Dikembalikan" : "Lunas"} {fmtDate(r.settled_date)}</Badge>
-                                                        : <Badge bg="#FEF3C7" color="#B45309" fontSize="13px">{r.due_date ? `Jatuh tempo ${fmtDate(r.due_date)}` : "Belum"}</Badge>}
+                                                        ? <Badge bg="#DCFCE7" color="#16A34A" fontSize="13px">{r.note_type === "credit" ? "Dikembalikan" : "Lunas"} {fmtDateID(r.settled_date)}</Badge>
+                                                        : <Badge bg="#FEF3C7" color="#B45309" fontSize="13px">{r.due_date ? `Jatuh tempo ${fmtDateID(r.due_date)}` : "Belum"}</Badge>}
                                                 </Box>
                                                 <Box as="td" py="8px" whiteSpace="nowrap">
                                                     {!r.is_void && (

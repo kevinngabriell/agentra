@@ -1,3 +1,5 @@
+import { SUPPORT_WHATSAPP_URL } from "@/app/seo"
+
 // Single source of truth for page names and the one-line "what is this page for" hint.
 // Keys are the titles pages pass to <TopBar>; values are the plain Bahasa shown to agents.
 // Keep wording to what agents already say in daily work, not literal translations.
@@ -25,9 +27,5 @@ export const PAGE_INFO: Record<string, { title: string; hint: string }> = {
   "Tambah Nasabah": { title: "Tambah Nasabah", hint: "Isi data nasabah baru. Kolom bertanda * wajib diisi." },
 }
 
-export const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP?.replace(/\D/g, "") ?? ""
-
 export const helpUrl = (topic = "") =>
-  SUPPORT_WHATSAPP
-    ? `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Halo, saya butuh bantuan Agentra${topic ? ` di halaman ${topic}` : ""}.`)}`
-    : "/help"
+  `${SUPPORT_WHATSAPP_URL}?text=${encodeURIComponent(`Halo, saya butuh bantuan Agentra${topic ? ` di halaman ${topic}` : ""}.`)}`

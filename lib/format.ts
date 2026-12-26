@@ -159,3 +159,45 @@ export function maskEmail(value: string | null | undefined): string {
   return `${value.slice(0, 1)}***${value.slice(at)}`
 }
 
+
+// ── Display of stored values ─────────────────────────────────────────────────
+
+/** Digits typed into a money input, grouped the Indonesian way: "1500000" → "1.500.000". */
+export function groupDigits(raw: string): string {
+  return raw.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+}
+
+/** "26 Desember 2026" */
+export function fmtDateLongID(iso: string | null | undefined): string {
+  return fmtDateID(iso, { day: "2-digit", month: "long", year: "numeric" })
+}
+
+/** "26 Des" */
+export function fmtDayMonthID(iso: string | null | undefined): string {
+  return fmtDateID(iso, { day: "2-digit", month: "short" })
+}
+
+/** "Des 2026" */
+export function fmtMonthYearID(iso: string | null | undefined): string {
+  return fmtDateID(iso, { month: "short", year: "numeric" })
+}
+
+// Timestamps come as "2026-12-26 14:05:00" (server) or ISO with "T"; Safari only parses the latter.
+function parseTimestamp(value: string): Date {
+  return new Date(value.replace(" ", "T"))
+}
+
+/** Timestamp → "14.05" in the viewer's time zone. */
+export function fmtTimeID(value: string): string {
+  return parseTimestamp(value).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false })
+}
+
+/** Timestamp → "26 Des, 14.05"; pass `{ year: "numeric" }` to include the year. */
+export function fmtDateTimeID(value: string, opts: Intl.DateTimeFormatOptions = {}): string {
+  return parseTimestamp(value).toLocaleDateString("id-ID", { day: "2-digit", month: "short", ...opts }) + ", " + fmtTimeID(value)
+}
+
+/** Plain number with Indonesian separators: 15750.5 → "15.750,5". */
+export function fmtNumberID(n: number, opts?: Intl.NumberFormatOptions): string {
+  return n.toLocaleString("id-ID", opts)
+}

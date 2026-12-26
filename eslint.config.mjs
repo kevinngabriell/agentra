@@ -16,6 +16,17 @@ const eslintConfig = defineConfig([
       "jsx-a11y/anchor-is-valid": "error",
     },
   },
+  // Dates and numbers are formatted by the helpers in lib/format.ts only, so every screen agrees (FF-20).
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["lib/format.ts", "**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": ["error",
+        { selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]", message: "Pakai helper di lib/format.ts (fmtDateID, fmtIDR, fmtNumberID, …)." },
+        { selector: "MemberExpression[object.name='Intl'][property.name=/^(NumberFormat|DateTimeFormat)$/]", message: "Pakai helper di lib/format.ts, atau tambahkan helper baru di sana." },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

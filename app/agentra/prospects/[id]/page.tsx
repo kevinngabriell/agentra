@@ -2,11 +2,9 @@
 
 import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { TopBar } from "@/components/layout"
 import { Box, Button, Flex, Grid, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuFileText, LuPencil, LuPlus, LuTrash2, LuUserCheck } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, requireSession } from "@/lib/api/client"
+import { errorMessage } from "@/lib/api/client"
 import {
     LOST_REASON_LABELS, PROSPECT_SOURCE_LABELS, PROSPECT_STAGE_LABELS, PROSPECT_TYPE_LABELS, changeProspectStage, deleteProspect, getProspect,
     type ApiProspect, type ProspectStage,
@@ -45,10 +43,8 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
     const [busy, setBusy] = useState(false)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) { requireSession(); return }
         let cancelled = false
-        Promise.all([getProspect(token, id), getQuotes(token, { prospect_id: id, limit: 50 })])
+        Promise.all([getProspect(id), getQuotes({ prospect_id: id, limit: 50 })])
             .then(([p, q]) => {
                 if (cancelled) return
                 setProspect(p)
@@ -59,19 +55,17 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
     }, [id, router])
 
     async function moveTo(stage: MovableStage) {
-        const token = getAccessToken()
-        if (!token || !prospect || stage === prospect.stage) return
+        if (!prospect || stage === prospect.stage) return
         setBusy(true)
-        try { setProspect(await changeProspectStage(token, id, { stage })) }
+        try { setProspect(await changeProspectStage(id, { stage })) }
         catch (err) { setError(errorMessage(err, "Gagal mengubah tahap")) }
         finally { setBusy(false) }
     }
 
     async function remove() {
-        const token = getAccessToken()
-        if (!token || !prospect) return
+        if (!prospect) return
         if (!(await confirm({ title: `Hapus ${prospect.name}?`, confirmLabel: "Hapus", message: "Semua penawaran prospek ini ikut terhapus.", danger: true }))) return
-        try { await deleteProspect(token, id); router.replace("/agentra/prospects") }
+        try { await deleteProspect(id); router.replace("/agentra/prospects") }
         catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
 
@@ -79,10 +73,9 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
     const wa = prospect?.whatsapp ? whatsappUrl(prospect.whatsapp) : null
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
       {confirmDialog}
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}><TopBar title="Prospects" /></Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column" maxW="1100px">
                     <Button alignSelf="flex-start" variant="ghost" size="sm" fontSize="14px" color="#475569" onClick={() => router.push("/agentra/prospects")}>

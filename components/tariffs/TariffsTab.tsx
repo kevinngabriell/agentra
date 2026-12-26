@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, getOccupations, getTariffBands, importOccupations,
@@ -28,11 +27,9 @@ function OccupationDialog({ editing, onClose, onSaved }: { editing: Occupation |
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.code.trim() || !f.description.trim()) { setError("Kode dan deskripsi wajib diisi"); return }
         setSaving(true); setError(null)
-        try { await saveOccupation(token, editing?.occupation_id ?? null, { code: f.code.trim(), description: f.description.trim(), tariff_class: f.tariff_class.trim() || null, notes: f.notes.trim() || null }); onSaved() }
+        try { await saveOccupation(editing?.occupation_id ?? null, { code: f.code.trim(), description: f.description.trim(), tariff_class: f.tariff_class.trim() || null, notes: f.notes.trim() || null }); onSaved() }
         catch (err) { setError(errorMessage(err, "Belum bisa disimpan")); setSaving(false) }
     }
     return (
@@ -55,12 +52,10 @@ function BandDialog({ editing, onClose, onSaved }: { editing: TariffBand | null;
     const [error, setError] = useState<string | null>(null)
     const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.key.trim()) { setError("Kunci rentang wajib diisi"); return }
         setSaving(true); setError(null)
         try {
-            await saveTariffBand(token, editing?.band_id ?? null, { tariff_type: f.type, band_key: f.key.trim(), description: f.description.trim() || null,
+            await saveTariffBand(editing?.band_id ?? null, { tariff_type: f.type, band_key: f.key.trim(), description: f.description.trim() || null,
                 rate_min: n(f.min), rate_max: n(f.max), discount_max_percent: n(f.discount) })
             onSaved()
         } catch (err) { setError(errorMessage(err, "Belum bisa disimpan")); setSaving(false) }
@@ -95,23 +90,20 @@ export function TariffsTab() {
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getOccupations(token).then(setOcc).catch((err) => setError(errorMessage(err, "Daftar jenis usaha belum bisa dibuka")))
-        getTariffBands(token).then(setBands).catch((err) => setError(errorMessage(err, "Daftar tarif belum bisa dibuka")))
+        getOccupations().then(setOcc).catch((err) => setError(errorMessage(err, "Daftar jenis usaha belum bisa dibuka")))
+        getTariffBands().then(setBands).catch((err) => setError(errorMessage(err, "Daftar tarif belum bisa dibuka")))
     }, [])
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load() }
 
     async function importCsv(file: File | undefined) {
-        const token = getAccessToken()
-        if (!file || !token) return
+        if (!file) return
         if (file.size > 5 * 1024 * 1024) { setError("File terlalu besar. Maksimal 5 MB."); return }
         setImporting(true)
-        try { await doImport(file, token) } finally { setImporting(false) }
+        try { await doImport(file) } finally { setImporting(false) }
     }
 
-    async function doImport(file: File, token: string) {
+    async function doImport(file: File) {
         const rows = csvRecords(await readFileText(file), {
             code: ["kode", "code", "kode okupasi"], description: ["deskripsi", "description", "okupasi", "nama"],
             tariff_class: ["kelas", "kelas tarif", "tariff_class", "class"], notes: ["catatan", "notes"],
@@ -119,20 +111,18 @@ export function TariffsTab() {
         if (!rows.length) { setError("CSV tidak berisi kolom Kode dan Deskripsi"); return }
         if (rows.length > 2000) { setError(`CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.`); return }
         try {
-            const res = await importOccupations(token, rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
+            const res = await importOccupations(rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
             setNotice(`${res.imported} kode okupasi diimpor.`); load()
         } catch (err) { setError(errorMessage(err, "File belum bisa dimasukkan")) }
     }
 
     async function removeOcc(o: Occupation) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: `Hapus ${o.code}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteOccupation(token, o.occupation_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
+        if (!(await confirm({ title: `Hapus ${o.code}?`, danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteOccupation(o.occupation_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
     }
     async function removeBand(b: TariffBand) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: `Hapus ${b.band_key}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteTariffBand(token, b.band_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
+        if (!(await confirm({ title: `Hapus ${b.band_key}?`, danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteTariffBand(b.band_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
     }
 
     const q = search.trim().toLowerCase()

@@ -13,8 +13,8 @@ const ROUTE_TOPIC: Record<string, string> = {
   import: "Import Data", settings: "Settings",
 }
 
-// Always-visible help for agents who would rather ask than search: opens WhatsApp when
-// NEXT_PUBLIC_SUPPORT_WHATSAPP is set (with the current page named in the message), else /help.
+// Always-visible help for agents who would rather ask than search: opens WhatsApp with the current page
+// named in the message.
 export function HelpButton() {
   const pathname = usePathname()
   const segment = pathname.split("/")[2] ?? ""
@@ -39,7 +39,7 @@ export function HelpButton() {
       boxShadow="0 4px 14px rgba(0,0,0,0.2)"
       _hover={{ bg: "#15803D" }}
     >
-      <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" aria-label="Butuh bantuan? Hubungi kami">
+      <a href={href} target="_blank" rel="noopener noreferrer" aria-label="Butuh bantuan? Hubungi kami">
         <FiHelpCircle size={24} aria-hidden="true" />
         <Text fontSize="15px" fontWeight="semibold">Butuh Bantuan?</Text>
       </a>

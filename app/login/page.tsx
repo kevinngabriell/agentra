@@ -6,7 +6,8 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import NextLink from "next/link"
 import { useRouter } from "next/navigation"
 import { ERR_ACCOUNT_PENDING, LoginAgent } from "@/lib/auth/auth"
-import { getAccessToken, getRememberedEmail, restoreAuthCookie, saveBrowserCredential, saveTokens, setRememberedEmail } from "@/lib/auth/session"
+import { getRememberedEmail, restoreAuthCookie, saveBrowserCredential, setRememberedEmail, startSession } from "@/lib/auth/session"
+import { restoreSession } from "@/lib/api/client"
 import { Logo } from "@/components/Logo"
 
 // Where to go after login: the protected page proxy.ts bounced the user from, if any.
@@ -44,13 +45,16 @@ export default function Login() {
     const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
     const [alert, setAlert] = useState<{ status: "success" | "error"; message: string } | null>(null)
 
-    // Already signed in (e.g. the proxy cookie expired but the tokens are still here):
-    // restore the cookie and continue instead of asking for the password again.
+    // Already signed in (the refresh cookie is still valid, e.g. a new tab): continue instead of
+    // asking for the password again.
     useEffect(() => {
-        if (getAccessToken()) {
+        let cancelled = false
+        void restoreSession().then((ok) => {
+            if (!ok || cancelled) return
             restoreAuthCookie()
             router.replace(redirectTarget())
-        }
+        })
+        return () => { cancelled = true }
     }, [router])
 
     function clearFieldError(field: "email" | "password") {
@@ -81,7 +85,7 @@ export default function Login() {
             const trimmedEmail = email.trim()
             setEmail(trimmedEmail) // pin it, so clearing the remembered email below doesn't blank the field
             const tokens = await LoginAgent({ email: trimmedEmail, password })
-            saveTokens(tokens.access_token, tokens.refresh_token, rememberMe)
+            await startSession(tokens.access_token, tokens.refresh_token, rememberMe)
             setRememberedEmail(rememberMe ? trimmedEmail : null)
             if (rememberMe) void saveBrowserCredential(trimmedEmail, password)
             setAlert({ status: "success", message: "Login berhasil! Mengarahkan..." })

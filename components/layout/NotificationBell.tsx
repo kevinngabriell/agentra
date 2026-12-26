@@ -4,7 +4,6 @@ import { Box, Flex, Text } from "@chakra-ui/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { FiBell } from "react-icons/fi"
-import { getAccessToken } from "@/lib/auth/session"
 import {
   getNotifications, markAllNotificationsRead, markNotificationRead,
   type AppNotification, type NotificationType,
@@ -53,10 +52,8 @@ export function NotificationBell() {
   const panelRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
-    const token = getAccessToken()
-    if (!token) return
     try {
-      const feed = await getNotifications(token)
+      const feed = await getNotifications()
       setItems(feed.items)
       setUnread(feed.unread_count)
       setFailed(false)
@@ -84,23 +81,20 @@ export function NotificationBell() {
   }, [open])
 
   async function openItem(n: AppNotification) {
-    const token = getAccessToken()
     setOpen(false)
-    if (token && !n.read_at) {
+    if (!n.read_at) {
       setItems((prev) => prev.map((x) => x.notification_id === n.notification_id ? { ...x, read_at: new Date().toISOString() } : x))
       setUnread((c) => Math.max(0, c - 1))
-      markNotificationRead(token, n.notification_id).catch(() => load())
+      markNotificationRead(n.notification_id).catch(() => load())
     }
     const target = safeLink(n.link)
     if (target) router.push(target)
   }
 
   async function readAll() {
-    const token = getAccessToken()
-    if (!token) return
     setItems((prev) => prev.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })))
     setUnread(0)
-    markAllNotificationsRead(token).catch(() => load())
+    markAllNotificationsRead().catch(() => load())
   }
 
   return (

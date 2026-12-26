@@ -3,9 +3,8 @@
 import { useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Text } from "@chakra-ui/react"
 import { LuClock, LuHandCoins, LuPencil, LuPlus, LuRecycle, LuScale, LuTrash2, LuTrendingDown } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtNumberID, fmtDateID } from "@/lib/format"
 import {
     REPAIR_STATUS_LABELS, RESERVE_SOURCE_LABELS, addClaimPayment, addClaimRecovery, addClaimReserve, deleteClaimPayment,
     deleteClaimRecovery, updateClaim,
@@ -18,8 +17,6 @@ import { useConfirm } from "@/components/ui/confirm-dialog"
 import { CURRENCIES } from "@/lib/api/schedules"
 
 const CARD = { bg: "white", borderRadius: "12px", border: "1px solid", borderColor: "#E2E8F0", p: "20px" } as const
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
-
 function Title({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
     return (
         <Flex justify="space-between" align="center" mb="10px" gap="8px">
@@ -50,7 +47,7 @@ export function ClaimDeadlinesCard({ claim }: { claim: ApiClaimDetail }) {
                     const [bg, color, label] = style[d.state]
                     return (
                         <Flex key={d.key} justify="space-between" align="center" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px" gap="8px">
-                            <Box><Text color="#1C2833">{d.label}</Text><Text color="#64748B">{fmtDate(d.date)}</Text></Box>
+                            <Box><Text color="#1C2833">{d.label}</Text><Text color="#64748B">{fmtDateID(d.date)}</Text></Box>
                             <Badge bg={bg} color={color} fontSize="13px">{label || (d.days_left !== null ? (d.days_left === 0 ? "Hari ini" : `${d.days_left} hari lagi`) : "")}</Badge>
                         </Flex>
                     )
@@ -66,10 +63,8 @@ export function SettlementCard({ claim, onChanged }: { claim: ApiClaimDetail; on
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function useSuggested() {
-        const token = getAccessToken()
-        if (!token) return
         setBusy(true); setError(null)
-        try { await updateClaim(token, claim.claim_id, { deductible: s.deductible_suggested }); onChanged() }
+        try { await updateClaim(claim.claim_id, { deductible: s.deductible_suggested }); onChanged() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")) } finally { setBusy(false) }
     }
     return (
@@ -110,7 +105,7 @@ export function ReservesCard({ claim, onChanged }: { claim: ApiClaimDetail; onCh
             </Title>
             {claim.reserves.length === 0 ? <Text fontSize="13px" color="#64748B">Belum ada riwayat.</Text> : claim.reserves.map((r) => (
                 <Flex key={r.reserve_id} justify="space-between" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
-                    <Box><Text color="#1C2833">{r.source_label}</Text><Text color="#64748B">{fmtDate(r.reserve_date)}{r.note ? ` · ${r.note}` : ""}</Text></Box>
+                    <Box><Text color="#1C2833">{r.source_label}</Text><Text color="#64748B">{fmtDateID(r.reserve_date)}{r.note ? ` · ${r.note}` : ""}</Text></Box>
                     <Text fontWeight="semibold">{fmtIDR(r.amount)}</Text>
                 </Flex>
             ))}
@@ -127,11 +122,9 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!amount) { setError("Isi nilai estimasi"); return }
         setSaving(true); setError(null)
-        try { await addClaimReserve(token, claim.claim_id, { amount: Number(amount), source, reserve_date: date, note: note.trim() || undefined }); onSaved() }
+        try { await addClaimReserve(claim.claim_id, { amount: Number(amount), source, reserve_date: date, note: note.trim() || undefined }); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
@@ -156,9 +149,8 @@ export function PaymentsCard({ claim, onChanged }: { claim: ApiClaimDetail; onCh
     const { confirm, dialog } = useConfirm()
     const canPay = claim.status === "approved" || claim.status === "partially_paid"
     async function remove(id: string) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: "Hapus pembayaran?", message: "Status klaim ikut disesuaikan.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteClaimPayment(token, claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: "Hapus pembayaran?", message: "Status klaim ikut disesuaikan.", danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteClaimPayment(claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
     return (
         <Box {...CARD}>
@@ -171,7 +163,7 @@ export function PaymentsCard({ claim, onChanged }: { claim: ApiClaimDetail; onCh
                 : claim.payments.map((p) => (
                     <Flex key={p.payment_id} justify="space-between" align="center" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
                         <Box>
-                            <Flex gap="6px" align="center"><Text color="#1C2833">{fmtDate(p.payment_date)}</Text>
+                            <Flex gap="6px" align="center"><Text color="#1C2833">{fmtDateID(p.payment_date)}</Text>
                                 <Badge fontSize="13px" bg={p.payment_type === "final" ? "#E0E7FF" : "#EDE9FE"} color={p.payment_type === "final" ? "#4338CA" : "#6D28D9"}>{p.payment_type === "final" ? "Akhir" : "Sebagian"}</Badge></Flex>
                             <Text color="#64748B">{[p.payer_name, p.reference].filter(Boolean).join(" · ") || "—"}</Text>
                         </Box>
@@ -207,11 +199,9 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!Number(amount)) { setError("Isi jumlah pembayaran"); return }
         setSaving(true); setError(null)
-        try { await addClaimPayment(token, claim.claim_id, { payment_date: date, amount: Number(amount), payment_type: type, payer_name: payer.trim() || undefined, reference: ref.trim() || undefined }); onSaved() }
+        try { await addClaimPayment(claim.claim_id, { payment_date: date, amount: Number(amount), payment_type: type, payer_name: payer.trim() || undefined, reference: ref.trim() || undefined }); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan pembayaran")); setSaving(false) }
     }
     const payerOptions = [...new Set([...claim.coinsurance_split.map((c) => c.co_insurer_name), claim.insurer_name ?? ""].filter(Boolean))]
@@ -242,9 +232,8 @@ export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; on
     const labels = { salvage: "Salvage", subrogation: "Subrogasi", other: "Lainnya" } as const
     const { confirm, dialog } = useConfirm()
     async function remove(id: string) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: "Hapus pemulihan?", message: "Data salvage/subrogasi ini dihapus permanen.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteClaimRecovery(token, claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: "Hapus pemulihan?", message: "Data salvage/subrogasi ini dihapus permanen.", danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteClaimRecovery(claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
     if (!["approved", "partially_paid", "paid"].includes(claim.status) && claim.recoveries.length === 0) return null
     return (
@@ -258,7 +247,7 @@ export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; on
                 : claim.recoveries.map((r) => (
                     <Flex key={r.recovery_id} justify="space-between" align="center" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
                         <Box><Text color="#1C2833">{labels[r.recovery_type]}{r.party ? ` · ${r.party}` : ""}</Text>
-                            <Text color="#64748B">{fmtDate(r.recovery_date)}{r.returned_to_insured ? ` · ke tertanggung ${fmtIDR(r.returned_to_insured)}` : ""}</Text></Box>
+                            <Text color="#64748B">{fmtDateID(r.recovery_date)}{r.returned_to_insured ? ` · ke tertanggung ${fmtIDR(r.returned_to_insured)}` : ""}</Text></Box>
                         <Flex align="center" gap="4px"><Text fontWeight="semibold">{fmtIDR(r.amount)}</Text>
                             <IconButton size="2xs" variant="ghost" color="#DC2626" aria-label="Hapus" onClick={() => remove(r.recovery_id)}><LuTrash2 size={12} /></IconButton></Flex>
                     </Flex>
@@ -277,11 +266,9 @@ function RecoveryDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; on
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!amount) { setError("Isi nilai pemulihan"); return }
         setSaving(true); setError(null)
-        try { await addClaimRecovery(token, claim.claim_id, { recovery_type: type, party: party.trim() || undefined, amount: Number(amount), recovery_date: date, returned_to_insured: Number(returned || 0) }); onSaved() }
+        try { await addClaimRecovery(claim.claim_id, { recovery_type: type, party: party.trim() || undefined, amount: Number(amount), recovery_date: date, returned_to_insured: Number(returned || 0) }); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
@@ -312,15 +299,15 @@ export function LargeLossInfoCard({ claim, productGroup, onChanged }: { claim: A
             {claim.coverage_label && <Line label="Item terdampak" value={claim.coverage_label} />}
             <Line label="Nilai sebenarnya saat kejadian" value={claim.value_at_risk ? fmtIDR(claim.value_at_risk) : "—"} />
             <Line label="Adjuster" value={[claim.adjuster_firm, claim.adjuster_name].filter(Boolean).join(" · ") || "—"} />
-            {(claim.prelim_report_date || claim.final_report_date) && <Line label="Laporan adjuster" value={`awal ${fmtDate(claim.prelim_report_date)} · akhir ${fmtDate(claim.final_report_date)}`} />}
-            {claim.currency !== "IDR" && <Line label="Mata uang" value={`${claim.currency} · kurs ${claim.exchange_rate.toLocaleString("id-ID")}${claim.estimated_loss_fc ? ` · estimasi ${claim.currency} ${claim.estimated_loss_fc.toLocaleString("id-ID")}` : ""}`} />}
+            {(claim.prelim_report_date || claim.final_report_date) && <Line label="Laporan adjuster" value={`awal ${fmtDateID(claim.prelim_report_date)} · akhir ${fmtDateID(claim.final_report_date)}`} />}
+            {claim.currency !== "IDR" && <Line label="Mata uang" value={`${claim.currency} · kurs ${fmtNumberID(claim.exchange_rate)}${claim.estimated_loss_fc ? ` · estimasi ${claim.currency} ${fmtNumberID(claim.estimated_loss_fc)}` : ""}`} />}
             {motor && (
                 <>
                     <Line label="Bengkel" value={claim.workshop_name ?? "—"} />
-                    <Line label="SPK" value={fmtDate(claim.spk_date)} />
-                    <Line label="Risiko sendiri dibayar" value={fmtDate(claim.own_risk_paid_date)} />
+                    <Line label="SPK" value={fmtDateID(claim.spk_date)} />
+                    <Line label="Risiko sendiri dibayar" value={fmtDateID(claim.own_risk_paid_date)} />
                     <Line label="Status perbaikan" value={claim.repair_status ? REPAIR_STATUS_LABELS[claim.repair_status] : "—"} />
-                    {claim.claim_type === "total_loss" && <Line label="Serah BPKB & kunci" value={fmtDate(claim.bpkb_handover_date)} />}
+                    {claim.claim_type === "total_loss" && <Line label="Serah BPKB & kunci" value={fmtDateID(claim.bpkb_handover_date)} />}
                 </>
             )}
             {open && <LargeLossDialog claim={claim} motor={motor} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onChanged() }} />}
@@ -346,8 +333,6 @@ function LargeLossDialog({ claim, motor, onClose, onSaved }: { claim: ApiClaimDe
     const plusDays = (base: string, n: number) => { const d = new Date((base || localISODate()) + "T00:00:00"); d.setDate(d.getDate() + n); return localISODate(d) }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const body: ClaimExtraFields = {
             claim_type: f.claim_type, value_at_risk: f.value_at_risk ? Number(f.value_at_risk) : null, salvage_amount: Number(f.salvage_amount || 0),
             adjuster_firm: f.adjuster_firm.trim() || null, adjuster_name: f.adjuster_name.trim() || null,
@@ -360,7 +345,7 @@ function LargeLossDialog({ claim, motor, onClose, onSaved }: { claim: ApiClaimDe
             } : {}),
         }
         setSaving(true); setError(null)
-        try { await updateClaim(token, claim.claim_id, body); onSaved() }
+        try { await updateClaim(claim.claim_id, body); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
     }
 

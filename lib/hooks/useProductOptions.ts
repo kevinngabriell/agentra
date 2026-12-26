@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { getAccessToken, onSessionEnd } from "@/lib/auth/session"
+import { onSessionEnd } from "@/lib/auth/session"
 import { getMasterProducts, type ApiMasterProduct } from "@/lib/api/master-products"
 
 // Policies, quotes and prospects store the company's own product code (master products: "01", "kebakaran",
@@ -18,11 +18,9 @@ let cache: Promise<ApiMasterProduct[]> | null = null
 let generation = 0
 
 function loadProducts(): Promise<ApiMasterProduct[]> {
-    const token = getAccessToken()
-    if (!token) return Promise.resolve([])
     if (cache) return cache
     const gen = generation
-    const request = getMasterProducts(token).catch(() => {
+    const request = getMasterProducts().catch(() => {
         if (gen === generation) cache = null
         return [] as ApiMasterProduct[]
     })

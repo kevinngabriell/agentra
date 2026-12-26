@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     RISK_RATING_LABELS, SCREENING_STATUS_LABELS, deleteBeneficialOwner, getCompliance, saveBeneficialOwner, updateCompliance,
     type BeneficialOwner, type CustomerCompliance, type RiskRating, type ScreeningStatus,
@@ -15,7 +14,6 @@ import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const RATING_COLOR: Record<RiskRating, [string, string]> = { low: ["#DCFCE7", "#15803D"], medium: ["#FEF3C7", "#B45309"], high: ["#FEE2E2", "#B91C1C"] }
 
 function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: string; data: CustomerCompliance; onClose: () => void; onSaved: (d: CustomerCompliance) => void }) {
@@ -27,11 +25,9 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
     const [error, setError] = useState<string | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            onSaved(await updateCompliance(token, customerId, {
+            onSaved(await updateCompliance(customerId, {
                 risk_rating: (f.rating || null) as RiskRating | null, is_pep: f.pep, screening_status: f.status,
                 screened_at: f.status === "not_screened" ? null : f.at || null, screening_lists: f.lists.trim() || null, screening_note: f.note.trim() || null,
             }))
@@ -67,12 +63,10 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
     const [error, setError] = useState<string | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.name.trim()) { setError("Isi nama pemilik manfaat"); return }
         setSaving(true); setError(null)
         try {
-            onSaved(await saveBeneficialOwner(token, customerId, editing?.owner_id ?? null, {
+            onSaved(await saveBeneficialOwner(customerId, editing?.owner_id ?? null, {
                 full_name: f.name.trim(), id_number: f.id.trim() || null, nationality: f.nat.trim() || null,
                 ownership_percent: f.pct ? Number(f.pct.replace(",", ".")) : null, role: f.role.trim() || null, is_pep: f.pep,
             }))
@@ -103,17 +97,14 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
     const [dialog, setDialog] = useState<null | "screening" | { owner: BeneficialOwner | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getCompliance(token, customerId).then(setData).catch((err) => setError(errorMessage(err, "Data kepatuhan belum bisa dimuat.")))
+        getCompliance(customerId).then(setData).catch((err) => setError(errorMessage(err, "Data kepatuhan belum bisa dimuat.")))
     }, [customerId])
     useEffect(() => { load() }, [load])
     const done = (d: CustomerCompliance) => { setDialog(null); setData(d) }
 
     async function removeOwner(o: BeneficialOwner) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: `Hapus ${o.full_name}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { setData(await deleteBeneficialOwner(token, customerId, o.owner_id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: `Hapus ${o.full_name}?`, danger: true, confirmLabel: "Hapus" }))) return
+        try { setData(await deleteBeneficialOwner(customerId, o.owner_id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
 
     return (
@@ -135,7 +126,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
                             : <Badge fontSize="13px" bg="#F1F5F9" color="#64748B">Profil risiko belum dinilai</Badge>}
                         <Badge fontSize="13px" bg={data.screening_status === "clear" ? "#DCFCE7" : data.screening_status === "not_screened" ? "#F1F5F9" : "#FEE2E2"}
                             color={data.screening_status === "clear" ? "#15803D" : data.screening_status === "not_screened" ? "#64748B" : "#B91C1C"}>
-                            {SCREENING_STATUS_LABELS[data.screening_status]}{data.screened_at ? ` · ${fmtDate(data.screened_at)}` : ""}
+                            {SCREENING_STATUS_LABELS[data.screening_status]}{data.screened_at ? ` · ${fmtDateID(data.screened_at)}` : ""}
                         </Badge>
                         {data.is_pep && <Badge fontSize="13px" bg="#FEE2E2" color="#B91C1C">PEP</Badge>}
                         {data.screening_stale && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">Screening lebih dari 12 bulan</Badge>}

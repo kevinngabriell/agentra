@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { RENEWAL_LOST_REASON_LABELS, changeRenewalStage, type RenewalLostReason, type RenewalWorkflow } from "@/lib/api/renewals"
 import { SearchSelect } from "@/components/ui/search-select"
@@ -17,12 +16,10 @@ export function DeclineRenewalDialog({ data, onClose, onSaved }: { data: Renewal
     const [error, setError]   = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!reason) { setError("Pilih alasan"); return }
         setSaving(true); setError(null)
         try {
-            onSaved(await changeRenewalStage(token, data.policy.policy_id, { stage: "declined", lost_reason: reason, lost_note: note.trim() || undefined }))
+            onSaved(await changeRenewalStage(data.policy.policy_id, { stage: "declined", lost_reason: reason, lost_note: note.trim() || undefined }))
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan"))
             setSaving(false)

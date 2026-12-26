@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Box, Button, Flex, IconButton, Input, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuPlus, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
@@ -84,9 +83,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
     const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getInsurers(token, true).then(setInsurers).catch(() => setInsurers([]))
+        getInsurers(true).then(setInsurers).catch(() => setInsurers([]))
     }, [])
 
     const insurerOptions = useMemo(() => insurers.map(i => ({ value: i.insurer_id, label: i.short_name || i.name })), [insurers])
@@ -113,8 +110,6 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
     }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!product) { setError("Pilih produk"); return }
         if (itemised) {
             if (items.length === 0 || items.some(i => !i.sum)) { setError("Isi nilai pertanggungan setiap item"); return }
@@ -154,8 +149,8 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         setSaving(true); setError(null)
         try {
             onSaved(editing
-                ? await updateQuote(token, editing.quote_id, body)
-                : await createQuote(token, { ...body, prospect_id: prospect.prospect_id }))
+                ? await updateQuote(editing.quote_id, body)
+                : await createQuote({ ...body, prospect_id: prospect.prospect_id }))
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan penawaran"))
             setSaving(false)

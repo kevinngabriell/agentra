@@ -3,14 +3,13 @@
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { TopBar, PageSkeleton } from "@/components/layout"
+import { PageSkeleton } from "@/components/layout"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
 import {
     LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuFileText,
     LuFolderOpen, LuSearch, LuUpload, LuUser, LuX,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, requireSession } from "@/lib/api/client"
+import { errorMessage } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     DOCUMENT_TYPE_LABELS, archiveExpiredDocuments, getDocumentSummary, getDocuments, getKycList,
@@ -114,11 +113,9 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
     const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; total: number; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [search, type, insurerId, year, status, page, reloadKey].join("|")
         const controller = new AbortController()
-        getDocuments(token, {
+        getDocuments({
             params: search, document_type: type as ApiDocumentType | "", insurer_id: insurerId || undefined,
             year: year ? Number(year) : "", status, page, limit: PAGE_SIZE, signal: controller.signal,
         })
@@ -205,11 +202,9 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
     const [result, setResult] = useState<{ key: string; rows: ApiCustomerKyc[]; total: number; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [filter, search, page, reloadKey].join("|")
         const controller = new AbortController()
-        getKycList(token, { kyc: filter, params: search, page, limit: PAGE_SIZE, signal: controller.signal })
+        getKycList({ kyc: filter, params: search, page, limit: PAGE_SIZE, signal: controller.signal })
             .then((res) => setResult({ key, rows: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
             .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, rows: [], total: 0, error: errorMessage(err, "Gagal memuat status KYC") }) })
         return () => controller.abort()
@@ -343,10 +338,8 @@ export default function Documents() {
     useEffect(() => {
         let active = true
         async function check() {
-            const token = getAccessToken()
-            if (!token) { requireSession(); return }
             if (active) setChecked(true)
-            const list = await getInsurers(token).catch(() => [])
+            const list = await getInsurers().catch(() => [])
             if (active) setInsurers(list)
         }
         check()
@@ -354,10 +347,8 @@ export default function Documents() {
     }, [router])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getDocumentSummary(token)
+        getDocumentSummary()
             .then((s) => { if (!cancelled) setSummary(s) })
             .catch((err: unknown) => { if (!cancelled) setNotice({ ok: false, text: errorMessage(err, "Data ringkasan dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
@@ -366,14 +357,12 @@ export default function Documents() {
     const refresh = () => setReload((k) => k + 1)
 
     async function handleArchiveExpired() {
-        const token = getAccessToken()
-        if (!token) return
         const n = summary?.expired_policy_active
         if (!(await confirm({ title: "Arsipkan dokumen polis yang sudah berakhir?", message: `${n ?? "Semua"} dokumen dari polis yang sudah berakhir akan dipindahkan ke arsip.`, confirmLabel: "Arsipkan" }))) return
         setArchiving(true)
         setNotice(null)
         try {
-            const { archived } = await archiveExpiredDocuments(token)
+            const { archived } = await archiveExpiredDocuments()
             setNotice({ ok: true, text: `${archived} dokumen dari polis yang sudah berakhir dipindahkan ke arsip.` })
             refresh()
         } catch (err) {
@@ -386,13 +375,10 @@ export default function Documents() {
     if (!checked) return <PageSkeleton />
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
             {confirmDialog}
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Documents" />
-                </Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex gap="4px" flexDir="column">

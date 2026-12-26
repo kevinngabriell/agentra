@@ -3,11 +3,10 @@
 import { Box, Button, Flex, NativeSelect, Skeleton, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuDownload, LuPrinter } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { exportReport, getReport, type Report, type ReportColumn, type ReportKey } from "@/lib/api/reports"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtNumberID, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
 import { getCustomerDetail } from "@/lib/api/customers"
@@ -51,9 +50,9 @@ function formatCell(col: ReportColumn, v: string | number | null | undefined): s
   if (v === null || v === undefined || v === "") return "-"
   switch (col.type) {
     case "money": return fmtIDR(Number(v))
-    case "int":   return Number(v).toLocaleString("id-ID")
-    case "pct":   return `${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`
-    case "date":  return new Date(String(v)).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
+    case "int":   return fmtNumberID(Number(v))
+    case "pct":   return `${fmtNumberID(Number(v), { maximumFractionDigits: 1 })}%`
+    case "date":  return fmtDateID(String(v))
     default:      return String(v)
   }
 }
@@ -85,26 +84,23 @@ export function ReportView({ def }: { def: ReportDef }) {
   const requestId = JSON.stringify([def.key, params])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (token && def.insurer) getInsurers(token, true).then(setInsurers).catch(() => {})
+    if (def.insurer) getInsurers(true).then(setInsurers).catch(() => {})
   }, [def.insurer])
 
   // The picked customer's group, to offer the whole group's statement.
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token || !customer || !def.customer) return
+    if (!customer || !def.customer) return
     let cancelled = false
-    getCustomerDetail(token, customer.id)
+    getCustomerDetail(customer.id)
       .then((d) => { if (!cancelled) setGroup({ customerId: customer.id, id: d.group_id ?? null, name: d.group_name ?? null }) })
       .catch(() => {})
     return () => { cancelled = true }
   }, [customer, def.customer])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token || needsCustomer) return
+    if (needsCustomer) return
     const ctrl = new AbortController()
-    getReport(token, def.key, JSON.parse(requestId)[1], ctrl.signal)
+    getReport(def.key, JSON.parse(requestId)[1], ctrl.signal)
       .then((report) => setResult({ id: requestId, report, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
@@ -118,11 +114,9 @@ export function ReportView({ def }: { def: ReportDef }) {
   const error   = loading ? null : result?.error ?? null
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) return
     setExporting(true)
     try {
-      const { blob, filename } = await exportReport(token, def.key, params)
+      const { blob, filename } = await exportReport(def.key, params)
       saveBlob(blob, filename)
     } catch (err: unknown) {
       setResult((p) => ({ id: requestId, report: p?.report ?? null, error: errorMessage(err, "Gagal mengekspor laporan") }))
@@ -208,8 +202,13 @@ export function ReportView({ def }: { def: ReportDef }) {
         <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
           <Flex px="20px" py="14px" borderBottom="1px solid" borderColor="#E2E8F0" justify="space-between" align="center" gap="12px" flexWrap="wrap">
             <Text color="#1C2833" fontSize="15px" fontWeight="semibold">{report.title}</Text>
-            <Text color="#64748B" fontSize="15px">{report.rows.length} baris</Text>
+            <Text color="#64748B" fontSize="15px">{report.truncated ? `${fmtNumberID(report.rows.length)} dari ${fmtNumberID(report.total_rows ?? 0)} baris` : `${report.rows.length} baris`}</Text>
           </Flex>
+          {report.truncated && (
+            <Box px="20px" py="10px" bg="#FEF3C7">
+              <Text color="#92400E" fontSize="15px">Layar hanya menampilkan sebagian baris. Total sudah mencakup semua baris. Unduh Excel untuk data lengkap.</Text>
+            </Box>
+          )}
           {report.rows.length === 0 ? (
             <Flex align="center" justify="center" py="32px">
               <Text color="#64748B" fontSize="15px">Tidak ada data untuk filter ini</Text>

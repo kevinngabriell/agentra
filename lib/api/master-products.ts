@@ -39,32 +39,30 @@ export interface CreateMasterProductPayload {
     policy_prefixes?: string
 }
 
-export async function getMasterProducts(token: string): Promise<ApiMasterProduct[]> {
-    const res = await apiFetch<ApiMasterProduct[] | { data?: ApiMasterProduct[] }>('/master-products', { token })
+export async function getMasterProducts(): Promise<ApiMasterProduct[]> {
+    const res = await apiFetch<ApiMasterProduct[] | { data?: ApiMasterProduct[] }>('/master-products')
     // The endpoint wraps the list as `data: { data: [...] }`; accept a flat `data: [...]` too.
     return unwrapList(res)
 }
 
-export async function getProductTypes(token: string): Promise<ApiProductTypeInfo[]> {
-    const res = await apiFetch<ApiProductTypeInfo[] | { data?: ApiProductTypeInfo[] }>('/master-products/types', { token })
+export async function getProductTypes(): Promise<ApiProductTypeInfo[]> {
+    const res = await apiFetch<ApiProductTypeInfo[] | { data?: ApiProductTypeInfo[] }>('/master-products/types')
     return unwrapList(res)
 }
 
 export async function createMasterProduct(
-    token: string,
     data: CreateMasterProductPayload,
 ): Promise<{ product_id: string }> {
-    return apiFetch<{ product_id: string }>('/master-products', { method: 'POST', token, body: data })
+    return apiFetch<{ product_id: string }>('/master-products', { method: 'POST', body: data })
 }
 
 export async function updateMasterProduct(
-    token: string,
     productId: string,
     data: Partial<CreateMasterProductPayload> & { is_active?: boolean },
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'PUT', token, body: data })
+    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'PUT', body: data })
 }
 
-export async function deleteMasterProduct(token: string, productId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'DELETE', token })
+export async function deleteMasterProduct(productId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'DELETE' })
 }

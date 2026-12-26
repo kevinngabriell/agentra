@@ -4,17 +4,14 @@ import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { Badge, Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuReceipt } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtDateID } from "@/lib/format"
 import {
     ENDORSEMENT_COMMISSION_LABELS, ENDORSEMENT_TYPE_LABELS, getCompanyEndorsements, updateEndorsement,
     type CompanyEndorsementsResponse, type PolicyEndorsement,
 } from "@/lib/api/endorsements"
 
 const signed = (n: number) => (n < 0 ? `− ${fmtIDR(-n)}` : fmtIDR(n))
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
-
 /**
  * Commissions page: commission on endorsement notes, kept apart from the policy commission records.
  * Additional premium earns more commission (to collect); returned premium claws commission back.
@@ -26,18 +23,14 @@ export function EndorsementCommissions({ insurerId }: { insurerId?: string }) {
     const [busy, setBusy] = useState<string | null>(null)
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getCompanyEndorsements(token, { status, insurer_id: insurerId || undefined })
+        getCompanyEndorsements({ status, insurer_id: insurerId || undefined })
             .then(setData).catch((err) => setError(errorMessage(err, "Komisi endosemen belum bisa dimuat.")))
     }, [status, insurerId])
     useEffect(() => { load() }, [load])
 
     async function settle(r: PolicyEndorsement) {
-        const token = getAccessToken()
-        if (!token) return
         setBusy(r.endorsement_id)
-        try { await updateEndorsement(token, r.policy_id, r.endorsement_id, { commission_status: r.commission_delta < 0 ? "clawed_back" : "received" }); load() }
+        try { await updateEndorsement(r.policy_id, r.endorsement_id, { commission_status: r.commission_delta < 0 ? "clawed_back" : "received" }); load() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")) } finally { setBusy(null) }
     }
 
@@ -67,7 +60,7 @@ export function EndorsementCommissions({ insurerId }: { insurerId?: string }) {
                             <Link href={`/agentra/policies/${encodeURIComponent(r.policy_id)}#nota`} style={{ color: "#1D4ED8", fontWeight: 600 }}>{r.policy_number}</Link>
                             {" · "}{r.customer_name} · {r.insurer_short_name ?? "-"}
                         </Text>
-                        <Text color="#64748B">{r.note_number ?? "—"} · {ENDORSEMENT_TYPE_LABELS[r.endorsement_type]} · {fmtDate(r.effective_date)}</Text>
+                        <Text color="#64748B">{r.note_number ?? "—"} · {ENDORSEMENT_TYPE_LABELS[r.endorsement_type]} · {fmtDateID(r.effective_date)}</Text>
                     </Box>
                     <Flex align="center" gap="8px">
                         <Text fontWeight="semibold" color={r.commission_delta < 0 ? "#B91C1C" : "#15803D"}>{signed(r.commission_delta)}</Text>

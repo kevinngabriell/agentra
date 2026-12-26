@@ -3,10 +3,9 @@
 import { Box, Flex, Skeleton, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRenewalCalendar, RENEWAL_STAGE_LABELS, type RenewalCalendarItem, type RenewalFilters } from "@/lib/api/renewals"
 import { errorMessage, errorStatus } from "@/lib/api/client"
-import { fmtIDR, localISODate, monthLabel } from "@/lib/format"
+import { fmtIDR, localISODate, monthLabel, fmtDateID } from "@/lib/format"
 
 type CalendarStatus = "renewed" | "urgent" | "pending" | "lapsed" | "cancelled"
 
@@ -47,10 +46,8 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
   const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) return
     const ctrl = new AbortController()
-    getRenewalCalendar(token, month, JSON.parse(filterKey) as RenewalFilters, ctrl.signal)
+    getRenewalCalendar(month, JSON.parse(filterKey) as RenewalFilters, ctrl.signal)
       .then((items) => setResult({ key: requestKey, items, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
@@ -126,7 +123,7 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
           {selected && (
             <Box borderTop="1px solid" borderColor="#E2E8F0" p="12px">
               <Text fontSize="15px" fontWeight="bold" color="#1C2833" mb="8px">
-                {new Date(selected).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}
+                {fmtDateID(selected, { weekday: "long", day: "numeric", month: "long" })}
               </Text>
               <Flex flexDir="column" gap="6px">
                 {selectedItems.map((r) => {

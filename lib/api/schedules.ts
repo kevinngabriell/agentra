@@ -1,6 +1,7 @@
 import { apiFetch, apiPath } from "./client"
 import type { ChangeInfo } from "./policy-change"
 import type { PolicyEndorsement } from "./endorsements"
+import { fmtNumberID } from "@/lib/format"
 
 // Policy schedules for large accounts (v2.1.0): property locations with risk engineering, survey
 // recommendations / warranties, stock declarations, fleet vehicles, banks / leasing, multi-year schedules.
@@ -113,18 +114,18 @@ export interface LocationsResponse {
     }
 }
 
-export async function getLocations(token: string, policyId: string): Promise<LocationsResponse> {
-    return apiFetch<LocationsResponse>(apiPath`/policies/${policyId}/locations`, { token })
+export async function getLocations(policyId: string): Promise<LocationsResponse> {
+    return apiFetch<LocationsResponse>(apiPath`/policies/${policyId}/locations`)
 }
 
-export async function saveLocation(token: string, policyId: string, locationId: string | null, data: Partial<LocationFields>): Promise<PolicyLocation> {
+export async function saveLocation(policyId: string, locationId: string | null, data: Partial<LocationFields>): Promise<PolicyLocation> {
     return locationId
-        ? apiFetch<PolicyLocation>(apiPath`/policies/${policyId}/locations/${locationId}`, { method: 'PUT', token, body: data })
-        : apiFetch<PolicyLocation>(apiPath`/policies/${policyId}/locations`, { method: 'POST', token, body: data })
+        ? apiFetch<PolicyLocation>(apiPath`/policies/${policyId}/locations/${locationId}`, { method: 'PUT', body: data })
+        : apiFetch<PolicyLocation>(apiPath`/policies/${policyId}/locations`, { method: 'POST', body: data })
 }
 
-export async function deleteLocation(token: string, policyId: string, locationId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/locations/${locationId}`, { method: 'DELETE', token })
+export async function deleteLocation(policyId: string, locationId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/locations/${locationId}`, { method: 'DELETE' })
 }
 
 export interface NearbyLocation {
@@ -139,9 +140,9 @@ export interface NearbyLocation {
     sum_insured: number
 }
 
-export async function getNearbyLocations(token: string, policyId: string, locationId: string, radiusKm: number)
+export async function getNearbyLocations(policyId: string, locationId: string, radiusKm: number)
     : Promise<{ radius_km: number; has_coordinates: boolean; items: NearbyLocation[]; total_sum_insured: number }> {
-    return apiFetch(apiPath`/policies/${policyId}/locations/${locationId}/nearby` + `?radius_km=${radiusKm}`, { token })
+    return apiFetch(apiPath`/policies/${policyId}/locations/${locationId}/nearby` + `?radius_km=${radiusKm}`)
 }
 
 // ── Recommendations / warranties ─────────────────────────────────────────────
@@ -163,18 +164,18 @@ export interface RiskRecommendation {
 
 export type RecommendationPayload = Partial<Omit<RiskRecommendation, 'recommendation_id' | 'location_label' | 'is_overdue'>>
 
-export async function getRecommendations(token: string, policyId: string): Promise<RiskRecommendation[]> {
-    return (await apiFetch<{ items: RiskRecommendation[] }>(apiPath`/policies/${policyId}/recommendations`, { token })).items
+export async function getRecommendations(policyId: string): Promise<RiskRecommendation[]> {
+    return (await apiFetch<{ items: RiskRecommendation[] }>(apiPath`/policies/${policyId}/recommendations`)).items
 }
 
-export async function saveRecommendation(token: string, policyId: string, id: string | null, data: RecommendationPayload): Promise<RiskRecommendation> {
+export async function saveRecommendation(policyId: string, id: string | null, data: RecommendationPayload): Promise<RiskRecommendation> {
     return id
-        ? apiFetch<RiskRecommendation>(apiPath`/policies/${policyId}/recommendations/${id}`, { method: 'PUT', token, body: data })
-        : apiFetch<RiskRecommendation>(apiPath`/policies/${policyId}/recommendations`, { method: 'POST', token, body: data })
+        ? apiFetch<RiskRecommendation>(apiPath`/policies/${policyId}/recommendations/${id}`, { method: 'PUT', body: data })
+        : apiFetch<RiskRecommendation>(apiPath`/policies/${policyId}/recommendations`, { method: 'POST', body: data })
 }
 
-export async function deleteRecommendation(token: string, policyId: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/recommendations/${id}`, { method: 'DELETE', token })
+export async function deleteRecommendation(policyId: string, id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/recommendations/${id}`, { method: 'DELETE' })
 }
 
 // ── Stock declarations ───────────────────────────────────────────────────────
@@ -209,24 +210,24 @@ export interface StockDeclarationsResponse {
     adjustment_note: { endorsement_id: string; note_number: string | null; premium_delta: number } | null
 }
 
-export async function getStockDeclarations(token: string, policyId: string): Promise<StockDeclarationsResponse> {
-    return apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations`, { token })
+export async function getStockDeclarations(policyId: string): Promise<StockDeclarationsResponse> {
+    return apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations`)
 }
 
-export async function saveStockDeclaration(token: string, policyId: string, id: string | null,
+export async function saveStockDeclaration(policyId: string, id: string | null,
     data: { period_month: string; declared_value: number; location_id?: string | null; notes?: string | null }): Promise<StockDeclarationsResponse> {
     return id
-        ? apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations/${id}`, { method: 'PUT', token, body: data })
-        : apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations`, { method: 'POST', token, body: data })
+        ? apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations/${id}`, { method: 'PUT', body: data })
+        : apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations`, { method: 'POST', body: data })
 }
 
-export async function deleteStockDeclaration(token: string, policyId: string, id: string): Promise<StockDeclarationsResponse> {
-    return apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations/${id}`, { method: 'DELETE', token })
+export async function deleteStockDeclaration(policyId: string, id: string): Promise<StockDeclarationsResponse> {
+    return apiFetch<StockDeclarationsResponse>(apiPath`/policies/${policyId}/stock-declarations/${id}`, { method: 'DELETE' })
 }
 
-export async function adjustStockDeclarations(token: string, policyId: string, data: { effective_date?: string; endorsement_number?: string } = {})
+export async function adjustStockDeclarations(policyId: string, data: { effective_date?: string; endorsement_number?: string } = {})
     : Promise<{ endorsement: PolicyEndorsement; calculation: StockCalculation }> {
-    return apiFetch(apiPath`/policies/${policyId}/stock-declarations/adjust`, { method: 'POST', token, body: data })
+    return apiFetch(apiPath`/policies/${policyId}/stock-declarations/adjust`, { method: 'POST', body: data })
 }
 
 // ── Fleet vehicles ───────────────────────────────────────────────────────────
@@ -269,27 +270,27 @@ export interface VehiclesResponse {
 
 export type VehiclePayload = Partial<VehicleFields> & { sum_insured?: number; rate_percent?: number }
 
-export async function getVehicles(token: string, policyId: string): Promise<VehiclesResponse> {
-    return apiFetch<VehiclesResponse>(apiPath`/policies/${policyId}/vehicles`, { token })
+export async function getVehicles(policyId: string): Promise<VehiclesResponse> {
+    return apiFetch<VehiclesResponse>(apiPath`/policies/${policyId}/vehicles`)
 }
 
-export async function addVehicle(token: string, policyId: string, data: VehiclePayload, change: Change)
+export async function addVehicle(policyId: string, data: VehiclePayload, change: Change)
     : Promise<{ vehicle: FleetVehicle; endorsement: PolicyEndorsement | null }> {
-    return apiFetch(apiPath`/policies/${policyId}/vehicles`, { method: 'POST', token, body: { ...data, ...change } })
+    return apiFetch(apiPath`/policies/${policyId}/vehicles`, { method: 'POST', body: { ...data, ...change } })
 }
 
-export async function updateVehicle(token: string, policyId: string, vehicleId: string, data: VehiclePayload, change: Change)
+export async function updateVehicle(policyId: string, vehicleId: string, data: VehiclePayload, change: Change)
     : Promise<{ vehicle: FleetVehicle; endorsement: PolicyEndorsement | null }> {
-    return apiFetch(apiPath`/policies/${policyId}/vehicles/${vehicleId}`, { method: 'PUT', token, body: { ...data, ...change } })
+    return apiFetch(apiPath`/policies/${policyId}/vehicles/${vehicleId}`, { method: 'PUT', body: { ...data, ...change } })
 }
 
-export async function deleteVehicle(token: string, policyId: string, vehicleId: string, change: Change): Promise<{ endorsement: PolicyEndorsement | null }> {
-    return apiFetch(apiPath`/policies/${policyId}/vehicles/${vehicleId}`, { method: 'DELETE', token, body: change })
+export async function deleteVehicle(policyId: string, vehicleId: string, change: Change): Promise<{ endorsement: PolicyEndorsement | null }> {
+    return apiFetch(apiPath`/policies/${policyId}/vehicles/${vehicleId}`, { method: 'DELETE', body: change })
 }
 
-export async function importVehicles(token: string, policyId: string, rows: VehiclePayload[], change: Change)
+export async function importVehicles(policyId: string, rows: VehiclePayload[], change: Change)
     : Promise<{ imported: number; endorsement: PolicyEndorsement | null }> {
-    return apiFetch(apiPath`/policies/${policyId}/vehicles/import`, { method: 'POST', token, body: { rows, ...change } })
+    return apiFetch(apiPath`/policies/${policyId}/vehicles/import`, { method: 'POST', body: { rows, ...change } })
 }
 
 // ── Interested parties ───────────────────────────────────────────────────────
@@ -317,18 +318,18 @@ export interface PolicyParty {
 
 export type PartyPayload = Partial<Omit<PolicyParty, 'party_id' | 'party_type_label'>>
 
-export async function getParties(token: string, policyId: string): Promise<{ items: PolicyParty[]; qq_name: string }> {
-    return apiFetch(apiPath`/policies/${policyId}/parties`, { token })
+export async function getParties(policyId: string): Promise<{ items: PolicyParty[]; qq_name: string }> {
+    return apiFetch(apiPath`/policies/${policyId}/parties`)
 }
 
-export async function saveParty(token: string, policyId: string, partyId: string | null, data: PartyPayload): Promise<{ party: PolicyParty; qq_name: string }> {
+export async function saveParty(policyId: string, partyId: string | null, data: PartyPayload): Promise<{ party: PolicyParty; qq_name: string }> {
     return partyId
-        ? apiFetch(apiPath`/policies/${policyId}/parties/${partyId}`, { method: 'PUT', token, body: data })
-        : apiFetch(apiPath`/policies/${policyId}/parties`, { method: 'POST', token, body: data })
+        ? apiFetch(apiPath`/policies/${policyId}/parties/${partyId}`, { method: 'PUT', body: data })
+        : apiFetch(apiPath`/policies/${policyId}/parties`, { method: 'POST', body: data })
 }
 
-export async function deleteParty(token: string, policyId: string, partyId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/parties/${partyId}`, { method: 'DELETE', token })
+export async function deleteParty(policyId: string, partyId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/parties/${partyId}`, { method: 'DELETE' })
 }
 
 // ── Multi-year schedule ──────────────────────────────────────────────────────
@@ -349,20 +350,20 @@ export interface PolicyYear {
 
 export interface YearsResponse { items: PolicyYear[]; total_premium: number; unpaid_premium: number }
 
-export async function getYears(token: string, policyId: string): Promise<YearsResponse> {
-    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years`, { token })
+export async function getYears(policyId: string): Promise<YearsResponse> {
+    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years`)
 }
 
-export async function generateYears(token: string, policyId: string, years: number, depreciationPercent: number): Promise<YearsResponse> {
-    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years/generate`, { method: 'POST', token, body: { years, depreciation_percent: depreciationPercent } })
+export async function generateYears(policyId: string, years: number, depreciationPercent: number): Promise<YearsResponse> {
+    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years/generate`, { method: 'POST', body: { years, depreciation_percent: depreciationPercent } })
 }
 
-export async function updateYear(token: string, policyId: string, yearId: string, data: Partial<Pick<PolicyYear, 'sum_insured' | 'premium_amount' | 'due_date' | 'paid_date' | 'payment_reference' | 'notes'>>): Promise<YearsResponse> {
-    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years/${yearId}`, { method: 'PUT', token, body: data })
+export async function updateYear(policyId: string, yearId: string, data: Partial<Pick<PolicyYear, 'sum_insured' | 'premium_amount' | 'due_date' | 'paid_date' | 'payment_reference' | 'notes'>>): Promise<YearsResponse> {
+    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years/${yearId}`, { method: 'PUT', body: data })
 }
 
-export async function clearYears(token: string, policyId: string): Promise<YearsResponse> {
-    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years`, { method: 'DELETE', token })
+export async function clearYears(policyId: string): Promise<YearsResponse> {
+    return apiFetch<YearsResponse>(apiPath`/policies/${policyId}/years`, { method: 'DELETE' })
 }
 
 // ── Policy admin fields (no premium moves) ───────────────────────────────────
@@ -382,11 +383,11 @@ export interface PolicyAdminPayload {
     renewal_lead_days?: number | null
 }
 
-export async function updatePolicyAdmin(token: string, policyId: string, data: PolicyAdminPayload): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/admin`, { method: 'PUT', token, body: data })
+export async function updatePolicyAdmin(policyId: string, data: PolicyAdminPayload): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/admin`, { method: 'PUT', body: data })
 }
 
 /** "USD 1.250.000,00" style for a foreign-currency amount. */
 export function fmtMoneyFC(amount: number, currency: string): string {
-    return `${currency} ${amount.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+    return `${currency} ${fmtNumberID(amount, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 }

@@ -1,46 +1,81 @@
 import type { Metadata } from "next"
-import { Box, Text, Heading, VStack } from "@chakra-ui/react"
-import Link from "next/link"
+import { LegalPage, type LegalSection } from "@/components/LegalPage"
+import { PARENT_NAME, SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY } from "../seo"
 
 export const metadata: Metadata = {
   title: "Syarat & Ketentuan",
   description:
-    "Syarat dan ketentuan penggunaan Agentra, platform CRM untuk agen asuransi: ketentuan penggunaan layanan, tanggung jawab akun, dan keamanan.",
+    "Syarat dan ketentuan penggunaan Agentra, platform CRM untuk agen asuransi: akun, langganan, data nasabah, dan tanggung jawab.",
   alternates: {
     canonical: "/terms",
   },
 }
 
+const SECTIONS: LegalSection[] = [
+  {
+    title: "Layanan",
+    paragraphs: [
+      "Agentra adalah perangkat lunak untuk mencatat nasabah, polis, perpanjangan, klaim, dan komisi. Agentra bukan perusahaan asuransi, pialang, atau agen, dan tidak menerbitkan polis. Ketentuan polis mengikuti dokumen resmi perusahaan asuransi.",
+    ],
+  },
+  {
+    title: "Akun dan keamanan",
+    items: [
+      "Data pendaftaran harus benar, dan nomor WhatsApp harus milik Anda karena dipakai untuk verifikasi dan pemulihan akun.",
+      "Anda bertanggung jawab menjaga password serta aktivitas pengguna yang Anda beri akses, termasuk sub-agen.",
+      "Segera hubungi kami bila mencurigai akses tanpa izin.",
+    ],
+  },
+  {
+    title: "Langganan dan pembayaran",
+    paragraphs: [
+      "Paket Starter gratis dengan batasan yang tercantum di halaman harga. Paket berbayar aktif setelah pembayaran dikonfirmasi; sebelum itu akun berjalan dengan batasan Starter. Harga dan isi paket dapat berubah dan perubahannya berlaku untuk periode tagihan berikutnya.",
+    ],
+  },
+  {
+    title: "Data nasabah",
+    items: [
+      "Data yang Anda masukkan tetap milik Anda atau perusahaan Anda.",
+      "Anda memastikan punya dasar yang sah (misalnya persetujuan nasabah) untuk mencatat data mereka dan mengirim pesan kepada mereka, sesuai UU PDP.",
+      "Kami memproses data tersebut hanya untuk menjalankan layanan, sebagaimana dijelaskan di Kebijakan Privasi.",
+    ],
+  },
+  {
+    title: "Penggunaan yang dilarang",
+    items: [
+      "Mengirim spam atau pesan menyesatkan, termasuk lewat fitur WhatsApp.",
+      "Memasukkan data yang diperoleh secara melawan hukum.",
+      "Mencoba mengakses data perusahaan lain, mengganggu layanan, atau menguji keamanannya tanpa izin tertulis.",
+    ],
+  },
+  {
+    title: "Ketersediaan dan tanggung jawab",
+    paragraphs: [
+      "Kami berupaya menjaga layanan tetap tersedia, tetapi tidak menjamin bebas gangguan. Pengingat dan perhitungan (termasuk premi dan komisi) adalah alat bantu; periksa kembali sebelum dipakai untuk keputusan, dan simpan salinan data penting lewat fitur ekspor.",
+      "Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian tidak langsung, seperti kehilangan keuntungan atau polis yang terlewat diperpanjang.",
+    ],
+  },
+  {
+    title: "Penghentian",
+    paragraphs: [
+      "Anda dapat berhenti kapan saja. Kami dapat menangguhkan akun yang melanggar ketentuan ini atau hukum yang berlaku. Sebelum menutup akun, ekspor data yang masih Anda perlukan.",
+    ],
+  },
+  {
+    title: "Perubahan, hukum, dan kontak",
+    paragraphs: [
+      `Ketentuan ini dapat diperbarui oleh ${PARENT_NAME}; perubahan penting diumumkan di halaman ini dengan tanggal berlaku yang baru. Ketentuan ini tunduk pada hukum Republik Indonesia.`,
+      `Kontak: ${SUPPORT_EMAIL} atau WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}.`,
+    ],
+  },
+]
+
 export default function TermsPage() {
   return (
-    <Box maxW="800px" mx="auto" px={{ base: 6, md: 12 }} py={{ base: 8, md: 16 }} bg="white" minH="100vh">
-      <VStack align="flex-start" gap={6} textAlign="left">
-        <Link href="/" style={{ color: "#3B82F6", fontSize: "14px" }}>← Kembali ke beranda</Link>
-        <Heading as="h1" fontSize={{ base: "2xl", md: "3xl" }} color="#0D1B3E">
-          Syarat & Ketentuan
-        </Heading>
-        <Text fontSize="sm" color="gray.500">
-          Versi ringkas — dokumen lengkap sedang disusun.
-        </Text>
-        <Text fontSize="md" color="gray.700" lineHeight="1.75">
-          Dengan menggunakan layanan Agentra, Anda menyetujui syarat dan ketentuan berikut.
-          Halaman ini akan diperbarui dengan ketentuan lengkap.
-        </Text>
-        <Heading as="h2" fontSize="lg" color="#0D1B3E">
-          Penggunaan Layanan
-        </Heading>
-        <Text fontSize="md" color="gray.700" lineHeight="1.75">
-          Agentra menyediakan platform CRM untuk agen asuransi. Anda bertanggung jawab atas
-          keakuratan data yang dimasukkan dan kepatuhan terhadap regulasi OJK.
-        </Text>
-        <Heading as="h2" fontSize="lg" color="#0D1B3E">
-          Akun dan Keamanan
-        </Heading>
-        <Text fontSize="md" color="gray.700" lineHeight="1.75">
-          Anda bertanggung jawab menjaga kerahasiaan kredensial akun Anda. Segera hubungi kami
-          jika mencurigai penggunaan tidak sah.
-        </Text>
-      </VStack>
-    </Box>
+    <LegalPage
+      title="Syarat & Ketentuan"
+      intro="Dengan mendaftar atau memakai Agentra, Anda menyetujui ketentuan berikut."
+      sections={SECTIONS}
+    />
   )
 }

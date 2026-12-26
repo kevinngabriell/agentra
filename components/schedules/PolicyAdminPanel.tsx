@@ -3,16 +3,14 @@
 import { useState } from "react"
 import { Badge, Box, Button, Flex, Grid, Input, Text } from "@chakra-ui/react"
 import { LuGlobe, LuPencil } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtNumberID, fmtDateID } from "@/lib/format"
 import { CURRENCIES, fmtMoneyFC, updatePolicyAdmin, type Currency } from "@/lib/api/schedules"
 import type { ApiPolicyDetail } from "@/lib/api/policies"
 import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const num = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v))
 
 /** "Mata Uang, Covernote & Pengingat": fields of a policy that change no premium. */
@@ -38,7 +36,7 @@ export function PolicyAdminPanel({ policy, onChanged }: { policy: ApiPolicyDetai
             <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="14px" fontSize="14px">
                 <Box>
                     <Text fontSize="13px" color="#64748B">MATA UANG POLIS</Text>
-                    <Text fontWeight="semibold" color="#1C2833">{currency}{currency !== "IDR" && ` · kurs ${rate.toLocaleString("id-ID")}`}</Text>
+                    <Text fontWeight="semibold" color="#1C2833">{currency}{currency !== "IDR" && ` · kurs ${fmtNumberID(rate)}`}</Text>
                     {currency !== "IDR" && (
                         <Text color="#64748B" fontSize="13px">
                             {siFc !== null && `TSI ${fmtMoneyFC(siFc, currency)} `}{premFc !== null && `· premi ${fmtMoneyFC(premFc, currency)}`}
@@ -51,12 +49,12 @@ export function PolicyAdminPanel({ policy, onChanged }: { policy: ApiPolicyDetai
                     {policy.covernote_number || policy.covernote_expiry ? (
                         <>
                             <Text fontWeight="semibold" color="#1C2833">{policy.covernote_number ?? "—"}</Text>
-                            <Text color="#64748B" fontSize="13px">Berlaku s/d {fmtDate(policy.covernote_expiry)}</Text>
+                            <Text color="#64748B" fontSize="13px">Berlaku s/d {fmtDateID(policy.covernote_expiry)}</Text>
                             {covernoteOpen && <Badge mt="4px" fontSize="13px" bg={covernoteLate ? "#FEE2E2" : "#FEF3C7"} color={covernoteLate ? "#B91C1C" : "#B45309"}>
                                 {covernoteLate ? "Covernote habis, polis belum diterima" : "Polis belum diterima"}</Badge>}
                         </>
                     ) : <Text color="#64748B">Tidak ada</Text>}
-                    {policy.policy_doc_received_date && <Text color="#16A34A" fontSize="13px">Polis diterima {fmtDate(policy.policy_doc_received_date)}</Text>}
+                    {policy.policy_doc_received_date && <Text color="#16A34A" fontSize="13px">Polis diterima {fmtDateID(policy.policy_doc_received_date)}</Text>}
                 </Box>
                 <Box>
                     <Text fontSize="13px" color="#64748B">PENGINGAT PERPANJANGAN</Text>
@@ -84,12 +82,10 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
     const rateN = Number(f.rate.replace(",", "."))
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (foreign && !(rateN > 0)) { setError("Isi kurs ke rupiah"); return }
         setSaving(true); setError(null)
         try {
-            await updatePolicyAdmin(token, policy.policy_id, {
+            await updatePolicyAdmin(policy.policy_id, {
                 currency: f.currency, ...(foreign ? { exchange_rate: rateN, sum_insured_fc: f.siFc ? Number(f.siFc) : null, premium_fc: f.premFc ? Number(f.premFc) : null } : {}),
                 covernote_number: f.cnNumber.trim() || null, covernote_date: f.cnDate || null, covernote_expiry: f.cnExpiry || null,
                 policy_doc_received_date: f.received || null, renewal_lead_days: f.lead ? Number(f.lead) : null,

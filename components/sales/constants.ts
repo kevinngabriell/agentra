@@ -1,3 +1,4 @@
+import { fmtDateID } from "@/lib/format"
 /** Legacy fixed list; pickers use useProductOptions() (the company's master products). */
 export const PRODUCT_OPTIONS = [
     { value: "car", label: "Kendaraan Mobil" },
@@ -16,5 +17,5 @@ export function productLabel(code: string | null | undefined): string {
 }
 
 export function fmtDate(iso: string | null | undefined): string {
-    return iso ? new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—"
+    return fmtDateID(iso)
 }

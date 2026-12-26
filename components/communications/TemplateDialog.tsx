@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Box, Checkbox, Flex, Input, Text, Textarea } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     TEMPLATE_TYPE_LABELS, createMessageTemplate, updateMessageTemplate,
@@ -29,8 +28,6 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
     const [error, setError]   = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!name.trim()) { setError("Nama template wajib diisi"); return }
         if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
         if (type === "holiday" && auto && !date) { setError("Pilih tanggal kirim untuk ucapan otomatis"); return }
@@ -41,7 +38,7 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
             ...(type === "birthday" || type === "holiday" ? { auto_send: auto } : {}),
         }
         try {
-            onSaved(template ? await updateMessageTemplate(token, template.template_id, payload) : await createMessageTemplate(token, { ...payload, template_type: type }))
+            onSaved(template ? await updateMessageTemplate(template.template_id, payload) : await createMessageTemplate({ ...payload, template_type: type }))
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan template"))
             setSaving(false)

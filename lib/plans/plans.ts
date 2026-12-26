@@ -1,4 +1,5 @@
 import { rawFetch, readJson, unwrapList } from "@/lib/api/http"
+import { fmtIDR } from "@/lib/format"
 
 export interface Plan {
   plan_id: string
@@ -35,12 +36,7 @@ export async function getPlansOrEmpty(): Promise<Plan[]> {
 }
 export function formatPlanPrice(priceIdr: number): string {
   if (!priceIdr) return "Gratis"
-  return new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(priceIdr)
+  return fmtIDR(priceIdr)
 }
 
 export function formatBillingCycle(billingCycle: string): string {

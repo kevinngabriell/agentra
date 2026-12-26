@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import { Button, Dialog, Flex, IconButton, Input, Text, Textarea } from "@chakra-ui/react"
 import { LuPlus, LuTrash2 } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { createSubAgent, updateSubAgent, type ApiSubAgentDetail, type SubAgentStatus } from "@/lib/api/sub-agents"
@@ -63,10 +62,8 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     const [error, setError]         = useState<string | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getInsurers(token).then((l) => { if (!cancelled) setInsurers(l) }).catch(() => {})
+        getInsurers().then((l) => { if (!cancelled) setInsurers(l) }).catch(() => {})
         return () => { cancelled = true }
     }, [])
 
@@ -79,8 +76,6 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     const setRate = (idx: number, patch: Partial<RateRow>) => setRates((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!fullName.trim() || !code.trim()) { setError("Nama dan kode agen wajib diisi."); return }
         if (split !== "" && !validRate(split)) { setError("Bagi hasil default harus antara 0 dan 100."); return }
         if (rates.some((r) => !r.insurer_id || !validRate(r.split_rate))) { setError("Lengkapi asuransi dan persentase (0–100) pada setiap bagi hasil khusus."); return }
@@ -100,7 +95,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                 notes: notes.trim(),
                 insurer_rates: rates.map((r) => ({ insurer_id: r.insurer_id, split_rate: Number(r.split_rate) })),
             }
-            const saved = agent ? await updateSubAgent(token, agent.sub_agent_id, payload) : await createSubAgent(token, payload)
+            const saved = agent ? await updateSubAgent(agent.sub_agent_id, payload) : await createSubAgent(payload)
             onSaved(saved)
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan sub-agen"))

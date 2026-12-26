@@ -1,3 +1,4 @@
+import type { ApiBankTransfer } from '@/lib/api/subscription';
 import { ApiError, rawFetch, readJson } from "@/lib/api/http";
 
 export interface RegisterAgentPayload {
@@ -10,9 +11,8 @@ export interface RegisterAgentPayload {
     business_name: string;
     city?: string;
     plan: string;
-    /** Version of the Terms/Privacy text the user agreed to, and when (UU PDP: provable consent). */
+    /** Version of the Terms/Privacy text the user agreed to (UU PDP: provable consent); the API records when. */
     terms_version?: string;
-    terms_accepted_at?: string;
 }
 
 export interface LoginPayload {
@@ -64,7 +64,6 @@ export async function RegisterAgent(input: RegisterAgentPayload): Promise<Record
         city: input.city ?? '',
         plan: input.plan,
         terms_version: input.terms_version,
-        terms_accepted_at: input.terms_accepted_at,
     });
 
     if (!res.ok) {
@@ -106,37 +105,19 @@ export async function ResetPassword(input: ResetPasswordPayload): Promise<void> 
     throw authError('Kode reset salah atau sudah kedaluwarsa.', res.status);
 }
 
-export async function RefreshToken(refreshToken: string): Promise<AuthTokens> {
-    const { res, json } = await post('/auth/refresh', { refresh_token: refreshToken });
-    const data = json.data as AuthTokens | undefined;
-    if (!res.ok || !data?.access_token) {
-        throw authError(backendMessage(json) ?? 'Token refresh failed', res.ok ? 401 : res.status);
-    }
-    return data;
-}
-
-// Notifies the API, which only writes an audit log entry. It does NOT revoke the tokens
-// (see FI-02): they stay valid until they expire or the password changes. Throws on network
-// failure so callers can log it, but callers must clear local tokens regardless.
-export async function Logout(accessToken?: string): Promise<void> {
-    await rawFetch('/auth/logout', {
-        method: 'POST',
-        keepalive: true,
-        timeoutMs: 8_000,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-    });
-}
-
 /** Error code the API sends when the password is right but the account still awaits OTP / payment (AC-31). */
 export const ERR_ACCOUNT_PENDING = 'ERR_AUTH_016';
 
+/** `payment` is set for a paid plan: the account stays pending until this transfer is confirmed. */
+export interface VerifyAccountResult {
+    account_status?: string;
+    payment?: ApiBankTransfer | null;
+}
+
 /** Sends the 6-digit WhatsApp OTP check for a self-registered account. */
-export async function VerifyAccount(input: { email: string; otp: string }): Promise<void> {
+export async function VerifyAccount(input: { email: string; otp: string }): Promise<VerifyAccountResult> {
     const { res, json } = await post('/auth/verify-account', input);
-    if (res.ok) return;
+    if (res.ok) return (json.data ?? {}) as VerifyAccountResult;
     if (res.status === 429) throw authError(RATE_LIMITED, 429);
     if (res.status >= 500) throw authError(SERVICE_DOWN, res.status);
     throw authError(backendMessage(json) ?? 'Kode verifikasi tidak valid atau sudah kedaluwarsa.', res.status, json);

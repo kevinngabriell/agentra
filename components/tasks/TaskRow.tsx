@@ -4,13 +4,14 @@ import { Box, Flex, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { LuPencil, LuTrash2 } from "react-icons/lu"
 import type { ApiTask } from "@/lib/api/tasks"
+import { fmtDayMonthID } from "@/lib/format"
 
 export function dueLabel(t: ApiTask): { text: string; color: string } {
     if (t.status === "done") return { text: "Selesai", color: "#166534" }
     if (t.days_until_due < 0) return { text: `Terlambat ${Math.abs(t.days_until_due)} hari`, color: "#B91C1C" }
     if (t.days_until_due === 0) return { text: "Hari ini", color: "#9A3412" }
     if (t.days_until_due === 1) return { text: "Besok", color: "#78350F" }
-    return { text: new Date(t.due_date).toLocaleDateString("id-ID", { day: "2-digit", month: "short" }), color: "#374151" }
+    return { text: fmtDayMonthID(t.due_date), color: "#374151" }
 }
 
 /** Where the task points to; the most specific record wins. */

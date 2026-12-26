@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuClipboardCheck, LuPackage, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { ApiError, errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate, localMonth } from "@/lib/format"
+import { fmtIDR, localISODate, localMonth, fmtDateID } from "@/lib/format"
 import {
     adjustStockDeclarations, deleteRecommendation, deleteStockDeclaration, getLocations, getRecommendations, getStockDeclarations,
     saveRecommendation, saveStockDeclaration,
@@ -16,7 +15,6 @@ import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const PRIORITY = { low: { label: "Rendah", bg: "#F1F5F9", color: "#475569" }, medium: { label: "Sedang", bg: "#FEF3C7", color: "#B45309" }, high: { label: "Tinggi", bg: "#FEE2E2", color: "#B91C1C" } }
 
 type Loc = Pick<PolicyLocation, "location_id" | "label" | "seq">
@@ -30,12 +28,10 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
     const [error, setError] = useState<string | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.description.trim()) { setError("Isi rekomendasinya"); return }
         setSaving(true); setError(null)
         try {
-            await saveRecommendation(token, policyId, editing?.recommendation_id ?? null, {
+            await saveRecommendation(policyId, editing?.recommendation_id ?? null, {
                 description: f.description.trim(), location_id: f.location || null, priority: f.priority as RiskRecommendation["priority"],
                 is_warranty: f.warranty, due_date: f.due || null, source: f.source.trim() || null, notes: f.notes.trim() || null,
             })
@@ -71,11 +67,9 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!value) { setError("Isi nilai stok yang dideklarasikan"); return }
         setSaving(true); setError(null)
-        try { onSaved(await saveStockDeclaration(token, policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
+        try { onSaved(await saveStockDeclaration(policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
@@ -103,33 +97,25 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getRecommendations(token, policyId).then(setRecs).catch((err) => setError(errorMessage(err, "Rekomendasi belum bisa dimuat.")))
-        getLocations(token, policyId).then((r) => setLocations(r.items)).catch(() => setLocations([]))
-        getStockDeclarations(token, policyId).then(setStock).catch((err) => setStock(err instanceof ApiError && err.code === "ERR_V21_009" ? "off" : null))
+        getRecommendations(policyId).then(setRecs).catch((err) => setError(errorMessage(err, "Rekomendasi belum bisa dimuat.")))
+        getLocations(policyId).then((r) => setLocations(r.items)).catch(() => setLocations([]))
+        getStockDeclarations(policyId).then(setStock).catch((err) => setStock(err instanceof ApiError && err.code === "ERR_V21_009" ? "off" : null))
     }, [policyId])
     useEffect(() => { load() }, [load, refreshKey])
 
     async function markDone(r: RiskRecommendation) {
-        const token = getAccessToken()
-        if (!token) return
-        try { await saveRecommendation(token, policyId, r.recommendation_id, { status: "done", completed_date: localISODate() }); load(); onChanged?.() }
+        try { await saveRecommendation(policyId, r.recommendation_id, { status: "done", completed_date: localISODate() }); load(); onChanged?.() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
     }
     async function removeRec(r: RiskRecommendation) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: "Hapus rekomendasi?", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteRecommendation(token, policyId, r.recommendation_id); load() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: "Hapus rekomendasi?", danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteRecommendation(policyId, r.recommendation_id); load() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
     async function removeDecl(id: string) {
-        const token = getAccessToken()
-        if (!token) return
-        try { setStock(await deleteStockDeclaration(token, policyId, id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { setStock(await deleteStockDeclaration(policyId, id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
     async function adjust() {
-        const token = getAccessToken()
-        if (!token || !stock || stock === "off") return
+        if (!stock || stock === "off") return
         const c = stock.calculation
         const ok = await confirm({
             title: c.adjustment >= 0 ? `Tagih penyesuaian ${fmtIDR(c.adjustment)}?` : `Kembalikan ${fmtIDR(-c.adjustment)}?`,
@@ -138,7 +124,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
         })
         if (!ok) return
         setAdjusting(true)
-        try { await adjustStockDeclarations(token, policyId); load(); onChanged?.() }
+        try { await adjustStockDeclarations(policyId); load(); onChanged?.() }
         catch (err) { setError(errorMessage(err, "Gagal membuat penyesuaian")) }
         finally { setAdjusting(false) }
     }
@@ -163,11 +149,11 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                             <Flex gap="6px" align="center" flexWrap="wrap">
                                 {r.is_warranty && <Badge fontSize="13px" bg="#FEE2E2" color="#B91C1C">Warranty</Badge>}
                                 <Badge fontSize="13px" bg={PRIORITY[r.priority].bg} color={PRIORITY[r.priority].color}>{PRIORITY[r.priority].label}</Badge>
-                                {r.status !== "open" && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{r.status === "done" ? `Selesai ${fmtDate(r.completed_date)}` : "Dibebaskan"}</Badge>}
+                                {r.status !== "open" && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{r.status === "done" ? `Selesai ${fmtDateID(r.completed_date)}` : "Dibebaskan"}</Badge>}
                                 {r.is_overdue && <Badge fontSize="13px" bg="#DC2626" color="white">Lewat tenggat</Badge>}
                             </Flex>
                             <Text fontSize="14px" color="#1C2833" mt="2px">{r.description}</Text>
-                            <Text fontSize="13px" color="#64748B">{[r.location_label, r.due_date && `tenggat ${fmtDate(r.due_date)}`, r.source].filter(Boolean).join(" · ")}</Text>
+                            <Text fontSize="13px" color="#64748B">{[r.location_label, r.due_date && `tenggat ${fmtDateID(r.due_date)}`, r.source].filter(Boolean).join(" · ")}</Text>
                         </Box>
                         <Flex flexShrink={0}>
                             {r.status === "open" && !cancelled && <IconButton size="2xs" variant="ghost" color="#16A34A" aria-label="Tandai selesai" onClick={() => markDone(r)}><LuCheck size={13} /></IconButton>}

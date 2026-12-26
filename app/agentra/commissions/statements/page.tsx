@@ -1,31 +1,21 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
 import {
   Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Skeleton, Table, Text, Textarea,
 } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuArrowLeft, LuPlus, LuReceipt, LuTrash2, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import {
   createCommissionStatement, deleteCommissionStatement, getCommissions, getCommissionStatement,
   getCommissionStatements, matchStatementCommissions, unmatchStatementCommission,
   type ApiCommission, type ApiCommissionStatement, type ApiCommissionStatementDetail,
 } from "@/lib/api/commissions"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { errorMessage, errorStatus } from "@/lib/api/client"
+import { fmtIDR, localISODate, fmtDateID, groupDigits } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-
-function formatIDR(raw: string): string {
-  return raw.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
 
 const colHeader = {
   color: "#64748B", fontSize: "15px", fontWeight: "bold", letterSpacing: "0.05em", px: "16px", py: "10px",
@@ -56,17 +46,13 @@ export default function CommissionStatements() {
   const queryKey = `${insurerFilter}|${reloadKey}`
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
-    getInsurers(token).then(setInsurers).catch(() => {})
+    getInsurers().then(setInsurers).catch(() => {})
   }, [router])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     const key = `${insurerFilter}|${reloadKey}`
     let cancelled = false
-    getCommissionStatements(token, { ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
+    getCommissionStatements({ ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
       .then((res) => { if (!cancelled) setResult({ key, rows: res.data, error: null }) })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) setResult({ key, rows: [], error: errorMessage(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
@@ -85,12 +71,10 @@ export default function CommissionStatements() {
     if (!form.insurer_id) { setCreateError("Penanggung wajib dipilih"); return }
     if (!form.statement_date) { setCreateError("Tanggal wajib diisi"); return }
     if (!amount) { setCreateError("Jumlah wajib diisi"); return }
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setCreating(true)
     setCreateError(null)
     try {
-      const created = await createCommissionStatement(token, {
+      const created = await createCommissionStatement({
         insurer_id: form.insurer_id,
         statement_date: form.statement_date,
         amount,
@@ -109,10 +93,8 @@ export default function CommissionStatements() {
   }
 
   async function loadCandidates(insurerId: string) {
-    const token = getAccessToken()
-    if (!token) return
     try {
-      const res = await getCommissions(token, { insurer_id: insurerId, unmatched: true, limit: 100 })
+      const res = await getCommissions({ insurer_id: insurerId, unmatched: true, limit: 100 })
       setCandidates(res.data.filter((c) => c.status !== "cancelled"))
     } catch (err: unknown) {
       setDetailError(errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
@@ -120,15 +102,13 @@ export default function CommissionStatements() {
   }
 
   async function openDetail(statementId: string) {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setDetail(null)
     setDetailError(null)
     setCandidates(null)
     setPicked({})
     setDetailLoading(true)
     try {
-      const d = await getCommissionStatement(token, statementId)
+      const d = await getCommissionStatement(statementId)
       setDetail(d)
       await loadCandidates(d.insurer_id)
     } catch (err: unknown) {
@@ -157,12 +137,10 @@ export default function CommissionStatements() {
 
   async function submitMatch() {
     if (!detail) return
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setBusy(true)
     setDetailError(null)
     try {
-      const updated = await matchStatementCommissions(token, detail.statement_id,
+      const updated = await matchStatementCommissions(detail.statement_id,
         Object.entries(picked).map(([commission_id, v]) => ({ commission_id, allocated_amount: Number(v) || 0 })))
       setDetail(updated)
       setPicked({})
@@ -177,12 +155,10 @@ export default function CommissionStatements() {
 
   async function unmatch(commissionId: string) {
     if (!detail) return
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setBusy(true)
     setDetailError(null)
     try {
-      const updated = await unmatchStatementCommission(token, detail.statement_id, commissionId)
+      const updated = await unmatchStatementCommission(detail.statement_id, commissionId)
       setDetail(updated)
       setReloadKey((k) => k + 1)
       await loadCandidates(updated.insurer_id)
@@ -196,11 +172,9 @@ export default function CommissionStatements() {
   async function removeStatement() {
     if (!detail) return
     if (!(await confirm({ title: "Hapus statement ini?", message: "Semua komisi yang cocok akan kembali menjadi Menunggu.", confirmLabel: "Hapus", danger: true }))) return
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setBusy(true)
     try {
-      await deleteCommissionStatement(token, detail.statement_id)
+      await deleteCommissionStatement(detail.statement_id)
       closeDetail()
       setReloadKey((k) => k + 1)
     } catch (err: unknown) {
@@ -213,13 +187,10 @@ export default function CommissionStatements() {
   const remainderAfterPick = detail ? detail.unmatched_amount - pickedTotal : 0
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
     {dialog}
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Commissions" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p="32px">
 
@@ -274,7 +245,7 @@ export default function CommissionStatements() {
                   <Table.Body>
                     {rows.map((s) => (
                       <Table.Row key={s.statement_id} borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{formatDate(s.statement_date)}</Text></Table.Cell>
+                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{fmtDateID(s.statement_date)}</Text></Table.Cell>
                         <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{s.insurer_short_name ?? s.insurer_name ?? "—"}</Text></Table.Cell>
                         <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#64748B" fontFamily="mono">{s.reference_number ?? "—"}</Text></Table.Cell>
                         <Table.Cell px="16px" py="12px"><Text fontSize="15px" fontWeight="semibold" color="#1C2833">{fmtIDR(s.amount)}</Text></Table.Cell>
@@ -332,7 +303,7 @@ export default function CommissionStatements() {
                 <Field.Root required>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Jumlah Dibayar (Rp) <Field.RequiredIndicator /></Field.Label>
                   <Input inputMode="numeric" placeholder="25.000.000" fontSize="15px" borderRadius="8px" borderColor="#E2E8F0"
-                    value={formatIDR(form.amount)}
+                    value={groupDigits(form.amount)}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, "") }))} />
                 </Field.Root>
                 <Field.Root>
@@ -379,7 +350,7 @@ export default function CommissionStatements() {
                   </Dialog.Title>
                   {detail && (
                     <Text fontSize="15px" color="#64748B">
-                      {formatDate(detail.statement_date)}{detail.reference_number ? ` · ${detail.reference_number}` : ""}
+                      {fmtDateID(detail.statement_date)}{detail.reference_number ? ` · ${detail.reference_number}` : ""}
                     </Text>
                   )}
                 </Flex>
@@ -483,7 +454,7 @@ export default function CommissionStatements() {
                                   <Table.Cell px="12px" py="6px" w="160px">
                                     {on && (
                                       <Input size="xs" inputMode="numeric" aria-label="Jumlah dibayar" borderRadius="6px"
-                                        value={formatIDR(picked[c.commission_id])}
+                                        value={groupDigits(picked[c.commission_id])}
                                         onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                                           setPicked((p) => ({ ...p, [c.commission_id]: e.target.value.replace(/\D/g, "") }))} />
                                     )}

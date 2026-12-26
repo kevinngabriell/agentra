@@ -5,14 +5,13 @@ import Link from "next/link"
 import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { updatePaymentStatus } from "@/lib/api/policies"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getPolicyPayments, payInstallment, savePolicyPayments,
     type PolicyPayments,
 } from "@/lib/api/payments"
-import { fmtIDR, localISODate, whatsappUrl } from "@/lib/format"
+import { fmtIDR, localISODate, whatsappUrl, fmtDateID } from "@/lib/format"
 import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput } from "@/components/claims/fields"
 import { paymentReminderText } from "./reminder"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
@@ -22,10 +21,6 @@ export interface PaymentsPanelProps {
     customer: { name: string; whatsapp?: string | null }
     /** Called after any change so the page can refresh its own policy copy and timeline. */
     onChanged?: () => void
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children }: {
@@ -82,10 +77,8 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
     // Only the latest request may set state, so a slow answer for a previous policy can't overwrite this one (FF-16).
     const latest = useRef(0)
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
         const reqId = ++latest.current
-        getPolicyPayments(token, policy.id)
+        getPolicyPayments(policy.id)
             .then((d) => { if (latest.current === reqId) { setData(d); setError(null) } })
             .catch((err: unknown) => { if (latest.current === reqId) setError(errorMessage(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
     }, [policy.id])
@@ -150,7 +143,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                         <Flex flexDir="column" flex="1" minW="150px" px="12px" py="10px" borderRadius="10px" bg="#F8FAFC">
                             <Text color="#64748B" fontSize="13px">Jatuh Tempo{data.is_default_due_date ? " (otomatis 30 hari)" : ""}</Text>
                             <Flex align="center" gap="6px">
-                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDate(data.effective_due_date)}</Text>
+                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDateID(data.effective_due_date)}</Text>
                                 {!policy.cancelled && !hasSchedule && (
                                     <IconButton aria-label="Ubah jatuh tempo" size="2xs" variant="ghost" onClick={() => setDialog({ kind: "due" })}><LuPencil /></IconButton>
                                 )}
@@ -172,7 +165,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                         {data.payment_date && (
                             <Flex flexDir="column" flex="1" minW="150px" px="12px" py="10px" borderRadius="10px" bg="#F8FAFC">
                                 <Text color="#64748B" fontSize="13px">Dibayar pada</Text>
-                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDate(data.payment_date)}</Text>
+                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDateID(data.payment_date)}</Text>
                                 {data.payment_reference && <Text color="#64748B" fontSize="13px">Ref: {data.payment_reference}</Text>}
                             </Flex>
                         )}
@@ -198,8 +191,8 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                             <Flex flexDir="column">
                                 <Text color="#1C2833" fontSize="14px" fontWeight="semibold">Cicilan {i.seq} · {fmtIDR(i.amount)}</Text>
                                 <Text color="#64748B" fontSize="13px">
-                                    Jatuh tempo {fmtDate(i.due_date)}
-                                    {i.paid_date ? ` · dibayar ${fmtDate(i.paid_date)}${i.payment_reference ? ` (ref ${i.payment_reference})` : ""}` : ""}
+                                    Jatuh tempo {fmtDateID(i.due_date)}
+                                    {i.paid_date ? ` · dibayar ${fmtDateID(i.paid_date)}${i.payment_reference ? ` (ref ${i.payment_reference})` : ""}` : ""}
                                 </Text>
                             </Flex>
                             {i.is_paid ? (
@@ -248,14 +241,12 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
             const details = { payment_date: date, payment_reference: reference.trim() || undefined }
-            if (installmentId) await payInstallment(token, policyId, installmentId, details)
-            else await updatePaymentStatus(token, policyId, "paid", details)
+            if (installmentId) await payInstallment(policyId, installmentId, details)
+            else await updatePaymentStatus(policyId, "paid", details)
             onDone()
         } catch (err: unknown) {
             setError(errorMessage(err, "Gagal mencatat pembayaran"))
@@ -282,12 +273,10 @@ function DueDateDialog({ policyId, current, onClose, onDone }: { policyId: strin
     const [error, setError] = useState<string | null>(null)
 
     async function submit(value: string | null) {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
-            await savePolicyPayments(token, policyId, { payment_due_date: value })
+            await savePolicyPayments(policyId, { payment_due_date: value })
             onDone()
         } catch (err: unknown) {
             setError(errorMessage(err, "Gagal menyimpan jatuh tempo"))
@@ -328,8 +317,6 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
     }
 
     async function submit(clear: boolean) {
-        const token = getAccessToken()
-        if (!token) return
         if (!clear) {
             if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError("Isi tanggal dan jumlah setiap cicilan"); return }
             // Whole rupiah: compare rounded amounts, so a share like 1.000.000 / 3 does not fail on a rounding unit (FF-44).
@@ -341,7 +328,7 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         setSaving(true)
         setError(null)
         try {
-            await savePolicyPayments(token, policyId, {
+            await savePolicyPayments(policyId, {
                 installments: clear ? [] : rows.map((r) => ({ due_date: r.due_date, amount: Number(r.amount) })),
             })
             onDone()

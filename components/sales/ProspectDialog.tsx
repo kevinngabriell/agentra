@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { Input, Textarea } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     PROSPECT_SOURCE_LABELS, PROSPECT_TYPE_LABELS, createProspect, updateProspect,
@@ -48,14 +47,10 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
     const isCompetitor = form.type === "competitor_policy"
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getActiveSubAgents(token).then(setAgents).catch(() => setAgents([]))
+        getActiveSubAgents().then(setAgents).catch(() => setAgents([]))
     }, [])
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!form.name.trim()) { setError("Nama wajib diisi"); return }
         if (isCompetitor && !form.c_expiry) { setError("Tanggal berakhir polis wajib diisi"); return }
         const text = (v: string) => v.trim() || null
@@ -72,8 +67,8 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
         setSaving(true); setError(null)
         try {
             const saved = editing
-                ? await updateProspect(token, editing.prospect_id, body)
-                : await createProspect(token, { ...body, prospect_type: form.type })
+                ? await updateProspect(editing.prospect_id, body)
+                : await createProspect({ ...body, prospect_type: form.type })
             onSaved(saved)
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan"))

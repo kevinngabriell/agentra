@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { renewPolicy, type RenewPolicyResult } from "@/lib/api/policies"
 import type { RenewalWorkflow } from "@/lib/api/renewals"
@@ -28,13 +27,11 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
     ].filter(Boolean)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!number.trim()) { setError("Nomor polis baru wajib diisi"); return }
         if (start && end && end <= start) { setError("Akhir periode harus setelah tanggal mulai"); return }
         setSaving(true); setError(null)
         try {
-            onIssued(await renewPolicy(token, policy.policy_id, {
+            onIssued(await renewPolicy(policy.policy_id, {
                 policy_number: number.trim(),
                 coverage_start: start || undefined,
                 coverage_end: end || undefined,

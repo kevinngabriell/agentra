@@ -1,16 +1,14 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Flex, Table, Text } from "@chakra-ui/react"
 import { Suspense, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { LuCircleCheck, LuDownload, LuFileSpreadsheet, LuTriangleAlert, LuUpload } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import {
   downloadImportTemplate, previewImport, runImport,
   type ImportKind, type ImportPreviewResult, type ImportResult,
 } from "@/lib/api/imports"
-import { errorMessage, saveBlob, requireSession } from "@/lib/api/client"
+import { errorMessage, saveBlob } from "@/lib/api/client"
 import { fmtFileSize, fmtIDR } from "@/lib/format"
 
 const KINDS: { key: ImportKind; label: string; hint: string; next: string; nextLabel: string }[] = [
@@ -52,19 +50,11 @@ function ImportData() {
     if (fileInput.current) fileInput.current.value = ""
   }
 
-  function authed(): string | null {
-    const token = getAccessToken()
-    if (!token) requireSession()
-    return token
-  }
-
   async function template(format: "xlsx" | "csv") {
-    const token = authed()
-    if (!token) return
     setBusy("template")
     setError(null)
     try {
-      const { blob, filename } = await downloadImportTemplate(token, kind, format)
+      const { blob, filename } = await downloadImportTemplate(kind, format)
       saveBlob(blob, filename)
     } catch (err: unknown) {
       setError(errorMessage(err, "Gagal mengunduh template"))
@@ -85,11 +75,9 @@ function ImportData() {
     if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError("File terlalu besar. Maksimal 10 MB."); return }
     setFile(f)
     if (!f) return
-    const token = authed()
-    if (!token) return
     setBusy("preview")
     try {
-      const p = await previewImport(token, kind, f)
+      const p = await previewImport(kind, f)
       if (pickId.current === id) setPreview(p)
     } catch (err: unknown) {
       if (pickId.current === id) setError(errorMessage(err, "Gagal memeriksa file"))
@@ -100,12 +88,10 @@ function ImportData() {
 
   async function confirm() {
     if (!file) return
-    const token = authed()
-    if (!token) return
     setBusy("import")
     setError(null)
     try {
-      setResult(await runImport(token, kind, file))
+      setResult(await runImport(kind, file))
       setPreview(null)
     } catch (err: unknown) {
       setError(errorMessage(err, "Pemindahan data gagal"))
@@ -115,12 +101,9 @@ function ImportData() {
   }
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Import Data" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }} maxW="1100px">
 

@@ -3,17 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { TopBar } from "@/components/layout"
 import { Badge, Box, Button, Dialog, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
+import { errorMessage, errorStatus } from "@/lib/api/client"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, deleteSubAgent, disableSubAgentAccount, getSubAgent, getSubAgentCustomers,
     getSubAgentPerformance, getSubAgentPolicies, getSubAgentSummary, saveSubAgentAccount,
     type ApiSubAgentDetail, type Pagination, type SubAgentCustomer, type SubAgentPerformance, type SubAgentPolicy, type SubAgentSummary,
 } from "@/lib/api/sub-agents"
-import { fmtIDR, fmtIDRCompact, monthLabel } from "@/lib/format"
+import { fmtIDR, fmtIDRCompact, monthLabel, fmtDateID } from "@/lib/format"
 import { SubAgentFormDialog } from "./SubAgentFormDialog"
 import { CLAIM_INPUT, CLAIM_LABEL } from "@/components/claims/fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
@@ -30,10 +28,6 @@ const TABS: { id: Tab; label: string }[] = [
 const RENEWAL_LABELS: Record<string, string> = { pending: "Berjalan", renewed: "Diperpanjang", lapsed: "Lapse", cancelled: "Batal" }
 
 const CARD = { bg: "white", borderRadius: "12px", border: "1px solid", borderColor: "#E2E8F0" } as const
-
-function fmtDate(iso: string | null) {
-    return iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—"
-}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
     return (
@@ -93,7 +87,7 @@ function MonthlyChart({ perf }: { perf: SubAgentPerformance }) {
             <Flex gap="6px" mt="6px">
                 {perf.monthly.map((m) => (
                     <Text key={m.month} flex="1" textAlign="center" color="#64748B" fontSize="13px">
-                        {new Date(`${m.month}-01T00:00:00`).toLocaleDateString("id-ID", { month: "short" })}
+                        {fmtDateID(`${m.month}-01`, { month: "short" })}
                     </Text>
                 ))}
             </Flex>
@@ -126,25 +120,21 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     // Switching profiles must not let a slow answer for the previous one overwrite this one (FF-16).
     const latest = useRef(0)
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) { requireSession(); return }
         const reqId = ++latest.current
         const current = () => latest.current === reqId
-        getSubAgent(token, id)
+        getSubAgent(id)
             .then((a) => { if (current()) { setAgent(a); setLoadError(null) } })
             .catch((err: unknown) => { if (current() && errorStatus(err) !== 401) setLoadError(errorMessage(err, "Gagal memuat sub-agen")) })
-        getSubAgentPerformance(token, id).then((p) => { if (current()) setPerf(p) }).catch(() => { if (current()) setPerf(null) })
-        getSubAgentSummary(token, id).then((m) => { if (current()) setSummary(m) }).catch(() => { if (current()) setSummary(null) })
+        getSubAgentPerformance(id).then((p) => { if (current()) setPerf(p) }).catch(() => { if (current()) setPerf(null) })
+        getSubAgentSummary(id).then((m) => { if (current()) setSummary(m) }).catch(() => { if (current()) setSummary(null) })
     }, [id])
 
     useEffect(() => { load() }, [load])
 
     async function handleDelete() {
-        const token = getAccessToken()
-        if (!token) return
         setDeleting(true); setDeleteError(null)
         try {
-            await deleteSubAgent(token, id)
+            await deleteSubAgent(id)
             router.push("/agentra/sub-agents")
         } catch (err) {
             setDeleteError(errorMessage(err, "Gagal menghapus sub-agen"))
@@ -155,12 +145,9 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     const growth = perf?.mom_growth ?? null
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title={self ? "Portal Sub-Agen" : "Sub Agents"} />
-                </Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     {!self && (
@@ -214,7 +201,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                     <Row label="Telepon">{agent.phone_number || "—"}</Row>
                                     <Row label="WhatsApp">{agent.whatsapp_number || "—"}</Row>
                                     <Row label="Email">{agent.email || "—"}</Row>
-                                    <Row label="Bergabung">{fmtDate(agent.joined_date)}</Row>
+                                    <Row label="Bergabung">{fmtDateID(agent.joined_date)}</Row>
                                     {agent.notes && <Row label="Catatan">{agent.notes}</Row>}
                                     {!self && <Row label="Digest WhatsApp">{agent.wa_digest_enabled ? "Ke nomor sub-agen" : "Ke nomor perusahaan"}</Row>}
                                 </Box>
@@ -237,7 +224,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                         {agent.account ? (
                                             <Text color="#64748B" fontSize="14px">
                                                 {agent.account.email} · {agent.account.enabled ? "Aktif" : "Dinonaktifkan"}
-                                                {agent.account.last_login_at ? ` · login terakhir ${fmtDate(agent.account.last_login_at)}` : " · belum pernah login"}
+                                                {agent.account.last_login_at ? ` · login terakhir ${fmtDateID(agent.account.last_login_at)}` : " · belum pernah login"}
                                             </Text>
                                         ) : (
                                             <Text color="#64748B" fontSize="14px">Belum ada akun. Sub-agen dengan akun dapat melihat nasabah, polis, dan komisinya sendiri.</Text>
@@ -248,11 +235,9 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                             <Button variant="outline" bg="white" borderColor="#FCA5A5" color="#DC2626" fontSize="14px" h="36px" _hover={{ bg: "#FEF2F2" }}
                                                 loading={disablingAccount}
                                                 onClick={async () => {
-                                                    const token = getAccessToken()
-                                                    if (!token) return
                                                     if (!(await confirm({ title: "Nonaktifkan akun login?", message: `${agent.account?.email ?? "Sub-agen ini"} tidak bisa masuk lagi sampai akunnya diaktifkan kembali.`, confirmLabel: "Nonaktifkan", danger: true }))) return
                                                     setDisablingAccount(true)
-                                                    try { setAgent(await disableSubAgentAccount(token, id)) } catch (err) { setLoadError(errorMessage(err, "Gagal menonaktifkan akun")) }
+                                                    try { setAgent(await disableSubAgentAccount(id)) } catch (err) { setLoadError(errorMessage(err, "Gagal menonaktifkan akun")) }
                                                     finally { setDisablingAccount(false) }
                                                 }}>
                                                 Nonaktifkan
@@ -333,10 +318,8 @@ function CustomersTab({ id, self }: { id: string; self: boolean }) {
     const key = `${id}|${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
-        getSubAgentCustomers(token, id, page, controller.signal)
+        getSubAgentCustomers(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
             .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
@@ -378,10 +361,8 @@ function PoliciesTab({ id, self }: { id: string; self: boolean }) {
     const key = `${id}|${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
-        getSubAgentPolicies(token, id, page, controller.signal)
+        getSubAgentPolicies(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
             .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
@@ -404,7 +385,7 @@ function PoliciesTab({ id, self }: { id: string; self: boolean }) {
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="13px" fontFamily="mono" whiteSpace="nowrap">{p.policy_number}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDate(p.coverage_start)} – {fmtDate(p.coverage_end)}</Table.Cell>
+                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.premium_amount)}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.sub_agent_amount)}</Table.Cell>
                                 <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px">{RENEWAL_LABELS[p.renewal_status] ?? p.renewal_status}</Table.Cell>
@@ -461,13 +442,11 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!existing && !email.trim()) { setError("Email wajib diisi."); return }
         if (password.length < 8) { setError("Password minimal 8 karakter."); return }
         setSaving(true); setError(null)
         try {
-            onSaved(await saveSubAgentAccount(token, agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
+            onSaved(await saveSubAgentAccount(agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan akun"))
             setSaving(false)

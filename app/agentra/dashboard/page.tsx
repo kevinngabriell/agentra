@@ -9,16 +9,14 @@ import {
   FiFileText, FiRefreshCw, FiDollarSign, FiCheckCircle, FiCalendar, FiPlus,
   FiAlertCircle, FiAlertTriangle, FiClock, FiChevronRight, FiPhoneCall,
 } from "react-icons/fi"
-import { TopBar } from "@/components/layout"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorStatus, requireSession } from "@/lib/api/client"
+import { errorStatus } from "@/lib/api/client"
 import {
   getDashboardStats, getDashboardActivity, getTodayActions,
   type DashboardStats, type ActivityItem, type TodayAction, type RenewalBreakdown,
 } from "@/lib/api/dashboard"
 import { getMyProfile, type UserProfile } from "@/lib/api/user"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtTimeID, fmtDateID, localISODate, fmtNumberID } from "@/lib/format"
 
 // ─── Design tokens ───────────────────────────────────────────────────────────
 // Built for readers aged 50+: running body text aims for 16px, secondary text keeps
@@ -51,12 +49,12 @@ function greeting(hour: number): string {
 function formatActivityTime(iso: string): string {
   const d = new Date(iso)
   const now = new Date()
-  const time = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false })
+  const time = fmtTimeID(iso)
   if (d.toDateString() === now.toDateString()) return `Hari ini, pukul ${time}`
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
   if (d.toDateString() === yesterday.toDateString()) return `Kemarin, pukul ${time}`
-  return d.toLocaleDateString("id-ID", { day: "numeric", month: "long" }) + `, pukul ${time}`
+  return fmtDateID(localISODate(d), { day: "numeric", month: "long" }) + `, pukul ${time}`
 }
 
 // Plain wording: "berakhir 3 hari lagi" instead of the shorthand "H-3 Renewal".
@@ -96,7 +94,7 @@ function SectionTitle({ children, hint }: { children: React.ReactNode; hint?: st
 
 function Welcome({ name, urgentCount }: { name: string; urgentCount: number }) {
   const now = new Date()
-  const dateText = now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+  const dateText = fmtDateID(localISODate(now), { weekday: "long", day: "numeric", month: "long", year: "numeric" })
   return (
     <Flex {...CARD} p={{ base: "20px", md: "24px" }} gap="16px" align={{ base: "stretch", md: "center" }} justify="space-between" flexDir={{ base: "column", md: "row" }}>
       <Box>
@@ -334,20 +332,15 @@ export default function DashboardPage() {
   useEffect(() => {
     let cancelled = false
     async function init() {
-      const token = getAccessToken()
-      if (!token) {
-        if (!cancelled) requireSession()
-        return
-      }
 
       // Token refresh and an unrecoverable 401 (→ /login) are handled by lib/api/client.
       try {
         // The stats are the page; the other widgets may fail on their own without blanking everything.
         const [statsR, activityR, todayR, userR] = await Promise.allSettled([
-          getDashboardStats(token),
-          getDashboardActivity(token, 5),
-          getTodayActions(token, 10),
-          getMyProfile(token),
+          getDashboardStats(),
+          getDashboardActivity(5),
+          getTodayActions(10),
+          getMyProfile(),
         ])
         if (cancelled) return
         if (statsR.status === "rejected") throw statsR.reason
@@ -373,7 +366,7 @@ export default function DashboardPage() {
   }, [router])
 
   const shell = (children: React.ReactNode) => (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
         {children}
       </Box>
@@ -408,7 +401,7 @@ export default function DashboardPage() {
   const statsCards: StatCardData[] = [
     {
       label: "Polis Aktif",
-      value: stats.total_active_policies.toLocaleString("id-ID"),
+      value: fmtNumberID(stats.total_active_policies),
       explain: "Polis nasabah yang masih berlaku",
       note: stats.trends.policies_vs_last_month || undefined,
       href: "/agentra/policies",
@@ -448,12 +441,9 @@ export default function DashboardPage() {
   ]
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Dashboard" userName={user?.first_name} />
-        </Box>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column" maxW="1400px">
           <Welcome name={user?.first_name || "Bapak/Ibu"} urgentCount={urgentCount} />

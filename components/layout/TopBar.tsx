@@ -3,37 +3,30 @@
 import { Box, Flex, Separator, Text, IconButton } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { FiSettings } from "react-icons/fi"
 import { NotificationBell } from "./NotificationBell"
-import { getAccessToken } from "@/lib/auth/session"
 import { getMyProfile } from "@/lib/api/user"
 import { getInitials } from "@/lib/format"
 import { PAGE_INFO } from "@/lib/glossary"
 
-interface TopBarProps {
-  title: string
-  userName?: string
-  userRole?: string
-}
-
-export function TopBar({ title, userName: userNameProp, userRole = "Agen" }: TopBarProps) {
+export function TopBar({ title }: { title: string }) {
+  const pathname = usePathname()
   const info = PAGE_INFO[title]
   const [fetchedName, setFetchedName] = useState("")
 
   useEffect(() => {
-    if (userNameProp) return
-    const token = getAccessToken()
-    if (!token) return
     let active = true
     // An expired session is handled centrally by lib/api/client (redirect to /login);
     // any other failure just leaves the generic name in place.
-    getMyProfile(token)
+    getMyProfile()
       .then((u) => { if (active) setFetchedName(u.first_name || u.username || "Agent") })
       .catch(() => {})
     return () => { active = false }
-  }, [userNameProp])
+    // Re-read on navigation: the bar stays mounted, and the name may just have been edited (cached call).
+  }, [pathname])
 
-  const displayName = userNameProp || fetchedName || "Agent"
+  const displayName = fetchedName || "Agent"
   const initials = getInitials(displayName)
 
   return (
@@ -60,7 +53,7 @@ export function TopBar({ title, userName: userNameProp, userRole = "Agen" }: Top
         <Separator orientation="vertical" h="24px" />
         <Box display={{ base: "none", md: "block" }}>
           <Text color="#0F172A" fontSize="15px" fontWeight="semibold" lineHeight="1.2">{displayName}</Text>
-          <Text color="#475569" fontSize="15px">{userRole}</Text>
+          <Text color="#475569" fontSize="15px">Agen</Text>
         </Box>
         <Flex w="36px" h="36px" borderRadius="full" bg="#1D4ED8" align="center" justify="center" aria-hidden="true">
           <Text color="white" fontSize="15px" fontWeight="bold">{initials}</Text>

@@ -65,28 +65,26 @@ export interface ApiSubscriptionPayment {
     is_activated: boolean
 }
 
-export async function getCurrentSubscription(token: string): Promise<ApiSubscription> {
-    return apiFetch<ApiSubscription>('/subscription/current', { token })
+export async function getCurrentSubscription(): Promise<ApiSubscription> {
+    return apiFetch<ApiSubscription>('/subscription/current')
 }
 
 /** Membuat tagihan untuk paket berbayar dan mengembalikan rekening transfer. Paket aktif setelah admin mengonfirmasi transfer. */
-export async function checkoutPlan(token: string, serviceId: string): Promise<ApiCheckout> {
-    return apiFetch<ApiCheckout>('/subscription/checkout', { method: 'POST', token, body: { service_id: serviceId } })
+export async function checkoutPlan(serviceId: string): Promise<ApiCheckout> {
+    return apiFetch<ApiCheckout>('/subscription/checkout', { method: 'POST', body: { service_id: serviceId } })
 }
 
-export async function getSubscriptionPayment(token: string, paymentId: string): Promise<ApiSubscriptionPayment> {
-    return apiFetch<ApiSubscriptionPayment>(apiPath`/subscription/payments/${paymentId}`, { token })
+export async function getSubscriptionPayment(paymentId: string): Promise<ApiSubscriptionPayment> {
+    return apiFetch<ApiSubscriptionPayment>(apiPath`/subscription/payments/${paymentId}`)
 }
 
 /** Moves the company down to a free plan. Paid plans are bought through checkoutPlan. */
 export async function changePlan(
-    token: string,
     newPlanId: string,
     billingCycle: 'monthly' | 'yearly',
 ): Promise<void> {
     await apiFetch<unknown>('/subscription/change-plan', {
         method: 'PUT',
-        token,
         body: { new_plan_id: newPlanId, billing_cycle: billingCycle },
     })
 }

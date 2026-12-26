@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
@@ -63,16 +62,14 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
     const moneyChanged = !editing || Number(f.sum_insured) !== editing.sum_insured || Math.abs(rate - editing.rate_percent) > 0.00001
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!f.sum_insured || !(rate > 0)) { setError("Isi nilai pertanggungan dan rate"); return }
         if (moneyChanged) { const p = validateChange(change); if (p) { setError(p); return } }
         setSaving(true); setError(null)
         try {
             const body = payloadFrom(f)
             const ch = moneyChanged ? changeFields(change) : {}
-            if (editing) await updateVehicle(token, policyId, editing.vehicle_id, body, ch)
-            else await addVehicle(token, policyId, body, ch)
+            if (editing) await updateVehicle(policyId, editing.vehicle_id, body, ch)
+            else await addVehicle(policyId, body, ch)
             onSaved()
         } catch (err) { setError(errorMessage(err, "Gagal menyimpan kendaraan")); setSaving(false) }
     }
@@ -142,13 +139,11 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
     }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!rows.length) { setError("Pilih file CSV berisi kendaraan"); return }
         if (rows.some((r) => !(Number(r.rate_percent) > 0))) { setError("Setiap baris perlu kolom Rate (%)"); return }
         const p = validateChange(change); if (p) { setError(p); return }
         setSaving(true); setError(null)
-        try { const res = await importVehicles(token, policyId, rows, changeFields(change)); onSaved(res.imported) }
+        try { const res = await importVehicles(policyId, rows, changeFields(change)); onSaved(res.imported) }
         catch (err) { setError(errorMessage(err, "Impor gagal; tidak ada kendaraan yang disimpan")); setSaving(false) }
     }
 
@@ -176,11 +171,9 @@ function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: strin
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const p = validateChange(change); if (p) { setError(p); return }
         setSaving(true); setError(null)
-        try { await deleteVehicle(token, policyId, vehicle.vehicle_id, changeFields(change)); onSaved() }
+        try { await deleteVehicle(policyId, vehicle.vehicle_id, changeFields(change)); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menghapus kendaraan")); setSaving(false) }
     }
     return (
@@ -202,9 +195,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
     const [dialog, setDialog] = useState<null | { edit: FleetVehicle | null } | { remove: FleetVehicle } | "import">(null)
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getVehicles(token, policyId).then(setData).catch((err) => setError(errorMessage(err, "Jadwal armada belum bisa dimuat.")))
+        getVehicles(policyId).then(setData).catch((err) => setError(errorMessage(err, "Jadwal armada belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load])
     const saved = (msg?: string) => { setDialog(null); setNotice(msg ?? null); load(); onChanged?.() }

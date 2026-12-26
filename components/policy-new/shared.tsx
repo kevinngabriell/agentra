@@ -1,0 +1,119 @@
+import { Box, Flex, Text } from "@chakra-ui/react"
+import { type ApiCoverageType } from "@/lib/api/policies"
+import { fmtNumberID } from "@/lib/format"
+
+export const uid = (): string => {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID()
+  return Math.random().toString(36).slice(2) + Date.now().toString(36)
+}
+
+export const INPUT = {
+  bg: "white", border: "1px solid", borderColor: "#E2E8F0",
+  borderRadius: "8px", fontSize: "14px", color: "#1C2833", h: "40px",
+} as const
+
+export const INPUT_LG = { ...INPUT, fontSize: "15px" } as const
+
+export const LBL = { color: "#5D6D7E", fontSize: "13px", fontWeight: "semibold", letterSpacing: "0.04em" } as const
+
+// Format raw digit string → "400.000.000" (dots as thousand separator)
+export function toIDR(raw: string): string {
+  const digits = raw.replace(/\D/g, "")
+  return digits ? fmtNumberID(Number(digits)) : ""
+}
+
+// Parse formatted IDR string → raw number
+export function rawIDR(formatted: string): number {
+  return parseInt(formatted.replace(/\./g, "").replace(/,/g, "") || "0", 10) || 0
+}
+
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+      <Box borderLeft="3px solid #0D1B3E" pl="10px" mb="20px">
+        <Text color="#0D1B3E" fontSize="15px" fontWeight="semibold">{title}</Text>
+      </Box>
+      {children}
+    </Box>
+  )
+}
+
+export function FField({ label, required, hint, children }: {
+  label: string; required?: boolean; hint?: string; children: React.ReactNode
+}) {
+  return (
+    <Flex flexDir="column" gap="5px">
+      <Text {...LBL}>
+        {label.toUpperCase()}
+        {required && <Text as="span" color="#DC2626"> *</Text>}
+      </Text>
+      {children}
+      {hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
+    </Flex>
+  )
+}
+
+export interface LocalCoverage {
+  _id:            string
+  coverage_type:  ApiCoverageType
+  coverage_label: string
+  sum_insured:    number
+  rate_permille:  number
+  premium_amount: number
+  count_in_tsi:   boolean
+}
+
+export interface LocalCoassurance {
+  _id:               string
+  co_insurer_name:   string
+  is_leader:         boolean
+  share_percent:     string
+  sum_insured_share: string
+  premium_share:     string
+  commission_rate:   string
+}
+
+export const EMPTY_CA: LocalCoassurance = {
+  _id: "", co_insurer_name: "", is_leader: false,
+  share_percent: "", sum_insured_share: "", premium_share: "", commission_rate: "",
+}
+
+export const EMPTY_COV_FORM = {
+  coverage_type:  "bangunan" as ApiCoverageType,
+  coverage_label: "",
+  sum_insured:    "",   // formatted IDR string e.g. "400.000.000"
+  rate_permille:  "",
+  count_in_tsi:   true,
+}
+
+export const FALLBACK_PRODUCTS = [
+  { product_code: "fire",       product_name: "Kebakaran" },
+  { product_code: "motorcycle", product_name: "Kendaraan Motor" },
+  { product_code: "car",        product_name: "Kendaraan Mobil" },
+  { product_code: "travel",     product_name: "Perjalanan" },
+  { product_code: "cargo",      product_name: "Kargo" },
+  { product_code: "kecelakaan", product_name: "Kecelakaan Diri" },
+  { product_code: "aep",        product_name: "AEP" },
+  { product_code: "other",      product_name: "Lainnya" },
+]
+
+
+export const EMPTY = {
+  insurer_id: "", customer_id: "", policy_number: "", product_type: "",
+  coverage_start: "", coverage_end: "",
+  sum_insured: "",        // formatted IDR string
+  premium_amount: "",     // formatted IDR string
+  materai_amount: "",     // formatted IDR string
+  biaya_polis: "",        // formatted IDR string
+  diskon: "",             // formatted IDR string
+  commission_rate: "",
+  commission_tax_rate: "2.5",  // displayed as %, stored as decimal on submit
+  construction_class: "",
+  risk_address: "", risk_village: "", risk_district: "", risk_city: "", risk_province: "",
+  risk_postal_code: "", risk_latitude: "", risk_longitude: "",
+  policy_year: "1", object_insured: "", insured_name: "", coverage_notes: "", notes: "",
+  issuing_agent_id: "",   // sub-agent; "" = main agent directly
+  // v2.1.0: foreign currency, covernote, per-policy renewal lead time
+  currency: "IDR", exchange_rate: "", sum_insured_fc: "", premium_fc: "",
+  covernote_number: "", covernote_date: "", covernote_expiry: "", renewal_lead_days: "",
+}

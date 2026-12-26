@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { createCustomer } from "@/lib/api/customers"
 import { convertProspect, type ApiProspect } from "@/lib/api/prospects"
@@ -37,8 +36,6 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const phone = prospect.phone ?? prospect.whatsapp ?? ""
         const whatsapp = prospect.whatsapp ?? prospect.phone ?? ""
         let customerId = existing?.customer_id ?? ""
@@ -63,14 +60,14 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
                     customer_type: mode, display_name: prospect.name, source: prospect.source === "referral" ? "referral" : "direct",
                     referred_by_agent_id: prospect.referred_by_agent_id ?? undefined, notes: prospect.notes ?? undefined,
                 }
-                const created = await createCustomer(token, mode === "individual"
+                const created = await createCustomer(mode === "individual"
                     ? { ...base, nik, personal_phone: phone || undefined, personal_whatsapp: whatsapp || undefined, personal_email: prospect.email ?? undefined }
                     : { ...base, company_legal_name: prospect.name, npwp_company: npwp.trim(), pic_name: picName.trim(), pic_phone: toApiPhone(picPhone), pic_whatsapp: toApiPhone(picWhatsapp),
                         company_email: prospect.email ?? undefined })
                 customerId = created.customer_id
                 createdId.current = customerId
             }
-            onConverted(await convertProspect(token, prospect.prospect_id, customerId))
+            onConverted(await convertProspect(prospect.prospect_id, customerId))
         } catch (err) {
             setError(errorMessage(err, "Gagal mengonversi prospek"))
             setSaving(false)

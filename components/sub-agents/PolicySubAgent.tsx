@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Button, Dialog, Flex, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { updatePolicy } from "@/lib/api/policies"
 import { getSubAgent } from "@/lib/api/sub-agents"
@@ -26,21 +25,18 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
     const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!current || !token) return
+        if (!current) return
         let cancelled = false
-        getSubAgent(token, current)
+        getSubAgent(current)
             .then((a) => { if (!cancelled) setName({ id: current, label: subAgentLabel(a) }) })
             .catch(() => { if (!cancelled) setName({ id: current, label: "Sub-agen tidak dikenal" }) })
         return () => { cancelled = true }
     }, [current])
 
     async function save() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await updatePolicy(token, policyId, { issuing_agent_id: value })
+            await updatePolicy(policyId, { issuing_agent_id: value })
             await onChanged()
             setOpen(false)
         } catch (err) {

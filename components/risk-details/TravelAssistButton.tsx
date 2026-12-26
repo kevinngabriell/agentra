@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react"
 import { Button, Text } from "@chakra-ui/react"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRiskDetails, type PolicyRiskDetails } from "@/lib/api/risk-details"
-import { whatsappUrl } from "@/lib/format"
+import { whatsappUrl, fmtNumberID } from "@/lib/format"
 
 /**
  * Travel: sends the traveller(s) the insurer's 24-hour assistance number, certificate numbers and cover
@@ -21,10 +20,8 @@ export function TravelAssistButton({ policyNumber, policyId, insurerName, assist
     const base = whatsapp ? whatsappUrl(whatsapp) : null
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getRiskDetails(token, policyId).then((r) => { if (!cancelled) setRisk(r) }).catch(() => {})
+        getRiskDetails(policyId).then((r) => { if (!cancelled) setRisk(r) }).catch(() => {})
         return () => { cancelled = true }
     }, [policyId])
 
@@ -34,7 +31,7 @@ export function TravelAssistButton({ policyNumber, policyId, insurerName, assist
         const travellers = (risk?.members ?? []).filter((m) => m.member_role === "traveller")
             .map((m) => `- ${m.full_name}${m.certificate_number ? ` (sertifikat ${m.certificate_number})` : ""}`)
         const d = risk?.details
-        const medical = d?.medical_limit ? `Limit biaya medis: ${d.benefit_currency ?? ""} ${Number(d.medical_limit).toLocaleString("id-ID")}\n` : ""
+        const medical = d?.medical_limit ? `Limit biaya medis: ${d.benefit_currency ?? ""} ${fmtNumberID(Number(d.medical_limit))}\n` : ""
         const text = `Selamat jalan! Berikut info asuransi perjalanan Anda.\n\nPolis: ${policyNumber} (${insurerName})\nPeriode: ${coverageStart} s/d ${coverageEnd}\n`
             + medical
             + (travellers.length ? `Peserta:\n${travellers.join("\n")}\n` : "")

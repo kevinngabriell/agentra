@@ -1,7 +1,6 @@
 "use client"
 
 import { EndorsementCommissions } from "@/components/endorsements/EndorsementCommissions"
-import { TopBar } from "@/components/layout"
 import {
   Badge, Box, Button, Dialog, Field, Flex, Grid, Input, Skeleton, Table, Text, Textarea,
 } from "@chakra-ui/react"
@@ -10,14 +9,13 @@ import { useRouter } from "next/navigation"
 import {
   LuSearch, LuX, LuDownload, LuReceipt, LuCircleCheck, LuClock, LuTriangleAlert, LuBanknote,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import {
   getCommissions, getCommissionSummary, markCommissionReceived,
   type ApiCommission, type CommissionStatus, type CommissionSummaryResponse,
 } from "@/lib/api/commissions"
-import { errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client"
+import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
 import { exportReport } from "@/lib/api/reports"
-import { localISODate, localMonth } from "@/lib/format"
+import { localISODate, localMonth, fmtDateID, groupDigits, fmtIDR } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { SearchSelect } from "@/components/ui/search-select"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
@@ -26,20 +24,8 @@ import { useProductOptions } from "@/lib/hooks/useProductOptions"
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-function formatRp(amount: number) {
-  return `Rp ${amount.toLocaleString("id-ID")}`
-}
-
-function formatIDR(raw: string): string {
-  return raw.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-}
-
 function todayISO(): string {
   return localISODate()
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 
@@ -111,17 +97,13 @@ export default function Commissions() {
   // ── load data ──────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) return
-    getInsurers(token).then(setInsurers).catch(() => {})
-    getMasterProducts(token).then(setProducts).catch(() => {})
+    getInsurers().then(setInsurers).catch(() => {})
+    getMasterProducts().then(setProducts).catch(() => {})
   }, [])
 
   const queryKey = `${month}|${insurerId}|${productType}|${reloadKey}`
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     const key = `${month}|${insurerId}|${productType}|${reloadKey}`
     const filters = {
       month,
@@ -130,8 +112,8 @@ export default function Commissions() {
     }
     let cancelled = false
     Promise.all([
-      getCommissions(token, { ...filters, limit: 100 }),
-      getCommissionSummary(token, filters),
+      getCommissions({ ...filters, limit: 100 }),
+      getCommissionSummary(filters),
     ])
       .then(([listRes, sumRes]) => {
         if (!cancelled) setResult({ key, commissions: listRes.data ?? [], summary: sumRes, total: listRes.pagination?.total ?? (listRes.data ?? []).length, error: null })
@@ -165,12 +147,10 @@ export default function Commissions() {
   // ── mark received ──────────────────────────────────────────────────────────
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setExporting(true)
     setExportError(null)
     try {
-      const { blob, filename } = await exportReport(token, "commission-list", {
+      const { blob, filename } = await exportReport("commission-list", {
         month,
         ...(statusFilter !== "all" ? { status: statusFilter } : {}),
         ...(insurerId ? { insurer_id: insurerId } : {}),
@@ -196,13 +176,11 @@ export default function Commissions() {
     const rawAmt = markForm.received_amount.replace(/\D/g, "")
     if (!rawAmt) { setMarkError("Jumlah yang diterima wajib diisi"); return }
 
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
 
     setSubmitting(true)
     setMarkError(null)
     try {
-      await markCommissionReceived(token, selected.commission_id, {
+      await markCommissionReceived(selected.commission_id, {
         received_amount: Number(rawAmt),
         ...(markForm.received_date ? { received_date: markForm.received_date } : {}),
         ...(markForm.reference_number ? { reference_number: markForm.reference_number } : {}),
@@ -223,25 +201,25 @@ export default function Commissions() {
     ? [
         {
           label: "Total Komisi",
-          value: formatRp(summary.total_expected),
+          value: fmtIDR(summary.total_expected),
           sub: `${summary.total_count} polis`,
           accent: "#1D4ED8", bg: "#EFF6FF", Icon: LuBanknote,
         },
         {
           label: "Menunggu",
-          value: formatRp(summary.pending.amount),
+          value: fmtIDR(summary.pending.amount),
           sub: `${summary.pending.count} komisi`,
           accent: "#D97706", bg: "#FEF3C7", Icon: LuClock,
         },
         {
           label: "Diterima",
-          value: formatRp(summary.received.amount),
+          value: fmtIDR(summary.received.amount),
           sub: `${summary.received.count} komisi`,
           accent: "#16A34A", bg: "#DCFCE7", Icon: LuCircleCheck,
         },
         {
           label: "Selisih",
-          value: formatRp(summary.discrepancy.expected - summary.discrepancy.received),
+          value: fmtIDR(summary.discrepancy.expected - summary.discrepancy.received),
           sub: `${summary.discrepancy.count} komisi`,
           accent: "#DC2626", bg: "#FEE2E2", Icon: LuTriangleAlert,
         },
@@ -259,12 +237,9 @@ export default function Commissions() {
   // ── render ─────────────────────────────────────────────────────────────────
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Commissions" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
@@ -408,7 +383,7 @@ export default function Commissions() {
                           <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{c.customer_name ?? "—"}</Text>
                           {c.coverage_start && (
                             <Text color="#64748B" fontSize="13px" mt="1px">
-                              {formatDate(c.coverage_start)} – {c.coverage_end ? formatDate(c.coverage_end) : ""}
+                              {fmtDateID(c.coverage_start)} – {c.coverage_end ? fmtDateID(c.coverage_end) : ""}
                             </Text>
                           )}
                         </Table.Cell>
@@ -432,11 +407,11 @@ export default function Commissions() {
 
                         {/* Komisi */}
                         <Table.Cell px="16px" py="12px">
-                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{formatRp(c.expected_amount)}</Text>
+                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmtIDR(c.expected_amount)}</Text>
                           {c.commission_tax_amount != null && c.commission_tax_amount > 0 ? (
                             <>
-                              <Text color="#DC2626" fontSize="13px" mt="1px">PPh: −{formatRp(c.commission_tax_amount)}</Text>
-                              <Text color="#16A34A" fontSize="13px" fontWeight="semibold">Net: {formatRp(c.net_expected_amount ?? 0)}</Text>
+                              <Text color="#DC2626" fontSize="13px" mt="1px">PPh: −{fmtIDR(c.commission_tax_amount)}</Text>
+                              <Text color="#16A34A" fontSize="13px" fontWeight="semibold">Net: {fmtIDR(c.net_expected_amount ?? 0)}</Text>
                             </>
                           ) : (
                             <Text color="#64748B" fontSize="13px" mt="1px">Rate: {Number(c.commission_rate).toFixed(1)}%</Text>
@@ -447,9 +422,9 @@ export default function Commissions() {
                         <Table.Cell px="16px" py="12px">
                           {c.received_amount > 0 ? (
                             <>
-                              <Text color="#16A34A" fontSize="14px" fontWeight="semibold">{formatRp(c.received_amount)}</Text>
+                              <Text color="#16A34A" fontSize="14px" fontWeight="semibold">{fmtIDR(c.received_amount)}</Text>
                               {c.received_date && (
-                                <Text color="#64748B" fontSize="13px" mt="1px">{formatDate(c.received_date)}</Text>
+                                <Text color="#64748B" fontSize="13px" mt="1px">{fmtDateID(c.received_date)}</Text>
                               )}
                             </>
                           ) : (
@@ -525,19 +500,19 @@ export default function Commissions() {
                     <Text fontSize="13px" color="#1D4ED8" fontWeight="semibold" mb="8px">Rincian Komisi</Text>
                     <Flex justify="space-between" align="center" mb="4px">
                       <Text fontSize="13px" color="#64748B">Gross ({Number(selected.commission_rate).toFixed(1)}%)</Text>
-                      <Text fontSize="15px" color="#1D4ED8" fontWeight="semibold">{formatRp(selected.expected_amount)}</Text>
+                      <Text fontSize="15px" color="#1D4ED8" fontWeight="semibold">{fmtIDR(selected.expected_amount)}</Text>
                     </Flex>
                     {selected.commission_tax_amount != null && selected.commission_tax_amount > 0 && (
                       <Flex justify="space-between" align="center" mb="4px">
                         <Text fontSize="13px" color="#64748B">PPh ({((selected.commission_tax_rate ?? 0) * 100).toFixed(1)}%)</Text>
-                        <Text fontSize="14px" color="#DC2626">−{formatRp(selected.commission_tax_amount)}</Text>
+                        <Text fontSize="14px" color="#DC2626">−{fmtIDR(selected.commission_tax_amount)}</Text>
                       </Flex>
                     )}
                     <Box borderTop="1px solid" borderColor="#BFDBFE" pt="6px" mt="4px">
                       <Flex justify="space-between" align="center">
                         <Text fontSize="13px" color="#1D4ED8" fontWeight="bold">Net (yang diterima)</Text>
                         <Text fontSize="15px" color="#1D4ED8" fontWeight="bold">
-                          {formatRp(selected.net_expected_amount ?? selected.expected_amount)}
+                          {fmtIDR(selected.net_expected_amount ?? selected.expected_amount)}
                         </Text>
                       </Flex>
                     </Box>
@@ -553,7 +528,7 @@ export default function Commissions() {
                     type="text" inputMode="numeric"
                     placeholder="5.000.000"
                     fontSize="15px" borderRadius="8px" borderColor="#E2E8F0"
-                    value={formatIDR(markForm.received_amount)}
+                    value={groupDigits(markForm.received_amount)}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                       const raw = e.target.value.replace(/\D/g, "")
                       setMarkForm((f) => ({ ...f, received_amount: raw }))

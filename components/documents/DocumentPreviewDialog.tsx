@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { Button, Dialog, Flex, Spinner, Text } from "@chakra-ui/react"
 import { LuDownload, LuExternalLink, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { DOCUMENT_TYPE_LABELS, getDocumentUrl, type ApiDocument } from "@/lib/api/documents"
 
@@ -34,10 +33,8 @@ function triggerDownload(href: string, name?: string) {
  * it falls back to the signed link, which keeps the stored file name.
  */
 export async function downloadDocument(doc: ApiDocument) {
-    const token = getAccessToken()
-    if (!token) return
     // The API returns a generic download name; the original file name stays in the database only.
-    const { url, file_name } = await getDocumentUrl(token, doc.document_id, "attachment")
+    const { url, file_name } = await getDocumentUrl(doc.document_id, "attachment")
     const name = downloadFileName(file_name)
     try {
         const res = await fetch(url)
@@ -58,10 +55,8 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
 
     useEffect(() => {
         if (!doc) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getDocumentUrl(token, doc.document_id, "inline")
+        getDocumentUrl(doc.document_id, "inline")
             .then((res) => { if (!cancelled) setState({ id: doc.document_id, url: res.url, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setState({ id: doc.document_id, url: null, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }

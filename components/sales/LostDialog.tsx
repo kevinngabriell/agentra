@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { LOST_REASON_LABELS, changeProspectStage, type ApiProspect, type LostReason } from "@/lib/api/prospects"
 import { SearchSelect } from "@/components/ui/search-select"
@@ -17,12 +16,10 @@ export function LostDialog({ prospect, onClose, onSaved }: { prospect: ApiProspe
     const [error, setError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!reason) { setError("Pilih alasan"); return }
         setSaving(true); setError(null)
         try {
-            onSaved(await changeProspectStage(token, prospect.prospect_id, { stage: "lost", lost_reason: reason, lost_note: note.trim() || null }))
+            onSaved(await changeProspectStage(prospect.prospect_id, { stage: "lost", lost_reason: reason, lost_note: note.trim() || null }))
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan"))
             setSaving(false)

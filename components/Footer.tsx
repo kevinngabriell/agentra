@@ -1,5 +1,6 @@
 "use client"
 
+import { SUPPORT_EMAIL } from "../app/seo"
 import { Box, Flex, HStack, VStack, Text, Button } from "@chakra-ui/react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -170,7 +171,7 @@ export function Footer() {
               color="gray.500"
               _hover={{ borderColor: "#0D1B3E", color: "#0D1B3E" }}
             >
-              <a href="mailto:kevin@getmovira.com" aria-label="Kirim email ke kevin@getmovira.com">
+              <a href={`mailto:${SUPPORT_EMAIL}`} aria-label={`Kirim email ke ${SUPPORT_EMAIL}`}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                   <polyline points="22,6 12,13 2,6" />

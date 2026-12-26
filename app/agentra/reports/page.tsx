@@ -1,27 +1,17 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
 import { Box, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { LuTrendingUp, LuUsers, LuFileText } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRevenueSummary, type RevenueSummaryResponse } from "@/lib/api/revenue"
-import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
-import { localMonth } from "@/lib/format"
+import { errorMessage, errorStatus } from "@/lib/api/client"
+import { localMonth, fmtIDR, fmtDayMonthID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { REPORT_DEFS, ReportView } from "@/components/reports/ReportView"
 
 const PRODUCTION_TAB = "production"
-
-function fmt(n: number) {
-  return "Rp " + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-}
-
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short" })
-}
 
 const colHeader = { color: "#64748B", fontSize: "13px", fontWeight: "bold", letterSpacing: "0.05em", px: "16px", py: "10px" } as const
 
@@ -33,12 +23,10 @@ export default function Reports() {
   const [result, setResult]   = useState<{ month: string; data: RevenueSummaryResponse | null; error: string | null } | null>(null)
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     if (tab !== PRODUCTION_TAB) return
 
     let cancelled = false
-    getRevenueSummary(token, month)
+    getRevenueSummary(month)
       .then((data) => { if (!cancelled) setResult({ month, data, error: null }) })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
@@ -54,18 +42,15 @@ export default function Reports() {
 
   const cards = data ? [
     { label: "Jumlah Polis", value: String(data.totals.policies_count), accent: "#1D4ED8", bg: "#EFF6FF", Icon: LuFileText },
-    { label: "Total Premi (Produksi)", value: fmt(data.totals.total_premium), accent: "#7C3AED", bg: "#F3E8FF", Icon: LuTrendingUp },
-    { label: "Total Komisi", value: fmt(data.totals.total_commission_amount), accent: "#D97706", bg: "#FEF3C7", Icon: LuTrendingUp },
-    { label: "Komisi Bersih (Netto)", value: fmt(data.totals.total_net_commission_amount), accent: "#16A34A", bg: "#DCFCE7", Icon: LuTrendingUp },
+    { label: "Total Premi (Produksi)", value: fmtIDR(data.totals.total_premium), accent: "#7C3AED", bg: "#F3E8FF", Icon: LuTrendingUp },
+    { label: "Total Komisi", value: fmtIDR(data.totals.total_commission_amount), accent: "#D97706", bg: "#FEF3C7", Icon: LuTrendingUp },
+    { label: "Komisi Bersih (Netto)", value: fmtIDR(data.totals.total_net_commission_amount), accent: "#16A34A", bg: "#DCFCE7", Icon: LuTrendingUp },
   ] : []
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }} css={{ "@media print": { marginLeft: 0, padding: 0 } }}>
-        <Box display={{ base: "none", md: "block" }} className="no-print">
-          <TopBar title="Reports" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p="32px">
           {/* Report picker */}
@@ -167,12 +152,12 @@ export default function Reports() {
                       {data.weekly.map((w) => (
                         <Table.Row key={w.week_start} borderBottom="1px solid" borderColor="#F1F5F9">
                           <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">
-                            {fmtDate(w.week_start)} – {fmtDate(w.week_end)}
+                            {fmtDayMonthID(w.week_start)} – {fmtDayMonthID(w.week_end)}
                           </Table.Cell>
                           <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{w.policies_count}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmt(w.total_premium)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmt(w.total_commission_amount)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmt(w.total_net_commission_amount)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(w.total_premium)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(w.total_commission_amount)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(w.total_net_commission_amount)}</Table.Cell>
                         </Table.Row>
                       ))}
                     </Table.Body>
@@ -204,9 +189,9 @@ export default function Reports() {
                         <Table.Row key={a.agent_id ?? "main"} borderBottom="1px solid" borderColor="#F1F5F9">
                           <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium">{a.agent_name}</Table.Cell>
                           <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{a.policies_count}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmt(a.total_premium)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmt(a.total_commission_amount)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmt(a.total_net_commission_amount)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(a.total_premium)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(a.total_commission_amount)}</Table.Cell>
+                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(a.total_net_commission_amount)}</Table.Cell>
                         </Table.Row>
                       ))}
                     </Table.Body>

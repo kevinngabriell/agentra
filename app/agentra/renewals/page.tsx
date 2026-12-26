@@ -1,20 +1,18 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
 import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, NativeSelect, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuSearch, LuList, LuCalendarDays, LuChevronDown, LuChevronUp, LuBell, LuClock, LuCircleCheck, LuRefreshCw } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRenewals, getRenewalStats, sendRenewalWhatsapp, type ApiRenewal, type RenewalFilters, type RenewalStatsResponse } from "@/lib/api/renewals"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { renewPolicy } from "@/lib/api/policies"
 import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkflowDialog } from "@/components/renewals"
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
-import { errorMessage, errorStatus, requireSession } from "@/lib/api/client"
-import { getInitials, localISODate, localMonth, shiftMonth } from "@/lib/format"
+import { errorMessage, errorStatus } from "@/lib/api/client"
+import { getInitials, localISODate, localMonth, shiftMonth, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
 
@@ -30,10 +28,6 @@ const avatarColors = ["#F97316", "#0369A1", "#047857", "#7C3AED", "#BE123C", "#1
 function getAvatarColor(name: string | null | undefined) {
   const hash = (name ?? "").split("").reduce((a, c) => a + c.charCodeAt(0), 0)
   return avatarColors[hash % avatarColors.length]
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 const PRODUCT_LABELS: Record<string, string> = {
@@ -113,12 +107,11 @@ export default function Renewals() {
   }
 
   async function handleSendWhatsapp() {
-    const token = getAccessToken()
-    if (!token || !waTarget) return
+    if (!waTarget) return
     setWaSending(true)
     setWaError(null)
     try {
-      await sendRenewalWhatsapp(token, waTarget.policy_id, waMessage.trim() || undefined)
+      await sendRenewalWhatsapp(waTarget.policy_id, waMessage.trim() || undefined)
       setWaSuccess("Pesan WhatsApp berhasil dikirim.")
       setResult((prev) => prev && {
         ...prev,
@@ -140,8 +133,7 @@ export default function Renewals() {
   }
 
   async function handleRenew() {
-    const token = getAccessToken()
-    if (!token || !renewTarget) return
+    if (!renewTarget) return
     if (!renewForm.policy_number.trim()) {
       setRenewError("Nomor polis baru wajib diisi")
       return
@@ -153,7 +145,7 @@ export default function Renewals() {
     setRenewSaving(true)
     setRenewError(null)
     try {
-      await renewPolicy(token, renewTarget.policy_id, {
+      await renewPolicy(renewTarget.policy_id, {
         policy_number: renewForm.policy_number.trim(),
         coverage_start: renewForm.coverage_start || undefined,
         coverage_end: renewForm.coverage_end || undefined,
@@ -173,20 +165,16 @@ export default function Renewals() {
   }
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) return
-    getInsurers(token, true).then(setInsurers).catch(() => {})
-    getActiveSubAgents(token).then(setSubAgents).catch(() => {})
+    getInsurers(true).then(setInsurers).catch(() => {})
+    getActiveSubAgents().then(setSubAgents).catch(() => {})
   }, [])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
 
     let cancelled = false
     Promise.all([
-      getRenewals(token, { month, limit: 200, ...JSON.parse(filterKey) }),
-      getRenewalStats(token, month, JSON.parse(filterKey)),
+      getRenewals({ month, limit: 200, ...JSON.parse(filterKey) }),
+      getRenewalStats(month, JSON.parse(filterKey)),
     ])
       .then(([renewalsRes, statsRes]) => {
         if (!cancelled) setResult({ month: requestKey, renewals: renewalsRes.data ?? [], stats: statsRes, error: null, total: renewalsRes.pagination?.total })
@@ -220,12 +208,9 @@ export default function Renewals() {
   ]
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Renewals" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
           {/* Heading */}
@@ -245,7 +230,7 @@ export default function Renewals() {
                 { label: "Total Polis", value: stats.total, accent: "#1D4ED8", bg: "#EFF6FF" },
                 { label: "Berhasil Diperbarui", value: `${stats.breakdown.renewed.count} (${Math.round(stats.breakdown.renewed.pct)}%)`, accent: "#16A34A", bg: "#DCFCE7" },
                 { label: "Sedang Proses", value: `${stats.breakdown.in_progress.count} (${Math.round(stats.breakdown.in_progress.pct)}%)`, accent: "#D97706", bg: "#FEF3C7" },
-                { label: "Omzet Tercapai", value: `Rp ${(stats.achieved_omzet / 1_000_000).toFixed(1)}jt`, accent: "#7C3AED", bg: "#F3E8FF" },
+                { label: "Omzet Tercapai", value: fmtIDRCompact(stats.achieved_omzet), accent: "#7C3AED", bg: "#F3E8FF" },
               ].map(({ label, value, accent, bg }) => (
                 <Box key={label} minW="0" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="16px">
                   <Box px="8px" py="3px" borderRadius="6px" bg={bg} w="max-content" mb="8px">
@@ -411,7 +396,7 @@ export default function Renewals() {
                                 {r.policy_number}
                               </Table.Cell>
                               <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
-                                {formatDate(r.coverage_end)}
+                                {fmtDateID(r.coverage_end)}
                               </Table.Cell>
                               <Table.Cell px="20px" py="12px">
                                 <DaysLeftBadge days={r.days_until_expiry} />

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { getAccessToken } from "@/lib/auth/session"
 import {
     getMasterProducts, getProductTypes,
     type ApiMasterProduct, type ApiProductTypeInfo,
@@ -18,11 +17,9 @@ export function useProductCatalog() {
     const [error, setError]       = useState<string | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getMasterProducts(token).then((p) => { if (!cancelled) setProducts(p) }).catch(() => {})
-        getProductTypes(token).then((t) => { if (!cancelled) setTypes(t) })
+        getMasterProducts().then((p) => { if (!cancelled) setProducts(p) }).catch(() => {})
+        getProductTypes().then((t) => { if (!cancelled) setTypes(t) })
             .catch(() => { if (!cancelled) setError("Jenis produk belum bisa dimuat, sehingga kolom khusus produk (mis. kelas konstruksi) tidak tampil. Muat ulang halaman.") })
         return () => { cancelled = true }
     }, [])

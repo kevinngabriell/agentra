@@ -80,7 +80,6 @@ export interface MarkReceivedResponse {
 }
 
 export async function getCommissions(
-    token: string,
     params: CommissionsListParams = {},
 ): Promise<CommissionsListResponse> {
     const qs = new URLSearchParams()
@@ -96,47 +95,42 @@ export async function getCommissions(
     if (params.month) qs.set('month', params.month)
 
     // 404 = no commissions match the filter.
-    return apiFetchOr<CommissionsListResponse>(withQuery('/commissions', qs), { token }, {
+    return apiFetchOr<CommissionsListResponse>(withQuery('/commissions', qs), {  }, {
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
     })
 }
 
 export async function getCommissionSummary(
-    token: string,
     params: { insurer_id?: string; product_type?: string; month?: string } = {},
 ): Promise<CommissionSummaryResponse> {
     const qs = new URLSearchParams()
     if (params.insurer_id) qs.set('insurer_id', params.insurer_id)
     if (params.product_type) qs.set('product_type', params.product_type)
     if (params.month) qs.set('month', params.month)
-    return apiFetch<CommissionSummaryResponse>(withQuery('/commissions/summary', qs), { token })
+    return apiFetch<CommissionSummaryResponse>(withQuery('/commissions/summary', qs))
 }
 
 export async function getCommissionDetail(
-    token: string,
     commissionId: string,
 ): Promise<ApiCommission> {
-    return apiFetch<ApiCommission>(apiPath`/commissions/${commissionId}`, { token })
+    return apiFetch<ApiCommission>(apiPath`/commissions/${commissionId}`)
 }
 
 export async function markCommissionReceived(
-    token: string,
     commissionId: string,
     data: MarkReceivedPayload,
 ): Promise<MarkReceivedResponse> {
     return apiFetch<MarkReceivedResponse>(apiPath`/commissions/${commissionId}/mark-received`, {
         method: 'PATCH',
-        token,
         body: data,
     })
 }
 
 export async function getPolicyCommission(
-    token: string,
     policyId: string,
 ): Promise<ApiCommission> {
-    return apiFetch<ApiCommission>(apiPath`/policies/${policyId}/commission`, { token })
+    return apiFetch<ApiCommission>(apiPath`/policies/${policyId}/commission`)
 }
 
 // ── Insurer statement reconciliation ────────────────────────────────────────
@@ -200,7 +194,6 @@ export interface StatementsListResponse {
 }
 
 export async function getCommissionStatements(
-    token: string,
     params: { insurer_id?: string; month?: string; page?: number; limit?: number } = {},
 ): Promise<StatementsListResponse> {
     const qs = new URLSearchParams()
@@ -210,40 +203,38 @@ export async function getCommissionStatements(
     qs.set('limit', String(limit))
     if (params.insurer_id) qs.set('insurer_id', params.insurer_id)
     if (params.month) qs.set('month', params.month)
-    return apiFetchOr<StatementsListResponse>(withQuery('/commissions/statements', qs), { token }, {
+    return apiFetchOr<StatementsListResponse>(withQuery('/commissions/statements', qs), {  }, {
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
     })
 }
 
-export async function getCommissionStatement(token: string, statementId: string): Promise<ApiCommissionStatementDetail> {
-    return apiFetch<ApiCommissionStatementDetail>(apiPath`/commissions/statements/${statementId}`, { token })
+export async function getCommissionStatement(statementId: string): Promise<ApiCommissionStatementDetail> {
+    return apiFetch<ApiCommissionStatementDetail>(apiPath`/commissions/statements/${statementId}`)
 }
 
-export async function createCommissionStatement(token: string, data: CreateStatementPayload): Promise<ApiCommissionStatement> {
-    return apiFetch<ApiCommissionStatement>('/commissions/statements', { method: 'POST', token, body: data })
+export async function createCommissionStatement(data: CreateStatementPayload): Promise<ApiCommissionStatement> {
+    return apiFetch<ApiCommissionStatement>('/commissions/statements', { method: 'POST', body: data })
 }
 
 export async function matchStatementCommissions(
-    token: string,
     statementId: string,
     items: StatementMatchItem[],
 ): Promise<ApiCommissionStatementDetail> {
     return apiFetch<ApiCommissionStatementDetail>(apiPath`/commissions/statements/${statementId}/match`, {
-        method: 'POST', token, body: { items },
+        method: 'POST', body: { items },
     })
 }
 
 export async function unmatchStatementCommission(
-    token: string,
     statementId: string,
     commissionId: string,
 ): Promise<ApiCommissionStatementDetail> {
     return apiFetch<ApiCommissionStatementDetail>(apiPath`/commissions/statements/${statementId}/items/${commissionId}`, {
-        method: 'DELETE', token,
+        method: 'DELETE',
     })
 }
 
-export async function deleteCommissionStatement(token: string, statementId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/commissions/statements/${statementId}`, { method: 'DELETE', token })
+export async function deleteCommissionStatement(statementId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/commissions/statements/${statementId}`, { method: 'DELETE' })
 }

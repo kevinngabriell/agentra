@@ -4,8 +4,7 @@ import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuCheck, LuFileCheck, LuPencil, LuPrinter, LuSend, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, requireSession } from "@/lib/api/client"
+import { errorMessage } from "@/lib/api/client"
 import {
     PLACEMENT_STATUS_COLORS, PLACEMENT_STATUS_LABELS, QUOTE_TRANSITIONS, acceptQuote, changeQuoteStatus, deleteQuote, getQuote, updateOptionPlacement,
     type ApiQuoteDetail, type PlacementStatus, type QuoteOption,
@@ -14,7 +13,7 @@ import { COVERAGE_TYPE_LABELS, type ApiCoverageType } from "@/lib/api/policies"
 import { SearchSelect } from "@/components/ui/search-select"
 import { deductibleText } from "@/components/policy-terms/catalog"
 import { getProspect, type ApiProspect } from "@/lib/api/prospects"
-import { fmtIDR, whatsappUrl } from "@/lib/format"
+import { fmtIDR, whatsappUrl, fmtNumberID } from "@/lib/format"
 import { ConvertDialog, QuoteDialog, QuoteStatusBadge, fmtDate } from "@/components/sales"
 import { quoteMessageText } from "@/components/sales/quoteMessage"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -52,12 +51,10 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
     const [dialog, setDialog] = useState<"edit" | "convert" | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) { requireSession(); return }
         let cancelled = false
-        getQuote(token, id)
+        getQuote(id)
             .then(async (q) => {
-                const p = await getProspect(token, q.prospect_id)
+                const p = await getProspect(q.prospect_id)
                 if (cancelled) return
                 setQuote(q)
                 setProspect(p)
@@ -66,12 +63,10 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
         return () => { cancelled = true }
     }, [id, router])
 
-    async function run(action: (token: string) => Promise<ApiQuoteDetail | void>) {
-        const token = getAccessToken()
-        if (!token) return
+    async function run(action: () => Promise<ApiQuoteDetail | void>) {
         setBusy(true); setError(null)
         try {
-            const next = await action(token)
+            const next = await action()
             if (next) setQuote(next)
         } catch (err) {
             setError(errorMessage(err, "Gagal menyimpan"))
@@ -84,14 +79,13 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
         if (!base) { setError("Prospek belum punya nomor WhatsApp"); return }
         // Opened synchronously so the browser does not block it as a popup.
         window.open(`${base}?text=${encodeURIComponent(quoteMessageText(quote, productCatalog.label(quote.product_type)))}`, "_blank", "noopener,noreferrer")
-        if (quote.status === "draft") run(t => changeQuoteStatus(t, id, "sent"))
+        if (quote.status === "draft") run(() => changeQuoteStatus(id, "sent"))
     }
 
     async function remove() {
-        const token = getAccessToken()
-        if (!token || !quote) return
+        if (!quote) return
         if (!(await confirm({ title: `Hapus penawaran ${quote.quote_number}?`, confirmLabel: "Hapus", danger: true }))) return
-        try { await deleteQuote(token, id); router.replace(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`) }
+        try { await deleteQuote(id); router.replace(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`) }
         catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
     }
 
@@ -113,7 +107,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
     const panelLeader = panel.find(o => o.is_leader) ?? panel[0]
     const inPanel = (o: QuoteOption) => !!quote.accepted_panel?.includes(o.option_id)
     const fx = quote.currency !== "IDR" && quote.exchange_rate > 0 ? quote.exchange_rate : null
-    const setPlacement = (o: QuoteOption, status: PlacementStatus) => run(t => updateOptionPlacement(t, id, o.option_id, { placement_status: status }))
+    const setPlacement = (o: QuoteOption, status: PlacementStatus) => run(() => updateOptionPlacement(id, o.option_id, { placement_status: status }))
     const moves = QUOTE_TRANSITIONS[quote.status]
     const cols = quote.options.length
 
@@ -127,9 +121,9 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                 <Flex gap="8px" flexWrap="wrap">
                     {editable && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => setDialog("edit")}><LuPencil size={13} /> Ubah</Button>}
                     {editable && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={sendWhatsApp}><LuSend size={13} /> Kirim via WhatsApp</Button>}
-                    {moves.includes("sent") && !editable && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => run(t => changeQuoteStatus(t, id, "draft"))}>Buka kembali sebagai draf</Button>}
-                    {quote.status === "sent" && <Button size="sm" variant="outline" bg="white" color="#DC2626" fontSize="14px" disabled={busy} onClick={() => run(t => changeQuoteStatus(t, id, "declined"))}>Nasabah menolak</Button>}
-                    {quote.status === "declined" && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => run(t => changeQuoteStatus(t, id, "draft"))}>Buka kembali sebagai draf</Button>}
+                    {moves.includes("sent") && !editable && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => run(() => changeQuoteStatus(id, "draft"))}>Buka kembali sebagai draf</Button>}
+                    {quote.status === "sent" && <Button size="sm" variant="outline" bg="white" color="#DC2626" fontSize="14px" disabled={busy} onClick={() => run(() => changeQuoteStatus(id, "declined"))}>Nasabah menolak</Button>}
+                    {quote.status === "declined" && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => run(() => changeQuoteStatus(id, "draft"))}>Buka kembali sebagai draf</Button>}
                     {quote.status === "accepted" && !quote.policy_id && (
                         <Button size="sm" bg="#16A34A" color="white" fontSize="14px" _hover={{ bg: "#15803D" }} onClick={startPolicy}><LuFileCheck size={13} /> Buat Polis</Button>
                     )}
@@ -163,7 +157,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                 <Box mb="20px" fontSize="14px">
                     <Text><b>Kepada:</b> {quote.prospect_name}</Text>
                     <Text><b>Produk:</b> {productCatalog.label(quote.product_type)}{quote.object_description ? ` · ${quote.object_description}` : ""}</Text>
-                    <Text><b>Nilai pertanggungan:</b> {fmtIDR(quote.sum_insured)}{fx ? ` (${quote.currency} ${(quote.sum_insured / fx).toLocaleString("id-ID", { maximumFractionDigits: 2 })}, kurs ${fx.toLocaleString("id-ID")})` : ""}</Text>
+                    <Text><b>Nilai pertanggungan:</b> {fmtIDR(quote.sum_insured)}{fx ? ` (${quote.currency} ${fmtNumberID(quote.sum_insured / fx, { maximumFractionDigits: 2 })}, kurs ${fmtNumberID(fx)})` : ""}</Text>
                     {quote.coverage_start && quote.coverage_end && <Text><b>Periode:</b> {fmtDate(quote.coverage_start)} – {fmtDate(quote.coverage_end)}</Text>}
                 </Box>
 
@@ -223,7 +217,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                             {fx && (
                                 <Box as="tr" borderBottom="1px solid" borderColor="#E2E8F0">
                                     <Box as="td" p="8px" color="#64748B" fontWeight="semibold">Total ({quote.currency})</Box>
-                                    {quote.options.map(o => <Box as="td" key={o.option_id} p="8px">{quote.currency} {(o.total_amount / fx).toLocaleString("id-ID", { maximumFractionDigits: 2 })}</Box>)}
+                                    {quote.options.map(o => <Box as="td" key={o.option_id} p="8px">{quote.currency} {fmtNumberID(o.total_amount / fx, { maximumFractionDigits: 2 })}</Box>)}
                                 </Box>
                             )}
                             {editable && (
@@ -232,7 +226,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                                     {quote.options.map(o => (
                                         <Box as="td" key={o.option_id} p="10px 8px">
                                             <Button size="xs" bg="#16A34A" color="white" fontSize="13px" _hover={{ bg: "#15803D" }} disabled={busy}
-                                                onClick={async () => { if (await confirm({ title: `Nasabah memilih ${o.insurer_short_name || o.insurer_name}?`, confirmLabel: "Ya, pilih" })) run(t => acceptQuote(t, id, o.option_id)) }}>
+                                                onClick={async () => { if (await confirm({ title: `Nasabah memilih ${o.insurer_short_name || o.insurer_name}?`, confirmLabel: "Ya, pilih" })) run(() => acceptQuote(id, o.option_id)) }}>
                                                 <LuCheck size={12} /> Nasabah pilih ini
                                             </Button>
                                         </Box>
@@ -251,7 +245,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                         </Text>
                         <Button size="sm" bg="#6D28D9" color="white" fontSize="13px" _hover={{ bg: "#5B21B6" }} disabled={busy || Math.abs(panelTotal - 100) > 0.01}
                             onClick={async () => { if (await confirm({ title: "Nasabah menerima panel koasuransi?", message: `${panelLeader.insurer_short_name || panelLeader.insurer_name} sebagai leader.`, confirmLabel: "Ya, terima" }))
-                                run(t => acceptQuote(t, id, panelLeader.option_id, panel.filter(o => o.option_id !== panelLeader.option_id).map(o => o.option_id))) }}>
+                                run(() => acceptQuote(id, panelLeader.option_id, panel.filter(o => o.option_id !== panelLeader.option_id).map(o => o.option_id))) }}>
                             <LuCheck size={13} /> Terima sebagai panel
                         </Button>
                     </Flex>

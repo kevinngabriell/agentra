@@ -3,13 +3,12 @@
 import { useState } from "react"
 import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Table, Text } from "@chakra-ui/react"
 import { LuArchive, LuArchiveRestore, LuDownload, LuEye, LuFileText, LuImage, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     DOCUMENT_TYPE_LABELS, archiveDocument, deleteDocument, unarchiveDocument,
     type ApiDocument,
 } from "@/lib/api/documents"
-import { fmtFileSize } from "@/lib/format"
+import { fmtFileSize, fmtDateID } from "@/lib/format"
 import { DocumentPreviewDialog, downloadDocument } from "./DocumentPreviewDialog"
 
 export const DOCUMENT_TYPE_COLORS: Record<string, { bg: string; color: string }> = {
@@ -24,10 +23,6 @@ export const DOCUMENT_TYPE_COLORS: Record<string, { bg: string; color: string }>
     claim:          { bg: "#FEE2E2", color: "#DC2626" },
     payment_proof:  { bg: "#F3E8FF", color: "#7C3AED" },
     other:          { bg: "#F1F5F9", color: "#64748B" },
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso.replace(" ", "T")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 type Pending = { kind: "archive" | "delete"; doc: ApiDocument } | null
@@ -62,17 +57,15 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
     }
 
     async function restore(doc: ApiDocument) {
-        const token = getAccessToken()
-        if (token) await run(() => unarchiveDocument(token, doc.document_id))
+        await run(() => unarchiveDocument(doc.document_id))
     }
 
     async function confirm() {
-        const token = getAccessToken()
-        if (!token || !pending) return
+        if (!pending) return
         const { kind, doc } = pending
         await run(() => kind === "archive"
-            ? archiveDocument(token, doc.document_id, reason.trim())
-            : deleteDocument(token, doc.document_id))
+            ? archiveDocument(doc.document_id, reason.trim())
+            : deleteDocument(doc.document_id))
     }
 
     const headers = ["DOKUMEN", ...(showCustomer ? ["NASABAH"] : []), ...(showPolicy ? ["POLIS"] : []), "TAHUN", "DIUNGGAH", ""]
@@ -148,7 +141,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                     )}
                                     <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{d.document_year}</Table.Cell>
                                     <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
-                                        <Text color="#64748B" fontSize="13px">{fmtDate(d.uploaded_at)}</Text>
+                                        <Text color="#64748B" fontSize="13px">{fmtDateID(d.uploaded_at)}</Text>
                                         {d.uploaded_by_name && <Text color="#64748B" fontSize="13px">{d.uploaded_by_name}</Text>}
                                     </Table.Cell>
                                     <Table.Cell px="12px" py="10px" textAlign="end" whiteSpace="nowrap">

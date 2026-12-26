@@ -182,50 +182,50 @@ export interface QuotesListResponse {
     pagination: { total: number; page: number; limit: number; total_pages: number }
 }
 
-export async function getQuotes(token: string, filters: QuoteListParams = {}): Promise<QuotesListResponse> {
+export async function getQuotes(filters: QuoteListParams = {}): Promise<QuotesListResponse> {
     const qs = new URLSearchParams()
     for (const key of ['status', 'prospect_id', 'product_type', 'params', 'page', 'limit'] as const) {
         const v = filters[key]
         if (v !== undefined && v !== '') qs.set(key, String(v))
     }
-    return apiFetch<QuotesListResponse>(withQuery('/quotes', qs), { token })
+    return apiFetch<QuotesListResponse>(withQuery('/quotes', qs))
 }
 
-export async function getQuote(token: string, id: string): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}`, { token })
+export async function getQuote(id: string): Promise<ApiQuoteDetail> {
+    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}`)
 }
 
-export async function createQuote(token: string, data: QuotePayload & { prospect_id: string }): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>('/quotes', { method: 'POST', token, body: data })
+export async function createQuote(data: QuotePayload & { prospect_id: string }): Promise<ApiQuoteDetail> {
+    return apiFetch<ApiQuoteDetail>('/quotes', { method: 'POST', body: data })
 }
 
-export async function updateQuote(token: string, id: string, data: QuotePayload): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}`, { method: 'PUT', token, body: data })
+export async function updateQuote(id: string, data: QuotePayload): Promise<ApiQuoteDetail> {
+    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}`, { method: 'PUT', body: data })
 }
 
-export async function deleteQuote(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/quotes/${id}`, { method: 'DELETE', token })
+export async function deleteQuote(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/quotes/${id}`, { method: 'DELETE' })
 }
 
-export async function changeQuoteStatus(token: string, id: string, status: Exclude<QuoteStatus, 'accepted'>): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}/status`, { method: 'PUT', token, body: { status } })
+export async function changeQuoteStatus(id: string, status: Exclude<QuoteStatus, 'accepted'>): Promise<ApiQuoteDetail> {
+    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}/status`, { method: 'PUT', body: { status } })
 }
 
 /** Accepts one option; `panelOptionIds` adds co-insurance followers (shares must total 100%). */
-export async function acceptQuote(token: string, id: string, optionId: string, panelOptionIds: string[] = []): Promise<ApiQuoteDetail> {
+export async function acceptQuote(id: string, optionId: string, panelOptionIds: string[] = []): Promise<ApiQuoteDetail> {
     return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}/accept`, {
-        method: 'POST', token, body: { option_id: optionId, ...(panelOptionIds.length ? { panel_option_ids: panelOptionIds } : {}) },
+        method: 'POST', body: { option_id: optionId, ...(panelOptionIds.length ? { panel_option_ids: panelOptionIds } : {}) },
     })
 }
 
-export async function updateOptionPlacement(token: string, quoteId: string, optionId: string, data: {
+export async function updateOptionPlacement(quoteId: string, optionId: string, data: {
     placement_status?: PlacementStatus; submitted_date?: string | null; responded_date?: string | null
     decline_reason?: string | null; info_supplied?: string | null; share_percent?: number | null; is_leader?: boolean; premium_amount?: number | null
 }): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${quoteId}/options/${optionId}/placement`, { method: 'PUT', token, body: data })
+    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${quoteId}/options/${optionId}/placement`, { method: 'PUT', body: data })
 }
 
 /** Records the policy issued from an accepted quote. */
-export async function linkQuotePolicy(token: string, id: string, policyId: string): Promise<ApiQuoteDetail> {
-    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}/policy`, { method: 'POST', token, body: { policy_id: policyId } })
+export async function linkQuotePolicy(id: string, policyId: string): Promise<ApiQuoteDetail> {
+    return apiFetch<ApiQuoteDetail>(apiPath`/quotes/${id}/policy`, { method: 'POST', body: { policy_id: policyId } })
 }

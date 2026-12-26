@@ -2,17 +2,16 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { TopBar, PageSkeleton } from "@/components/layout"
+import { PageSkeleton } from "@/components/layout"
 import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuPlus, LuSearch, LuShieldAlert, LuWallet, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, requireSession } from "@/lib/api/client"
+import { errorMessage } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     CLAIM_STATUS_LABELS, CLAIM_STATUSES, getClaimSummary, getClaims,
     type ApiClaim, type ClaimSummary,
 } from "@/lib/api/claims"
-import { fmtIDR, fmtIDRCompact } from "@/lib/format"
+import { fmtIDR, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { ClaimStatusBadge, RegisterClaimDialog } from "@/components/claims"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -33,10 +32,6 @@ function useDebounced<T>(value: T, ms = 350): T {
         return () => clearTimeout(t)
     }, [value, ms])
     return debounced
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 function StatCard({ icon, label, value, sub, tone, onClick }: {
@@ -88,10 +83,8 @@ export default function ClaimsPage() {
     useEffect(() => {
         let active = true
         async function check() {
-            const token = getAccessToken()
-            if (!token) { requireSession(); return }
             if (active) setChecked(true)
-            const list = await getInsurers(token).catch(() => [])
+            const list = await getInsurers().catch(() => [])
             if (active) setInsurers(list)
         }
         check()
@@ -99,10 +92,8 @@ export default function ClaimsPage() {
     }, [router])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getClaimSummary(token)
+        getClaimSummary()
             .then((s) => { if (!cancelled) { setSummary(s); setSummaryError(null) } })
             .catch((err: unknown) => { if (!cancelled) setSummaryError(errorMessage(err, "Data ringkasan klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
@@ -112,11 +103,9 @@ export default function ClaimsPage() {
     const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; total: number; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [search, status, insurerId, product, page, reloadKey].join("|")
         const controller = new AbortController()
-        getClaims(token, {
+        getClaims({
             params: search, status: status as ApiClaim["status"] | "open" | "", insurer_id: insurerId || undefined,
             product_type: product || undefined, page, limit: PAGE_SIZE, signal: controller.signal,
         })
@@ -142,12 +131,9 @@ export default function ClaimsPage() {
     if (!checked) return <PageSkeleton />
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Claims" />
-                </Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">
@@ -244,7 +230,7 @@ export default function ClaimsPage() {
                                                     </Table.Cell>
                                                     <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
                                                         <Text color="#1C2833" fontSize="14px">{c.cause}</Text>
-                                                        <Text color="#64748B" fontSize="13px">{fmtDate(c.date_of_loss)}</Text>
+                                                        <Text color="#64748B" fontSize="13px">{fmtDateID(c.date_of_loss)}</Text>
                                                     </Table.Cell>
                                                     <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
                                                         <Text color="#1C2833" fontSize="14px" fontWeight="medium">

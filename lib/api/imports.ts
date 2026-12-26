@@ -49,19 +49,19 @@ function importForm(file: File, dryRun: boolean): FormData {
 }
 
 // FormData: the client leaves Content-Type unset so the browser adds the multipart boundary.
-export async function previewImport(token: string, kind: ImportKind, file: File): Promise<ImportPreviewResult> {
+export async function previewImport(kind: ImportKind, file: File): Promise<ImportPreviewResult> {
     return apiFetch<ImportPreviewResult>(`/${kind}/import`, {
-        method: 'POST', token, body: importForm(file, true), errorMessage: 'Gagal memeriksa file',
+        method: 'POST', body: importForm(file, true), errorMessage: 'Gagal memeriksa file',
     })
 }
 
-export async function runImport(token: string, kind: ImportKind, file: File): Promise<ImportResult> {
+export async function runImport(kind: ImportKind, file: File): Promise<ImportResult> {
     return apiFetch<ImportResult>(`/${kind}/import`, {
-        method: 'POST', token, body: importForm(file, false), errorMessage: 'Import gagal',
+        method: 'POST', body: importForm(file, false), errorMessage: 'Import gagal',
     })
 }
 
-export async function downloadImportTemplate(token: string, kind: ImportKind, format: ImportTemplateFormat) {
-    return apiDownload(`/${kind}/import/template?format=${format}`, { token, errorMessage: 'Gagal mengunduh template' },
+export async function downloadImportTemplate(kind: ImportKind, format: ImportTemplateFormat) {
+    return apiDownload(`/${kind}/import/template?format=${format}`, { errorMessage: 'Gagal mengunduh template' },
         `template-import-${kind}.${format}`)
 }

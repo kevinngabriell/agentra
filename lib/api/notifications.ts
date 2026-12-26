@@ -23,14 +23,14 @@ export interface NotificationFeed {
     unread_count: number
 }
 
-export async function getNotifications(token: string, limit = 20, signal?: AbortSignal): Promise<NotificationFeed> {
-    return apiFetch<NotificationFeed>(withQuery('/notifications', new URLSearchParams({ limit: String(limit) })), { token, signal })
+export async function getNotifications(limit = 20, signal?: AbortSignal): Promise<NotificationFeed> {
+    return apiFetch<NotificationFeed>(withQuery('/notifications', new URLSearchParams({ limit: String(limit) })), { signal })
 }
 
-export async function markNotificationRead(token: string, id: string): Promise<void> {
-    await apiFetch(apiPath`/notifications/${id}/read`, { method: 'POST', token })
+export async function markNotificationRead(id: string): Promise<void> {
+    await apiFetch(apiPath`/notifications/${id}/read`, { method: 'POST' })
 }
 
-export async function markAllNotificationsRead(token: string): Promise<void> {
-    await apiFetch('/notifications/read-all', { method: 'POST', token })
+export async function markAllNotificationsRead(): Promise<void> {
+    await apiFetch('/notifications/read-all', { method: 'POST' })
 }

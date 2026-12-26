@@ -1,6 +1,5 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
 import {
   Avatar, Badge, Box, Button, ButtonGroup, Checkbox, Dialog, Flex, Grid, IconButton, Input,
   Pagination, Skeleton, Table, Text,
@@ -12,9 +11,8 @@ import {
   LuChevronLeft, LuChevronRight, LuFileStack, LuTrendingUp, LuTriangleAlert, LuSearch, LuX,
   LuShip, LuPlane, LuDownload, LuUpload,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client"
-import { daysUntilLocal, fmtDateID, getInitials } from "@/lib/format"
+import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
+import { daysUntilLocal, fmtDateID, getInitials, fmtIDR, fmtNumberID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import {
   getPolicies, exportPolicies,
@@ -51,14 +49,6 @@ function getPolicyStatus(p: ApiPolicy): PolicyStatus {
   if (daysLeft < 0) return "Sudah Berakhir"
   if (daysLeft <= 30 && p.renewal_status === "pending") return "Akan Berakhir"
   return "Aktif"
-}
-
-function formatDate(iso: string) {
-  return fmtDateID(iso)
-}
-
-function fmt(n: number | string) {
-  return "Rp " + Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
 }
 
 function getInsurerColor(name: string | undefined | null): string {
@@ -140,12 +130,10 @@ export default function Policies() {
   const [exportError, setExportError]         = useState<string | null>(null)
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) return
     setExporting(true)
     setExportError(null)
     try {
-      const { blob, filename } = await exportPolicies(token, {
+      const { blob, filename } = await exportPolicies({
         ...(exportMonth ? { month: exportMonth } : {}),
         ...(exportApplyFilters && debouncedSearch ? { search: debouncedSearch } : {}),
         ...(exportApplyFilters && productFilter ? { product_type: productFilter } : {}),
@@ -171,13 +159,11 @@ export default function Policies() {
   const queryKey = [page, debouncedSearch, productFilter, statusFilter, retryKey].join("|")
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
 
     const key = [page, debouncedSearch, productFilter, statusFilter, retryKey].join("|")
     const controller = new AbortController()
 
-    getPolicies(token, {
+    getPolicies({
       page,
       limit: PAGE_SIZE,
       search: debouncedSearch || undefined,
@@ -205,12 +191,9 @@ export default function Policies() {
   const isEmpty = !loading && !error && policies.length === 0
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Policies" />
-        </Box>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
@@ -295,8 +278,8 @@ export default function Policies() {
           {/* Stats */}
           <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="16px">
             {[
-              { Icon: LuFileStack,    label: "Total Polis",          value: loading ? "—" : total.toLocaleString(),      iconBg: "#EFF6FF", iconColor: "#1D4ED8" },
-              { Icon: LuTriangleAlert, label: "Hasil Pencarian",     value: loading ? "—" : total.toLocaleString(),      iconBg: "#FFF7ED", iconColor: "#F97316" },
+              { Icon: LuFileStack,    label: "Total Polis",          value: loading ? "—" : fmtNumberID(total),      iconBg: "#EFF6FF", iconColor: "#1D4ED8" },
+              { Icon: LuTriangleAlert, label: "Hasil Pencarian",     value: loading ? "—" : fmtNumberID(total),      iconBg: "#FFF7ED", iconColor: "#F97316" },
               { Icon: LuTrendingUp,  label: "Filter Dipakai",          value: [productFilter, statusFilter].filter(Boolean).length > 0 ? "Ya" : "Tidak", iconBg: "#F0FDF4", iconColor: "#16A34A" },
             ].map(({ Icon, label, value, iconBg, iconColor }) => (
               <Box key={label} minW="0" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="20px">
@@ -405,14 +388,14 @@ export default function Policies() {
 
                         {/* Premi */}
                         <Table.Cell px="20px" py="14px">
-                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmt(p.premium_amount)}</Text>
+                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmtIDR(Number(p.premium_amount))}</Text>
                         </Table.Cell>
 
                         {/* Periode */}
                         <Table.Cell px="20px" py="14px">
-                          <Text color="#64748B" fontSize="13px">{formatDate(p.coverage_start)}</Text>
+                          <Text color="#64748B" fontSize="13px">{fmtDateID(p.coverage_start)}</Text>
                           <Text color={endExpired ? "#DC2626" : "#64748B"} fontSize="13px">
-                            s/d {formatDate(p.coverage_end)}
+                            s/d {fmtDateID(p.coverage_end)}
                           </Text>
                         </Table.Cell>
 
@@ -443,7 +426,7 @@ export default function Policies() {
             {/* Pagination */}
             {!loading && !error && policies.length > 0 && (
               <Flex px="20px" py="14px" justify="space-between" align="center" borderTop="1px solid" borderColor="#E2E8F0">
-                <Text color="#64748B" fontSize="14px">Menampilkan {start}–{end} dari {total.toLocaleString()} Polis</Text>
+                <Text color="#64748B" fontSize="14px">Menampilkan {start}–{end} dari {fmtNumberID(total)} Polis</Text>
                 <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} onPageChange={(e) => setPage(e.page)}>
                   <ButtonGroup variant="ghost" size="sm" gap="2px">
                     <Pagination.PrevTrigger asChild>

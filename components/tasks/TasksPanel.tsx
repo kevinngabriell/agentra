@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuListChecks, LuPlus } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { deleteTask, getTasks, setTaskDone, type ApiTask } from "@/lib/api/tasks"
 import { errorMessage } from "@/lib/api/client"
 import { TaskDialog, type TaskLink } from "./TaskDialog"
@@ -24,13 +23,11 @@ export function TasksPanel({ link }: { link: TaskLink }) {
     const [result, setResult] = useState<{ key: string; open: ApiTask[]; done: ApiTask[]; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const scope = { customer_id, policy_id, claim_id }
         let cancelled = false
         Promise.all([
-            getTasks(token, { ...scope, status: "open", limit: 100 }),
-            getTasks(token, { ...scope, status: "done", limit: 10 }),
+            getTasks({ ...scope, status: "open", limit: 100 }),
+            getTasks({ ...scope, status: "done", limit: 10 }),
         ])
             .then(([open, done]) => { if (!cancelled) setResult({ key, open: open.items, done: done.items, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setResult({ key, open: [], done: [], error: errorMessage(err, "Data tugas belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
@@ -42,22 +39,18 @@ export function TasksPanel({ link }: { link: TaskLink }) {
     const done = loading ? [] : result?.done ?? []
 
     async function toggle(t: ApiTask) {
-        const token = getAccessToken()
-        if (!token) return
         if (busyIds.has(t.task_id)) return
         setActionError(null)
         setBusyIds((prev) => new Set(prev).add(t.task_id))
-        try { await setTaskDone(token, t.task_id, t.status === "open"); setReloadKey((k) => k + 1) }
+        try { await setTaskDone(t.task_id, t.status === "open"); setReloadKey((k) => k + 1) }
         catch (err: unknown) { setActionError(errorMessage(err, "Gagal memperbarui tugas")) }
         finally { setBusyIds((prev) => { const next = new Set(prev); next.delete(t.task_id); return next }) }
     }
 
     async function remove(t: ApiTask) {
-        const token = getAccessToken()
-        if (!token) return
         if (!(await confirm({ title: `Hapus tugas "${t.title}"?`, confirmLabel: "Hapus", danger: true }))) return
         setActionError(null)
-        try { await deleteTask(token, t.task_id); setReloadKey((k) => k + 1) }
+        try { await deleteTask(t.task_id); setReloadKey((k) => k + 1) }
         catch (err: unknown) { setActionError(errorMessage(err, "Gagal menghapus tugas")) }
     }
 

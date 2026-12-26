@@ -14,6 +14,8 @@ import { FaShieldAlt } from "react-icons/fa"
 import { FiCheck, FiEye, FiEyeOff, FiLock, FiShield, FiZap, FiMessageCircle } from "react-icons/fi"
 import { MdSupportAgent } from "react-icons/md"
 import { RegisterAgent } from "@/lib/auth/auth"
+import { TERMS_VERSION } from "@/lib/legal"
+import { SUPPORT_EMAIL } from "../seo"
 import { getWilayahProvinces, getWilayahCities, type ApiWilayahProvince, type ApiWilayahCity } from "@/lib/api/master-wilayah"
 import { getPlans, formatPlanPrice, formatBillingCycle, type Plan } from "@/lib/plans/plans"
 
@@ -250,7 +252,7 @@ function Step2Form({
   useEffect(() => {
     if (!provinceCode) return
     let active = true
-    getWilayahCities(undefined, provinceCode)
+    getWilayahCities(provinceCode)
       .then((list) => { if (active) setCityLevel({ parent: provinceCode, list }) })
       .catch(() => { if (active) setCityLevel({ parent: provinceCode, list: [] }) })
     return () => { active = false }
@@ -570,7 +572,7 @@ function PageFooter() {
             Hubungi Kami
           </Text>
           <Text fontSize="13px" color="#5D6D7E" mb="16px">
-            kevin@getmovira.com
+            {SUPPORT_EMAIL}
           </Text>
           <Flex gap="8px">
             <Button
@@ -605,7 +607,7 @@ function PageFooter() {
               color="#5D6D7E"
               _hover={{ borderColor: "#0D1B3E", color: "#0D1B3E" }}
             >
-              <a href="mailto:kevin@getmovira.com" aria-label="Kirim email ke kevin@getmovira.com">
+              <a href={`mailto:${SUPPORT_EMAIL}`} aria-label={`Kirim email ke ${SUPPORT_EMAIL}`}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                 <polyline points="22,6 12,13 2,6" />
@@ -626,7 +628,6 @@ function PageFooter() {
 }
 
 // Bump when /terms or /privacy change materially; sent with the registration as proof of what was accepted.
-const TERMS_VERSION = "2026-12-23"
 
 export default function Register() {
   const router = useRouter()
@@ -733,7 +734,6 @@ export default function Register() {
         city: formData.city.trim(),
         plan: planToUse?.plan_id ?? "",
         terms_version: TERMS_VERSION,
-        terms_accepted_at: new Date().toISOString(),
       })
       setRegistered(true)
       const emailForOtp = formData.email.trim().toLowerCase()

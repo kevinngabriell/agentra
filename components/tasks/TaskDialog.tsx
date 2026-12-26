@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Input, Textarea } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { createTask, updateTask, type ApiTask, type TaskInput } from "@/lib/api/tasks"
 import { errorMessage } from "@/lib/api/client"
 import { localISODate } from "@/lib/format"
@@ -31,8 +30,6 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
     const [error, setError]   = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!title.trim()) { setError("Judul tugas wajib diisi"); return }
         if (!due) { setError("Tanggal jatuh tempo wajib diisi"); return }
         const data: TaskInput = {
@@ -44,8 +41,8 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
         setSaving(true)
         setError(null)
         try {
-            if (task) await updateTask(token, task.task_id, data)
-            else await createTask(token, data)
+            if (task) await updateTask(task.task_id, data)
+            else await createTask(data)
             onSaved()
         } catch (err: unknown) {
             setError(errorMessage(err, "Gagal menyimpan tugas"))

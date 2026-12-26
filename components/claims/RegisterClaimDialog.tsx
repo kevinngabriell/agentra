@@ -4,13 +4,12 @@ import { useEffect, useState } from "react"
 import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { CAUSE_SUGGESTIONS_BY_GROUP, claimProductGroup, createClaim, getDeductiblePreview, type ApiClaim, type DeductiblePreview } from "@/lib/api/claims"
 import { getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers"
 import { COVERAGE_TYPE_LABELS, getCoverages, getPolicyDetail, type ApiCoverageItem, type ApiCoverageType } from "@/lib/api/policies"
 import { useProductCatalog } from "@/lib/hooks/useProductCatalog"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtMonthYearID } from "@/lib/format"
 import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput, Required } from "./fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
@@ -60,10 +59,8 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     const customerId = pickedCustomer?.id
     useEffect(() => {
         if (policy || !customerId) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getCustomerPolicies(token, customerId, { limit: 50 })
+        getCustomerPolicies(customerId, { limit: 50 })
             .then((res) => { if (!cancelled) setPolicies({ customerId, list: res.data ?? [] }) })
             .catch(() => { if (!cancelled) setPolicies({ customerId, list: [] }) })
         return () => { cancelled = true }
@@ -77,20 +74,18 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     const chosenId = chosen?.policy_id ?? ""
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !chosenId) return
+        if (!chosenId) return
         let cancelled = false
-        Promise.all([getPolicyDetail(token, chosenId), getCoverages(token, chosenId).catch(() => ({ items: [] as ApiCoverageItem[] }))])
+        Promise.all([getPolicyDetail(chosenId), getCoverages(chosenId).catch(() => ({ items: [] as ApiCoverageItem[] }))])
             .then(([p, c]) => { if (!cancelled) { setPolInfo({ id: chosenId, product_type: p.product_type, items: c.items ?? [] }); setCoverageId("") } })
             .catch(() => {})
         return () => { cancelled = true }
     }, [chosenId])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !chosenId) return
+        if (!chosenId) return
         const t = setTimeout(() => {
-            getDeductiblePreview(token, chosenId, coverageId || null, Number(estimated || 0)).then(setDedPreview).catch(() => setDedPreview(null))
+            getDeductiblePreview(chosenId, coverageId || null, Number(estimated || 0)).then(setDedPreview).catch(() => setDedPreview(null))
         }, 300)
         return () => clearTimeout(t)
     }, [chosenId, coverageId, estimated])
@@ -102,7 +97,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     const policyOptions = (policies?.customerId === customerId ? policies?.list ?? [] : []).map((p) => ({
         value: p.policy_id,
         disabled: p.renewal_status === "cancelled",
-        label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · ${fmtMonth(p.coverage_start)} – ${fmtMonth(p.coverage_end)}${p.renewal_status === "cancelled" ? " (dibatalkan)" : ""}`,
+        label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · ${fmtMonthYearID(p.coverage_start)} – ${fmtMonthYearID(p.coverage_end)}${p.renewal_status === "cancelled" ? " (dibatalkan)" : ""}`,
     }))
 
     async function handleSubmit() {
@@ -114,12 +109,10 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
         if (dateOfLoss > today) { setError("Tanggal kejadian tidak boleh di masa depan."); return }
         if (!cause.trim()) { setError("Penyebab kerugian wajib diisi."); return }
         if (reportedDate < dateOfLoss) { setError("Tanggal lapor tidak boleh sebelum tanggal kejadian."); return }
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
-            const claim = await createClaim(token, {
+            const claim = await createClaim({
                 policy_id: chosen.policy_id,
                 date_of_loss: dateOfLoss,
                 reported_date: reportedDate,
@@ -289,6 +282,3 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     )
 }
 
-function fmtMonth(iso: string): string {
-    return new Date(iso).toLocaleDateString("id-ID", { month: "short", year: "numeric" })
-}

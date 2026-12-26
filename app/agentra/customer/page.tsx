@@ -1,9 +1,7 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
-import { getAccessToken } from "@/lib/auth/session";
 import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type ApiCustomerStatus, type ApiCustomerType } from "@/lib/api/customers";
-import { ApiError, errorMessage, errorStatus, saveBlob, requireSession } from "@/lib/api/client";
+import { ApiError, errorMessage, errorStatus, saveBlob } from "@/lib/api/client";
 import { getInitials, maskId, maskPhone, maskEmail } from "@/lib/format";
 import {
   Avatar,
@@ -141,13 +139,11 @@ export default function Customer() {
   const queryKey = [debouncedQuery, filterType, filterStatus, page, retryKey].join("|")
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
 
     const key = [debouncedQuery, filterType, filterStatus, page, retryKey].join("|")
     const controller = new AbortController()
 
-    getCustomers(token, {
+    getCustomers({
       params: debouncedQuery || undefined,
       customer_type: filterType || undefined,
       status: filterStatus || undefined,
@@ -172,12 +168,10 @@ export default function Customer() {
 
   async function handleDelete() {
     if (!customerToDelete) return
-    const token = getAccessToken()
-    if (!token) return
     setDeleting(true)
     setDeleteErrorMsg("")
     try {
-      await deleteCustomer(token, customerToDelete.customer_id)
+      await deleteCustomer(customerToDelete.customer_id)
       setCustomerToDelete(null)
       // Reload so pagination stays correct (e.g. deleting the last row of a page).
       if (customers.length === 1 && page > 1) setPage(page - 1)
@@ -198,12 +192,10 @@ export default function Customer() {
   }
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) { requireSession(); return }
     setExporting(true)
     setExportErrorMsg("")
     try {
-      const { blob, filename } = await exportCustomers(token, {
+      const { blob, filename } = await exportCustomers({
         params: debouncedQuery || undefined,
         customer_type: filterType || undefined,
         status: filterStatus || undefined,
@@ -236,12 +228,9 @@ export default function Customer() {
   }
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Customer" />
-        </Box>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column">
           {/* Heading */}

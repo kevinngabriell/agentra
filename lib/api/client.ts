@@ -1,5 +1,4 @@
-import { getAccessToken, getRefreshToken, saveTokens, clearTokens, isTokenExpired, wasPersisted, onSessionEndedElsewhere } from "@/lib/auth/session"
-import { RefreshToken } from "@/lib/auth/auth"
+import { getAccessToken, requestAccessToken, saveAccessToken, isOtherAccount, endServerSession, clearTokens, isTokenExpired, onSessionEndedElsewhere } from "@/lib/auth/session"
 import { ApiError, NETWORK_ERROR, errorFromBody, rawFetch, safeParse, translateApiMessage, unwrapList } from "./http"
 
 export { ApiError, translateApiMessage, unwrapList }
@@ -45,33 +44,26 @@ export function withQuery(path: string, qs: URLSearchParams): string {
   return q ? `${path}?${q}` : path
 }
 
-// Refresh tokens may be rotated on use, so several requests refreshing in parallel would invalidate
-// each other and log the user out. Callers in this tab share one in-flight refresh, and
-// navigator.locks serialises it across tabs (FI-17): the tab that waits re-reads storage and
-// reuses the token the winner saved instead of calling the API with a rotated-out refresh token.
+// Refresh tokens rotate on use, so several requests refreshing in parallel would look like a replay.
+// Callers in this tab share one in-flight refresh, and navigator.locks serialises it across tabs
+// (FI-17), so each tab sends the cookie the previous one left behind.
 let refreshInFlight: Promise<string | null> | null = null
 
 async function doRefresh(stale?: string): Promise<string | null> {
-  const usedRt = getRefreshToken()
-  if (!usedRt) return null
   const current = getAccessToken()
   if (current && current !== stale && !isTokenExpired(current)) return current
+  let fresh: string | null
   try {
-    const fresh = await RefreshToken(usedRt)
-    saveTokens(fresh.access_token, fresh.refresh_token, wasPersisted())
-    return fresh.access_token
-  } catch (err) {
-    const status = errorStatus(err)
+    fresh = await requestAccessToken()
+  } catch {
     // Only a definitive rejection ends the session; a network blip or 5xx must not log the user out.
-    if (status === 400 || status === 401 || status === 403) {
-      // Another tab may have rotated the token meanwhile: that session is still alive.
-      const rt = getRefreshToken()
-      const at = getAccessToken()
-      if (rt && rt !== usedRt && at && !isTokenExpired(at)) return at
-      return null
-    }
     throw new ApiError(NETWORK_ERROR, 0)
   }
+  if (!fresh) return null
+  // Another tab signed in as someone else: this page still shows the old account's data, so reload.
+  if (isOtherAccount(fresh)) window.location.assign("/agentra/dashboard")
+  saveAccessToken(fresh)
+  return fresh
 }
 
 function refreshAccessToken(stale?: string): Promise<string | null> {
@@ -86,11 +78,11 @@ function refreshAccessToken(stale?: string): Promise<string | null> {
   return refreshInFlight
 }
 
-async function getValidToken(hint?: string | null): Promise<string | null> {
-  const at = getAccessToken() ?? hint ?? null
-  if (!at) return null
-  if (!isTokenExpired(at)) return at
-  return refreshAccessToken(at)
+async function getValidToken(): Promise<string | null> {
+  const at = getAccessToken()
+  if (at && !isTokenExpired(at)) return at
+  // Nothing in memory after a reload: the refresh cookie brings the session back.
+  return refreshAccessToken(at ?? undefined)
 }
 
 let redirecting = false
@@ -102,23 +94,44 @@ if (typeof window !== "undefined") {
   // Logout/expiry in another tab: leave here too instead of failing on the next request (FI-07).
   onSessionEndedElsewhere(() => {
     if (window.location.pathname.startsWith("/agentra")) {
-      clearTokens(false)
-      endSession()
+      redirectToLogin()
     }
   })
 }
 
-function endSession(): ApiError {
-  clearTokens()
+function redirectToLogin() {
+  clearTokens(false)
   if (typeof window !== "undefined" && !redirecting && !window.location.pathname.startsWith("/login")) {
     redirecting = true
     const from = window.location.pathname + window.location.search
     window.location.assign(`/login?from=${encodeURIComponent(from)}`)
   }
+}
+
+// Also drops the refresh cookie: a session the API no longer accepts must not be revived by /login.
+function endSession(): ApiError {
+  endServerSession().catch(() => {})
+  clearTokens()
+  redirectToLogin()
   return new ApiError(SESSION_EXPIRED, 401)
 }
 
-/** For route guards: sends the user to /login?from=<current page> (FI-08). */
+/**
+ * For route guards: resolves true once an access token is in memory, otherwise sends the user to
+ * /login?from=<current page> (FI-08). Rejects when the server can't be reached.
+ */
+export async function ensureSession(): Promise<boolean> {
+  if (await getValidToken()) return true
+  endSession()
+  return false
+}
+
+/** Like ensureSession, but stays put when there is no session (the login page). */
+export async function restoreSession(): Promise<boolean> {
+  return (await getValidToken().catch(() => null)) !== null
+}
+
+/** Synchronous guard for pages rendered inside the /agentra layout, where the session is already loaded. */
 export function requireSession(): boolean {
   if (getAccessToken()) return true
   endSession()
@@ -129,8 +142,6 @@ export interface ApiRequestOptions {
   method?: string
   /** Plain objects are sent as JSON; FormData is passed through untouched. */
   body?: unknown
-  /** Token the caller already holds; the stored (possibly refreshed) token takes precedence. */
-  token?: string | null
   signal?: AbortSignal
   headers?: Record<string, string>
   /** Message used when the API returns an error without one. */
@@ -142,7 +153,7 @@ export interface ApiRequestOptions {
  * Use for non-JSON payloads (file exports); everything else should use apiFetch.
  */
 export async function apiRequest(path: string, opts: ApiRequestOptions = {}): Promise<Response> {
-  const token = await getValidToken(opts.token)
+  const token = await getValidToken()
   if (!token) throw endSession()
 
   const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData

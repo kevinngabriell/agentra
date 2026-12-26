@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from "react"
 import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     CLAIM_CHANNEL_LABELS, CLAIM_STATUS_LABELS, CLAIM_TRANSITIONS, addClaimEvent, changeClaimStatus, updateClaim,
@@ -57,17 +56,15 @@ function Field({ label, required, children }: { label: string; required?: boolea
     )
 }
 
-/** Runs `action` with the token, then closes; shared save/err handling for the three dialogs. */
+/** Runs `action`, then closes; shared save/err handling for the three dialogs. */
 function useSubmit(onClose: () => void) {
     const [saving, setSaving] = useState(false)
     const [error, setError]   = useState<string | null>(null)
-    async function run(fallback: string, action: (token: string) => Promise<unknown>) {
-        const token = getAccessToken()
-        if (!token) return
+    async function run(fallback: string, action: () => Promise<unknown>) {
         setSaving(true)
         setError(null)
         try {
-            await action(token)
+            await action()
             onClose()
         } catch (err) {
             setError(errorMessage(err, fallback))
@@ -121,7 +118,7 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
             payload.settlement_amount = Number(settlement)
             payload.payment_date = paymentDate
         }
-        run("Gagal mengubah status klaim", async (token) => { await changeClaimStatus(token, claim.claim_id, payload); onChanged() })
+        run("Gagal mengubah status klaim", async () => { await changeClaimStatus(claim.claim_id, payload); onChanged() })
     }
 
     return (
@@ -210,8 +207,8 @@ export function ClaimFollowUpDialog({ claim, onClose, onChanged }: { claim: ApiC
 
     function submit() {
         if (!text.trim()) { setError("Isi catatan wajib diisi."); return }
-        run("Gagal menyimpan follow-up", async (token) => {
-            await addClaimEvent(token, claim.claim_id, {
+        run("Gagal menyimpan follow-up", async () => {
+            await addClaimEvent(claim.claim_id, {
                 event_type: kind, description: text.trim(),
                 channel: kind === "followup" ? channel : undefined, event_date: date,
             })
@@ -268,7 +265,7 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
             insurer_claim_number: insurerRef.trim(), surveyor_name: surveyor.trim(), survey_date: surveyDate || null,
         }
         if (claim.status === "approved" && approved) payload.approved_amount = Number(approved)
-        run("Gagal menyimpan perubahan", async (token) => { await updateClaim(token, claim.claim_id, payload); onChanged() })
+        run("Gagal menyimpan perubahan", async () => { await updateClaim(claim.claim_id, payload); onChanged() })
     }
 
     return (

@@ -5,10 +5,9 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuPlus, LuShieldAlert } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { getClaimStats, getClaims, type ApiClaim, type ClaimStats } from "@/lib/api/claims"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtNumberID, fmtDateID } from "@/lib/format"
 import { ClaimStatusBadge } from "./ClaimStatusBadge"
 import { RegisterClaimDialog } from "./RegisterClaimDialog"
 
@@ -19,10 +18,6 @@ export interface ClaimsPanelProps {
     customer?: { id: string; name: string }
     /** Called after a claim was registered (e.g. to refresh a policy timeline). */
     onChanged?: () => void
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 /** Ratio colour: under 40% is healthy, over 70% is a renewal risk. */
@@ -52,13 +47,11 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
     const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; stats: ClaimStats | null; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = `${policyId ?? ""}|${customerId ?? ""}|${reloadKey}`
         let cancelled = false
         Promise.all([
-            getClaims(token, { policy_id: policyId, customer_id: policyId ? undefined : customerId, limit: 50 }),
-            getClaimStats(token, policyId ? { policy_id: policyId } : { customer_id: customerId }),
+            getClaims({ policy_id: policyId, customer_id: policyId ? undefined : customerId, limit: 50 }),
+            getClaimStats(policyId ? { policy_id: policyId } : { customer_id: customerId }),
         ])
             .then(([claims, stats]) => { if (!cancelled) setResult({ key, claims: claims.data ?? [], stats, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setResult({ key, claims: [], stats: null, error: errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
@@ -89,7 +82,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
 
             {stats && stats.claim_count > 0 && (
                 <Flex px="24px" pb="16px" gap="10px" flexWrap="wrap">
-                    <Metric label="Rasio Klaim" value={stats.claim_ratio === null ? "-" : `${stats.claim_ratio.toLocaleString("id-ID")}%`}
+                    <Metric label="Rasio Klaim" value={stats.claim_ratio === null ? "-" : `${fmtNumberID(stats.claim_ratio)}%`}
                         tone={stats.claim_ratio === null ? undefined : ratioTone(stats.claim_ratio)} />
                     <Metric label="Total Premi" value={fmtIDR(stats.premium_total)} />
                     <Metric label="Klaim Disetujui / Dibayar" value={fmtIDR(stats.incurred_total)} />
@@ -119,7 +112,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
                             <Flex flexDir="column" minW="0" flex="1">
                                 <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{c.claim_number} · {c.cause}</Text>
                                 <Text color="#64748B" fontSize="13px" truncate>
-                                    {fmtDate(c.date_of_loss)}{policy ? "" : ` · ${c.policy_number}`}
+                                    {fmtDateID(c.date_of_loss)}{policy ? "" : ` · ${c.policy_number}`}
                                     {c.insurer_short_name ? ` · ${c.insurer_short_name}` : ""}
                                 </Text>
                             </Flex>

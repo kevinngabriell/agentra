@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuCircleAlert, LuCircleCheck, LuFolderOpen, LuUpload } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     getCustomerKyc, getDocuments,
@@ -40,13 +39,11 @@ export function DocumentsPanel({ customer, policy, onChanged, refreshKey = 0 }: 
     const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; kyc: ApiCustomerKyc | null; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = `${customerId ?? ""}|${policyId ?? ""}|${reloadKey}|${refreshKey}`
         let cancelled = false
         Promise.all([
-            getDocuments(token, { customer_id: policyId ? undefined : customerId, policy_id: policyId, status: "all", limit: 50 }),
-            customerId && !policyId ? getCustomerKyc(token, customerId) : Promise.resolve(null),
+            getDocuments({ customer_id: policyId ? undefined : customerId, policy_id: policyId, status: "all", limit: 50 }),
+            customerId && !policyId ? getCustomerKyc(customerId) : Promise.resolve(null),
         ])
             .then(([docs, kyc]) => { if (!cancelled) setResult({ key, docs: docs.data ?? [], kyc, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setResult({ key, docs: [], kyc: null, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })

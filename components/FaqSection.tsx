@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_WHATSAPP_DISPLAY } from "../app/seo"
 import { Box, VStack, Text, Heading } from "@chakra-ui/react"
 import { LuChevronDown } from "react-icons/lu"
 import Link from "next/link"
@@ -44,7 +45,7 @@ export const FAQ_ITEMS: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Siapa yang membuat Agentra?",
     answer:
-      "Agentra dibuat oleh Movira, software house di Tangerang. Saat ini Agentra dipakai oleh seorang agen asuransi umum. Pertanyaan bisa dikirim ke kevin@getmovira.com atau WhatsApp +62 811-4411-307.",
+      `Agentra dibuat oleh Movira, software house di Tangerang. Saat ini Agentra dipakai oleh seorang agen asuransi umum. Pertanyaan bisa dikirim ke ${SUPPORT_EMAIL} atau WhatsApp ${SUPPORT_WHATSAPP_DISPLAY}.`,
   },
 ]
 

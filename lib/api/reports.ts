@@ -20,6 +20,9 @@ export interface Report {
     columns: ReportColumn[]
     rows: Record<string, string | number | null>[]
     totals?: Record<string, number>
+    /** rows is capped on screen; totals and the Excel file cover all total_rows. */
+    total_rows?: number
+    truncated?: boolean
 }
 
 export interface ReportParams {
@@ -42,11 +45,11 @@ function toQuery(params: ReportParams, extra?: Record<string, string>): URLSearc
     return qs
 }
 
-export async function getReport(token: string, key: ReportKey, params: ReportParams = {}, signal?: AbortSignal): Promise<Report> {
-    return apiFetch<Report>(withQuery(`/reports/${key}`, toQuery(params)), { token, signal })
+export async function getReport(key: ReportKey, params: ReportParams = {}, signal?: AbortSignal): Promise<Report> {
+    return apiFetch<Report>(withQuery(`/reports/${key}`, toQuery(params)), { signal })
 }
 
 /** Excel download of the same report, with the same filters. */
-export async function exportReport(token: string, key: ReportKey, params: ReportParams = {}) {
-    return apiDownload(withQuery(`/reports/${key}`, toQuery(params, { format: 'xlsx' })), { token, errorMessage: 'Gagal mengekspor laporan' }, `laporan-${key}.xlsx`)
+export async function exportReport(key: ReportKey, params: ReportParams = {}) {
+    return apiDownload(withQuery(`/reports/${key}`, toQuery(params, { format: 'xlsx' })), { errorMessage: 'Gagal mengekspor laporan' }, `laporan-${key}.xlsx`)
 }

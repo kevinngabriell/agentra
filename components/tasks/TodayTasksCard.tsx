@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Badge, Box, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuListChecks } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { getTasks, setTaskDone, type ApiTask } from "@/lib/api/tasks"
 import { errorMessage } from "@/lib/api/client"
 import { TaskRow } from "./TaskRow"
@@ -16,10 +15,8 @@ export function TodayTasksCard() {
     const [result, setResult] = useState<{ key: number; items: ApiTask[]; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getTasks(token, { status: "open", due: "today_overdue", limit: 8 })
+        getTasks({ status: "open", due: "today_overdue", limit: 8 })
             .then((r) => { if (!cancelled) setResult({ key: reloadKey, items: r.items, error: null }) })
             .catch((err: unknown) => { if (!cancelled) setResult({ key: reloadKey, items: [], error: errorMessage(err, "Data tugas belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
@@ -29,10 +26,8 @@ export function TodayTasksCard() {
     const items = loading ? [] : result?.items ?? []
 
     async function complete(t: ApiTask) {
-        const token = getAccessToken()
-        if (!token) return
         setError(null)
-        try { await setTaskDone(token, t.task_id, true); setReloadKey((k) => k + 1) }
+        try { await setTaskDone(t.task_id, true); setReloadKey((k) => k + 1) }
         catch (err: unknown) { setError(errorMessage(err, "Gagal memperbarui tugas")) }
     }
 

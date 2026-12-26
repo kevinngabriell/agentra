@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Box, Text, Textarea } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import {
     TEMPLATE_TYPE_LABELS, getMessageTemplates, previewMessage, sendMessage,
@@ -33,9 +32,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     const picked = useRef(false)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getMessageTemplates(token)
+        getMessageTemplates()
             .then((r) => {
                 const usable = r.data.filter((t) => t.template_type !== "birthday" && t.template_type !== "holiday")
                 setTemplates(usable)
@@ -61,12 +58,10 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     })
 
     async function doPreview() {
-        const token = getAccessToken()
-        if (!token) return
         if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
         setBusy(true); setError(null)
         try {
-            const r = await previewMessage(token, draft())
+            const r = await previewMessage(draft())
             setPreview(r.message)
             if (!r.has_whatsapp) setError("Nasabah belum punya nomor WhatsApp yang valid.")
         } catch (err) {
@@ -77,12 +72,10 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
         setSaving(true); setError(null)
         try {
-            await sendMessage(token, draft())
+            await sendMessage(draft())
             onSent()
         } catch (err) {
             setError(errorMessage(err, "Gagal mengirim WhatsApp"))

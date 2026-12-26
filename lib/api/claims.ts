@@ -215,13 +215,13 @@ export interface ClaimListParams {
     signal?: AbortSignal
 }
 
-export async function getClaims(token: string, filters: ClaimListParams = {}): Promise<ClaimsListResponse> {
+export async function getClaims(filters: ClaimListParams = {}): Promise<ClaimsListResponse> {
     const qs = new URLSearchParams()
     for (const key of ['status', 'insurer_id', 'product_type', 'customer_id', 'policy_id', 'params', 'page', 'limit'] as const) {
         const v = filters[key]
         if (v !== undefined && v !== '') qs.set(key, String(v))
     }
-    return apiFetch<ClaimsListResponse>(withQuery('/claims', qs), { token, signal: filters.signal })
+    return apiFetch<ClaimsListResponse>(withQuery('/claims', qs), { signal: filters.signal })
 }
 
 export interface ClaimSummary {
@@ -234,8 +234,8 @@ export interface ClaimSummary {
     paid_total: number
 }
 
-export async function getClaimSummary(token: string): Promise<ClaimSummary> {
-    return apiFetch<ClaimSummary>('/claims/summary', { token })
+export async function getClaimSummary(): Promise<ClaimSummary> {
+    return apiFetch<ClaimSummary>('/claims/summary')
 }
 
 export interface ClaimStats {
@@ -253,15 +253,15 @@ export interface ClaimStats {
     last_claim_date: string | null
 }
 
-export async function getClaimStats(token: string, scope: { customer_id?: string; policy_id?: string }): Promise<ClaimStats> {
+export async function getClaimStats(scope: { customer_id?: string; policy_id?: string }): Promise<ClaimStats> {
     const qs = new URLSearchParams()
     if (scope.customer_id) qs.set('customer_id', scope.customer_id)
     if (scope.policy_id) qs.set('policy_id', scope.policy_id)
-    return apiFetch<ClaimStats>(withQuery('/claims/stats', qs), { token })
+    return apiFetch<ClaimStats>(withQuery('/claims/stats', qs))
 }
 
-export async function getClaimDetail(token: string, claimId: string): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}`, { token })
+export async function getClaimDetail(claimId: string): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}`)
 }
 
 /** Fields added in v2.1.0, accepted on create and update. */
@@ -303,8 +303,8 @@ export interface CreateClaimPayload extends ClaimExtraFields {
     insurer_claim_number?: string
 }
 
-export async function createClaim(token: string, payload: CreateClaimPayload): Promise<ApiClaim> {
-    return apiFetch<ApiClaim>('/claims', { method: 'POST', body: payload, token, errorMessage: 'Gagal mendaftarkan klaim' })
+export async function createClaim(payload: CreateClaimPayload): Promise<ApiClaim> {
+    return apiFetch<ApiClaim>('/claims', { method: 'POST', body: payload, errorMessage: 'Gagal mendaftarkan klaim' })
 }
 
 export interface UpdateClaimPayload extends ClaimExtraFields {
@@ -321,8 +321,8 @@ export interface UpdateClaimPayload extends ClaimExtraFields {
     approved_amount?: number
 }
 
-export async function updateClaim(token: string, claimId: string, payload: UpdateClaimPayload): Promise<ApiClaim> {
-    return apiFetch<ApiClaim>(apiPath`/claims/${claimId}`, { method: 'PUT', body: payload, token })
+export async function updateClaim(claimId: string, payload: UpdateClaimPayload): Promise<ApiClaim> {
+    return apiFetch<ApiClaim>(apiPath`/claims/${claimId}`, { method: 'PUT', body: payload })
 }
 
 export interface ChangeClaimStatusPayload {
@@ -338,8 +338,8 @@ export interface ChangeClaimStatusPayload {
     payment_date?: string
 }
 
-export async function changeClaimStatus(token: string, claimId: string, payload: ChangeClaimStatusPayload): Promise<ApiClaim> {
-    return apiFetch<ApiClaim>(apiPath`/claims/${claimId}/status`, { method: 'PUT', body: payload, token })
+export async function changeClaimStatus(claimId: string, payload: ChangeClaimStatusPayload): Promise<ApiClaim> {
+    return apiFetch<ApiClaim>(apiPath`/claims/${claimId}/status`, { method: 'PUT', body: payload })
 }
 
 export interface AddClaimEventPayload {
@@ -350,12 +350,12 @@ export interface AddClaimEventPayload {
 }
 
 /** Adds a follow-up or note; resolves to the refreshed claim. */
-export async function addClaimEvent(token: string, claimId: string, payload: AddClaimEventPayload): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/events`, { method: 'POST', body: payload, token })
+export async function addClaimEvent(claimId: string, payload: AddClaimEventPayload): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/events`, { method: 'POST', body: payload })
 }
 
-export async function deleteClaim(token: string, claimId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/claims/${claimId}`, { method: 'DELETE', token })
+export async function deleteClaim(claimId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/claims/${claimId}`, { method: 'DELETE' })
 }
 
 // ── [v2.1.0] Large-loss handling ─────────────────────────────────────────────
@@ -367,30 +367,30 @@ export interface DeductiblePreview {
     average_applies: boolean
 }
 
-export async function getDeductiblePreview(token: string, policyId: string, coverageId: string | null, estimatedLoss: number): Promise<DeductiblePreview> {
+export async function getDeductiblePreview(policyId: string, coverageId: string | null, estimatedLoss: number): Promise<DeductiblePreview> {
     const qs = new URLSearchParams({ policy_id: policyId, estimated_loss: String(estimatedLoss) })
     if (coverageId) qs.set('coverage_id', coverageId)
-    return apiFetch<DeductiblePreview>(withQuery('/claims/deductible-preview', qs), { token })
+    return apiFetch<DeductiblePreview>(withQuery('/claims/deductible-preview', qs))
 }
 
-export async function addClaimReserve(token: string, claimId: string, data: { reserve_date?: string; amount: number; source: ReserveSource; note?: string }): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/reserves`, { method: 'POST', token, body: data })
+export async function addClaimReserve(claimId: string, data: { reserve_date?: string; amount: number; source: ReserveSource; note?: string }): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/reserves`, { method: 'POST', body: data })
 }
 
-export async function addClaimPayment(token: string, claimId: string, data: { payment_date: string; amount: number; payment_type: 'interim' | 'final'; payer_name?: string; reference?: string; note?: string }): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/payments`, { method: 'POST', token, body: data })
+export async function addClaimPayment(claimId: string, data: { payment_date: string; amount: number; payment_type: 'interim' | 'final'; payer_name?: string; reference?: string; note?: string }): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/payments`, { method: 'POST', body: data })
 }
 
-export async function deleteClaimPayment(token: string, claimId: string, paymentId: string): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/payments/${paymentId}`, { method: 'DELETE', token })
+export async function deleteClaimPayment(claimId: string, paymentId: string): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/payments/${paymentId}`, { method: 'DELETE' })
 }
 
-export async function addClaimRecovery(token: string, claimId: string, data: { recovery_type: ClaimRecovery['recovery_type']; party?: string; amount: number; recovery_date?: string; returned_to_insured?: number; note?: string }): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/recoveries`, { method: 'POST', token, body: data })
+export async function addClaimRecovery(claimId: string, data: { recovery_type: ClaimRecovery['recovery_type']; party?: string; amount: number; recovery_date?: string; returned_to_insured?: number; note?: string }): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/recoveries`, { method: 'POST', body: data })
 }
 
-export async function deleteClaimRecovery(token: string, claimId: string, recoveryId: string): Promise<ApiClaimDetail> {
-    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/recoveries/${recoveryId}`, { method: 'DELETE', token })
+export async function deleteClaimRecovery(claimId: string, recoveryId: string): Promise<ApiClaimDetail> {
+    return apiFetch<ApiClaimDetail>(apiPath`/claims/${claimId}/recoveries/${recoveryId}`, { method: 'DELETE' })
 }
 
 /** Cause suggestions per line of business, so the right checklist comes up. */

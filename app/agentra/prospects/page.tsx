@@ -2,16 +2,15 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { TopBar, PageSkeleton } from "@/components/layout"
+import { PageSkeleton } from "@/components/layout"
 import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuChevronLeft, LuChevronRight, LuPlus, LuSearch, LuTarget, LuTrendingUp, LuUsers, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, requireSession } from "@/lib/api/client"
+import { errorMessage } from "@/lib/api/client"
 import {
     PROSPECT_STAGE_LABELS, PROSPECT_STAGES, getProspectSummary, getProspects,
     type ApiProspect, type ProspectSummary, type ProspectType,
 } from "@/lib/api/prospects"
-import { fmtIDR, fmtIDRCompact, maskEmail, maskPhone } from "@/lib/format"
+import { fmtIDR, fmtIDRCompact, maskEmail, maskPhone, daysUntilLocal } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { ProspectDialog, StageBadge, fmtDate } from "@/components/sales"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -59,11 +58,6 @@ function StatCard({ icon, label, value, sub, tone, onClick }: {
     )
 }
 
-function daysUntil(iso: string): number {
-    const today = new Date(); today.setHours(0, 0, 0, 0)
-    return Math.round((new Date(iso + "T00:00:00").getTime() - today.getTime()) / 86_400_000)
-}
-
 export default function ProspectsPage() {
     const productCatalog = useProductOptions()
     const router = useRouter()
@@ -84,7 +78,6 @@ export default function ProspectsPage() {
     useEffect(() => {
         let active = true
         async function check() {
-            if (!getAccessToken()) { requireSession(); return }
             if (active) setChecked(true)
         }
         check()
@@ -92,10 +85,8 @@ export default function ProspectsPage() {
     }, [router])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getProspectSummary(token)
+        getProspectSummary()
             .then((s) => { if (!cancelled) { setSummary(s); setSummaryError(null) } })
             .catch((err: unknown) => { if (!cancelled) setSummaryError(errorMessage(err, "Data ringkasan prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
@@ -105,10 +96,8 @@ export default function ProspectsPage() {
     const [result, setResult] = useState<{ key: string; rows: ApiProspect[]; total: number; error: string | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
-        getProspects(token, {
+        getProspects({
             prospect_type: tab, params: search, stage: stage as "open" | "", product_interest: product || undefined,
             expiring_within: expiry ? Number(expiry) : undefined, page, limit: PAGE_SIZE, signal: controller.signal,
         })
@@ -132,10 +121,9 @@ export default function ProspectsPage() {
     if (!checked) return <PageSkeleton />
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}><TopBar title="Prospects" /></Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">
@@ -217,7 +205,7 @@ export default function ProspectsPage() {
                                         </Table.Header>
                                         <Table.Body>
                                             {rows.map(p => {
-                                                const days = p.competitor_expiry ? daysUntil(p.competitor_expiry) : null
+                                                const days = p.competitor_expiry ? daysUntilLocal(p.competitor_expiry) : null
                                                 return (
                                                     <Table.Row key={p.prospect_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor="pointer" _hover={{ bg: "#F8FAFC" }}
                                                         onClick={() => router.push(`/agentra/prospects/${encodeURIComponent(p.prospect_id)}`)}>
@@ -247,7 +235,7 @@ export default function ProspectsPage() {
                                                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{productCatalog.label(p.product_interest)}</Table.Cell>
                                                                 <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.expected_premium ? fmtIDR(p.expected_premium) : "—"}</Table.Cell>
                                                                 <Table.Cell px="16px" py="10px" fontSize="14px" whiteSpace="nowrap"
-                                                                    color={p.follow_up_date && daysUntil(p.follow_up_date) < 0 && p.stage !== "won" && p.stage !== "lost" ? "#DC2626" : "#1C2833"}>
+                                                                    color={p.follow_up_date && daysUntilLocal(p.follow_up_date) < 0 && p.stage !== "won" && p.stage !== "lost" ? "#DC2626" : "#1C2833"}>
                                                                     {fmtDate(p.follow_up_date)}
                                                                 </Table.Cell>
                                                             </>

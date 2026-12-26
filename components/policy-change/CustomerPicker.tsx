@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { Box, Flex, Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { getCustomers, type ApiCustomer } from "@/lib/api/customers"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
@@ -18,12 +17,11 @@ export function CustomerPicker({ value, selectedName, onChange }: {
 
     useEffect(() => {
         const q = query.trim()
-        const token = getAccessToken()
-        if (q.length < 2 || !token) return
+        if (q.length < 2) return
         const ctrl = new AbortController()
         const timer = window.setTimeout(() => {
             setLoading(true)
-            getCustomers(token, { params: q, limit: 8, signal: ctrl.signal })
+            getCustomers({ params: q, limit: 8, signal: ctrl.signal })
                 .then(r => setResults(r.data ?? []))
                 .catch(() => { /* aborted or offline: keep the previous list */ })
                 .finally(() => setLoading(false))

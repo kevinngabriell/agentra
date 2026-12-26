@@ -1,10 +1,8 @@
 "use client"
 
-import { TopBar } from "@/components/layout"
-import { getAccessToken } from "@/lib/auth/session";
 import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers";
-import { errorMessage, errorStatus, requireSession } from "@/lib/api/client";
-import { fmtIDR, fmtFileSize, formatLocalPhone, toApiPhone } from "@/lib/format";
+import { errorMessage, errorStatus } from "@/lib/api/client";
+import { fmtIDR, fmtFileSize, formatLocalPhone, toApiPhone, fmtDateID } from "@/lib/format";
 import { PhoneInput as SharedPhoneInput } from "@/components/ui/phone-input";
 import {
     Badge, Box, Button, Card, Checkbox, Field, Flex, Icon, Image,
@@ -131,10 +129,6 @@ const RENEWAL_STATUS_CONFIG: Record<string, { label: string; bg: string; color: 
     cancelled: { label: "Dibatalkan",  bg: "#F1F5F9", color: "#64748B" },
 }
 
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
-
 const POL_PAGE_SIZE = 5
 
 function CustomerPoliciesSection({ customerId }: { customerId: string }) {
@@ -146,11 +140,9 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
     const queryKey = `${customerId}|${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = `${customerId}|${page}`
         let cancelled = false
-        getCustomerPolicies(token, customerId, { page, limit: POL_PAGE_SIZE })
+        getCustomerPolicies(customerId, { page, limit: POL_PAGE_SIZE })
             .then((res) => {
                 if (!cancelled) setResult({ key, policies: res.data ?? [], total: res.pagination?.total ?? 0, error: null })
             })
@@ -219,7 +211,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
                                             {p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""}
                                         </Table.Cell>
                                         <Table.Cell px="20px" py="12px" color="#64748B" fontSize="13px">
-                                            {fmtDate(p.coverage_start)} – {fmtDate(p.coverage_end)}
+                                            {fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}
                                         </Table.Cell>
                                         <Table.Cell px="20px" py="12px" color="#1C2833" fontSize="14px" fontWeight="medium">
                                             {fmtIDR(p.premium_amount)}
@@ -290,6 +282,7 @@ function CustomerDetailForm() {
     const pendingTypeRef  = useRef<ApiDocumentType>("ktp")
     const [sameWaInd, setSameWaInd]   = useState(false)
     const [sameWaCorp, setSameWaCorp] = useState(false)
+    const [waOptOut, setWaOptOut]     = useState(false)
 
     const [indErr,  setIndErr]  = useState<Record<string, string>>({})
     const [corpErr, setCorpErr] = useState<Record<string, string>>({})
@@ -298,13 +291,12 @@ function CustomerDetailForm() {
 
     useEffect(() => {
         if (!isEdit || !customerId) return
-        const token = getAccessToken()
-        if (!token) { requireSession(); return }
 
         let cancelled = false
-        getCustomerDetail(token, customerId)
+        getCustomerDetail(customerId)
             .then((d) => {
                 if (cancelled) return
+                setWaOptOut(Number(d.wa_opt_out) === 1)
                 if (d.customer_type === "individual") {
                     setActiveTab("individual")
                     setInd({
@@ -432,8 +424,6 @@ function CustomerDetailForm() {
             return
         }
 
-        const token = getAccessToken()
-        if (!token) { requireSession(); return }
 
         setSaving(true); setSaveError(null)
 
@@ -456,9 +446,10 @@ function CustomerDetailForm() {
                     source:            ind.source,
                     referred_by_agent_id: ind.source === "referral" ? ind.referred_by_agent_id : "",
                     notes:             opt(ind.notes),
+                    wa_opt_out:        waOptOut,
                 }
-                if (isEdit && customerId) await updateCustomer(token, customerId, payload)
-                else newCustomerId = (await createCustomer(token, payload)).customer_id
+                if (isEdit && customerId) await updateCustomer(customerId, payload)
+                else newCustomerId = (await createCustomer(payload)).customer_id
             } else {
                 const payload = {
                     customer_type:      "company",
@@ -478,14 +469,15 @@ function CustomerDetailForm() {
                     status:             corp.status,
                     source:             corp.source,
                     referred_by_agent_id: corp.source === "referral" ? corp.referred_by_agent_id : "",
+                    wa_opt_out:         waOptOut,
                 }
-                if (isEdit && customerId) await updateCustomer(token, customerId, payload)
-                else newCustomerId = (await createCustomer(token, payload)).customer_id
+                if (isEdit && customerId) await updateCustomer(customerId, payload)
+                else newCustomerId = (await createCustomer(payload)).customer_id
             }
 
             if (newCustomerId && pendingDoc && pendingDoc.type === (activeTab === "individual" ? "ktp" : "akta_pendirian")) {
                 try {
-                    await uploadDocument(token, { file: pendingDoc.file, document_type: pendingDoc.type, customer_id: newCustomerId })
+                    await uploadDocument({ file: pendingDoc.file, document_type: pendingDoc.type, customer_id: newCustomerId })
                 } catch (err: unknown) {
                     // The customer is already saved — send them to its page to retry the upload instead of re-submitting.
                     setSaveError(`Nasabah tersimpan, tetapi dokumen gagal diunggah: ${errorMessage(err, "Gagal mengunggah dokumen")}. Mengalihkan ke halaman nasabah...`)
@@ -546,7 +538,6 @@ function CustomerDetailForm() {
     if (fetchLoading) {
         return (
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}><TopBar title="Detail Nasabah" /></Box>
                 <Flex p={{ base: "16px", md: "32px" }} gap="24px" flexDir="column">
                     <Skeleton h="32px" w="220px" borderRadius="8px" />
                     <Flex gap="32px">
@@ -571,7 +562,6 @@ function CustomerDetailForm() {
     if (fetchError) {
         return (
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}><TopBar title="Detail Nasabah" /></Box>
                 <Flex p={{ base: "16px", md: "32px" }} flexDir="column" gap="16px">
                     <Text color="#DC2626" fontSize="15px">{fetchError}</Text>
                     <Button w="max-content" variant="outline" gap="8px" onClick={() => router.push("/agentra/customer")}>
@@ -609,6 +599,13 @@ function CustomerDetailForm() {
                     </Text>
                 </Flex>
             )}
+            <Checkbox.Root size="sm" checked={waOptOut} onCheckedChange={(e) => setWaOptOut(e.checked === true)} alignItems="flex-start">
+                <Checkbox.HiddenInput />
+                <Checkbox.Control />
+                <Checkbox.Label fontSize="13px" color={dark ? "#DBEAFE" : "#5D6D7E"} lineHeight="1.5">
+                    Nasabah tidak mau menerima broadcast dan ucapan WhatsApp
+                </Checkbox.Label>
+            </Checkbox.Root>
             <Button
                 bg={dark ? "white" : "#0D1B3E"}
                 color={dark ? "#0D1B3E" : "white"}
@@ -634,9 +631,6 @@ function CustomerDetailForm() {
 
     return (
         <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-            <Box display={{ base: "none", md: "block" }}>
-                <TopBar title={isEdit ? "Detail Nasabah" : "Tambah Nasabah"} />
-            </Box>
 
             <Flex gap="24px" p={{ base: "16px", md: "32px" }} flexDir="column">
                 {/* Header */}
@@ -1066,7 +1060,7 @@ function CustomerDetailForm() {
 
 export default function CustomerDetailPage() {
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
             <Suspense fallback={
                 <Box ml={{ base: 0, md: "250px" }} p={{ base: "16px", md: "32px" }}>
                     <Skeleton h="32px" w="200px" borderRadius="8px" mb="24px" />

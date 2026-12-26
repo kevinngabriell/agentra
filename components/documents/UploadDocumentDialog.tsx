@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from "react"
 import { Box, Button, Dialog, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { getCustomers, getCustomerPolicies, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
 import {
     DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, uploadDocument,
     type ApiDocument, type ApiDocumentType,
 } from "@/lib/api/documents"
-import { fmtFileSize, maskId } from "@/lib/format"
+import { fmtFileSize, maskId, fmtMonthYearID } from "@/lib/format"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
 const LABEL = { fontSize: "13px", color: "#5D6D7E", fontWeight: "medium" } as const
@@ -63,12 +62,10 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
         if (yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > new Date().getFullYear() + 5)) {
             setError("Tahun tidak valid."); return
         }
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
-            const doc = await uploadDocument(token, {
+            const doc = await uploadDocument({
                 file,
                 document_type: documentType,
                 claim_id: claim?.id,
@@ -209,11 +206,9 @@ export function CustomerPicker({ value, onChange, disabled }: {
     useEffect(() => {
         const q = query.trim()
         if (q.length < 2) return
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
         const t = setTimeout(() => {
-            getCustomers(token, { params: q, limit: 10, signal: controller.signal })
+            getCustomers({ params: q, limit: 10, signal: controller.signal })
                 .then((res) => setResults({ q, customers: res.data ?? [] }))
                 .catch(() => { if (!controller.signal.aborted) setResults({ q, customers: [] }) })
         }, 300)
@@ -268,10 +263,8 @@ function PolicyPicker({ customerId, value, onChange, disabled }: {
     const [loaded, setLoaded] = useState<{ customerId: string; policies: ApiCustomerPolicy[] } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getCustomerPolicies(token, customerId, { limit: 15 })
+        getCustomerPolicies(customerId, { limit: 15 })
             .then((res) => { if (!cancelled) setLoaded({ customerId, policies: res.data ?? [] }) })
             .catch(() => { if (!cancelled) setLoaded({ customerId, policies: [] }) })
         return () => { cancelled = true }
@@ -282,7 +275,7 @@ function PolicyPicker({ customerId, value, onChange, disabled }: {
         { value: "", label: "Tanpa polis (dokumen nasabah)" },
         ...(loaded?.policies ?? []).map((p) => ({
             value: p.policy_id,
-            label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · s/d ${new Date(p.coverage_end).toLocaleDateString("id-ID", { month: "short", year: "numeric" })}`,
+            label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · s/d ${fmtMonthYearID(p.coverage_end)}`,
         })),
     ]
 

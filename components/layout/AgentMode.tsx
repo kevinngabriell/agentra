@@ -3,8 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorStatus, requireSession } from "@/lib/api/client"
+import { ensureSession, errorStatus, isPlanLockedError } from "@/lib/api/client"
 import { getSubAgent } from "@/lib/api/sub-agents"
 
 export type AgentMode = "unknown" | "main" | "sub-agent"
@@ -17,10 +16,10 @@ export const SUB_AGENT_HOME = "/agentra/my"
 
 /**
  * Tells a sub-agent login from the main agent: /sub-agents/me answers 200 only for a sub-agent, 404 for
- * the main agent. A sub-agent is kept on its read-only portal; the API enforces the same limit
+ * the main agent (403 ERR_PLAN_005 when the plan has no sub-agents). A sub-agent is kept on its read-only portal; the API enforces the same limit
  * (helpers/access.php), this just spares them pages that would only show 403s.
  *
- * Fails closed (FF-12): only a definitive 404 means "main agent". A timeout, 5xx or offline shows a
+ * Fails closed (FF-12): only a definitive 404 or plan refusal means "main agent". A timeout, 5xx or offline shows a
  * retry screen instead of briefly exposing the full app to a sub-agent. While the answer is pending a
  * skeleton is shown rather than a blank screen (FI-10).
  */
@@ -32,16 +31,20 @@ export function AgentModeProvider({ children }: { children: ReactNode }) {
     const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
-        // Redirects to /login?from=<this page> when there is no session (FI-07, FI-08).
-        if (!requireSession()) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getSubAgent(token, "me")
-            .then(() => { if (!cancelled) { setFailed(false); setMode("sub-agent") } })
+        // Loads the access token before any page mounts (it lives in memory, FI-02) and redirects to
+        // /login?from=<this page> when there is no session (FI-07, FI-08).
+        ensureSession()
+            .then(async (ok) => {
+                if (!ok || cancelled) return
+                await getSubAgent("me")
+                if (!cancelled) { setFailed(false); setMode("sub-agent") }
+            })
             .catch((err) => {
                 if (cancelled) return
-                if (errorStatus(err) === 404) { setFailed(false); setMode("main") }
+                // The API plan-checks this route only for logins that are NOT a sub-agent, so a plan
+                // refusal (Starter/Pro company) means main agent too.
+                if (errorStatus(err) === 404 || isPlanLockedError(err)) { setFailed(false); setMode("main") }
                 else if (errorStatus(err) !== 401) setFailed(true)
             })
         return () => { cancelled = true }

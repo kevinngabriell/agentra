@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { TopBar, PlanLocked } from "@/components/layout"
+import { PlanLocked } from "@/components/layout"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuHandshake, LuPlus, LuSearch, LuShieldCheck, LuUserCheck, LuUsers, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, isPlanLockedError, requireSession } from "@/lib/api/client"
+import { errorMessage, isPlanLockedError } from "@/lib/api/client"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, getSubAgents,
     type ApiSubAgent, type SubAgentStatus,
@@ -60,18 +59,15 @@ export default function SubAgents() {
     // proxy.ts already bounces visitors without the session cookie; this covers a cookie
     // that outlived its tokens.
     useEffect(() => {
-        if (!getAccessToken()) requireSession()
     }, [router])
 
     const queryKey = [search, status, page, reloadKey].join("|")
     const [result, setResult] = useState<{ key: string; agents: ApiSubAgent[]; total: number; error: string | null; lock: { message: string; requiredPlan?: string } | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [search, status, page, reloadKey].join("|")
         const controller = new AbortController()
-        getSubAgents(token, { params: search, status: status as SubAgentStatus | "", page, limit: PAGE_SIZE, signal: controller.signal })
+        getSubAgents({ params: search, status: status as SubAgentStatus | "", page, limit: PAGE_SIZE, signal: controller.signal })
             .then((res) => setResult({ key, agents: res.data ?? [], total: res.pagination?.total ?? 0, error: null, lock: null }))
             .catch((err: unknown) => {
                 if (controller.signal.aborted) return
@@ -84,10 +80,8 @@ export default function SubAgents() {
     // Network-wide figures: a separate unfiltered, single-page request so the cards ignore the table filters.
     const [overall, setOverall] = useState<ApiSubAgent[] | null>(null)
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getSubAgents(token, { limit: 100 })
+        getSubAgents({ limit: 100 })
             .then((res) => { if (!cancelled) setOverall(res.data ?? []) })
             .catch(() => { if (!cancelled) setOverall([]) })
         return () => { cancelled = true }
@@ -108,12 +102,9 @@ export default function SubAgents() {
     const sum = (pick: (a: ApiSubAgent) => number) => (overall ?? []).reduce((n, a) => n + pick(a), 0)
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
+        <Box bg="#F4F6F9">
 
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Sub Agents" />
-                </Box>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">

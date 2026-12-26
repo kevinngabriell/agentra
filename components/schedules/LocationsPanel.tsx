@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuMapPin, LuPencil, LuPlus, LuRadar, LuTrash2, LuTriangleAlert } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { errorMessage } from "@/lib/api/client"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
@@ -85,12 +84,10 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
     const rebuild = Number(f.floor_area_m2) > 0 && Number(f.rebuild_cost_per_m2) > 0 ? Number(f.floor_area_m2) * Number(f.rebuild_cost_per_m2) : null
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         if (Boolean(String(f.latitude)) !== Boolean(String(f.longitude))) { setError("Latitude dan longitude harus diisi bersamaan"); return }
         if (String(f.postal_code) && !/^\d{5}$/.test(String(f.postal_code))) { setError("Kode pos harus 5 digit"); return }
         setSaving(true); setError(null)
-        try { await saveLocation(token, policyId, editing?.location_id ?? null, payloadFrom(f)); onSaved() }
+        try { await saveLocation(policyId, editing?.location_id ?? null, payloadFrom(f)); onSaved() }
         catch (err) { setError(errorMessage(err, "Gagal menyimpan lokasi")); setSaving(false) }
     }
 
@@ -163,10 +160,8 @@ function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: Polic
     const [data, setData] = useState<{ items: NearbyLocation[]; total_sum_insured: number; has_coordinates: boolean } | null>(null)
     const [error, setError] = useState<string | null>(null)
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const r = Math.max(0.05, Number(radius) || 1)
-        getNearbyLocations(token, policyId, loc.location_id, r).then(setData).catch((err) => setError(errorMessage(err, "Gagal memuat")))
+        getNearbyLocations(policyId, loc.location_id, r).then(setData).catch((err) => setError(errorMessage(err, "Gagal memuat")))
     }, [policyId, loc.location_id, radius])
     return (
         <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" onClose={onClose} onSubmit={onClose}>
@@ -208,26 +203,20 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
     const covKey = coverages.map((c) => `${c.coverage_id}:${c.location_id ?? ""}:${c.sum_insured}`).join(",")
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getLocations(token, policyId).then(setData).catch((err) => setError(errorMessage(err, "Lokasi risiko belum bisa dimuat.")))
+        getLocations(policyId).then(setData).catch((err) => setError(errorMessage(err, "Lokasi risiko belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load, covKey])
 
     async function moveItem(coverageId: string, locationId: string) {
-        const token = getAccessToken()
-        if (!token) return
         setMoving(coverageId)
-        try { await updateCoverage(token, policyId, coverageId, { location_id: locationId || null }); load(); onChanged?.() }
+        try { await updateCoverage(policyId, coverageId, { location_id: locationId || null }); load(); onChanged?.() }
         catch (err) { setError(errorMessage(err, "Gagal memindah item")) }
         finally { setMoving(null) }
     }
 
     async function remove(l: PolicyLocation) {
-        const token = getAccessToken()
-        if (!token) return
         if (!(await confirm({ title: `Hapus ${l.label ?? "lokasi"}?`, message: "Pindahkan item pertanggungannya ke lokasi lain dahulu.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteLocation(token, policyId, l.location_id); load(); onChanged?.() }
+        try { await deleteLocation(policyId, l.location_id); load(); onChanged?.() }
         catch (err) { setError(errorMessage(err, "Gagal menghapus lokasi")) }
     }
 

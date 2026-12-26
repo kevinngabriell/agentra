@@ -36,46 +36,46 @@ export interface TariffCheck {
     motor_category: number | null
 }
 
-export async function getOccupations(token: string, search = ''): Promise<Occupation[]> {
+export async function getOccupations(search = ''): Promise<Occupation[]> {
     const qs = new URLSearchParams()
     if (search) qs.set('search', search)
-    return (await apiFetch<{ items: Occupation[] }>(withQuery('/tariffs/occupations', qs), { token })).items
+    return (await apiFetch<{ items: Occupation[] }>(withQuery('/tariffs/occupations', qs))).items
 }
 
-export async function saveOccupation(token: string, id: string | null, data: Partial<Omit<Occupation, 'occupation_id'>>): Promise<Occupation> {
+export async function saveOccupation(id: string | null, data: Partial<Omit<Occupation, 'occupation_id'>>): Promise<Occupation> {
     return id
-        ? apiFetch<Occupation>(apiPath`/tariffs/occupations/${id}`, { method: 'PUT', token, body: data })
-        : apiFetch<Occupation>('/tariffs/occupations', { method: 'POST', token, body: data })
+        ? apiFetch<Occupation>(apiPath`/tariffs/occupations/${id}`, { method: 'PUT', body: data })
+        : apiFetch<Occupation>('/tariffs/occupations', { method: 'POST', body: data })
 }
 
-export async function deleteOccupation(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/tariffs/occupations/${id}`, { method: 'DELETE', token })
+export async function deleteOccupation(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/tariffs/occupations/${id}`, { method: 'DELETE' })
 }
 
-export async function importOccupations(token: string, rows: Partial<Omit<Occupation, 'occupation_id'>>[]): Promise<{ imported: number }> {
-    return apiFetch<{ imported: number }>('/tariffs/occupations/import', { method: 'POST', token, body: { rows } })
+export async function importOccupations(rows: Partial<Omit<Occupation, 'occupation_id'>>[]): Promise<{ imported: number }> {
+    return apiFetch<{ imported: number }>('/tariffs/occupations/import', { method: 'POST', body: { rows } })
 }
 
-export async function getTariffBands(token: string, type?: TariffType): Promise<TariffBand[]> {
+export async function getTariffBands(type?: TariffType): Promise<TariffBand[]> {
     const qs = new URLSearchParams()
     if (type) qs.set('tariff_type', type)
-    return (await apiFetch<{ items: TariffBand[] }>(withQuery('/tariffs/bands', qs), { token })).items
+    return (await apiFetch<{ items: TariffBand[] }>(withQuery('/tariffs/bands', qs))).items
 }
 
-export async function saveTariffBand(token: string, id: string | null, data: Partial<Omit<TariffBand, 'band_id'>>): Promise<TariffBand> {
+export async function saveTariffBand(id: string | null, data: Partial<Omit<TariffBand, 'band_id'>>): Promise<TariffBand> {
     return id
-        ? apiFetch<TariffBand>(apiPath`/tariffs/bands/${id}`, { method: 'PUT', token, body: data })
-        : apiFetch<TariffBand>('/tariffs/bands', { method: 'POST', token, body: data })
+        ? apiFetch<TariffBand>(apiPath`/tariffs/bands/${id}`, { method: 'PUT', body: data })
+        : apiFetch<TariffBand>('/tariffs/bands', { method: 'POST', body: data })
 }
 
-export async function deleteTariffBand(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/tariffs/bands/${id}`, { method: 'DELETE', token })
+export async function deleteTariffBand(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/tariffs/bands/${id}`, { method: 'DELETE' })
 }
 
-export async function checkTariff(token: string, params: Record<string, string | number>): Promise<TariffCheck> {
+export async function checkTariff(params: Record<string, string | number>): Promise<TariffCheck> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v !== '' && v !== undefined) qs.set(k, String(v))
-    return apiFetch<TariffCheck>(withQuery('/tariffs/check', qs), { token })
+    return apiFetch<TariffCheck>(withQuery('/tariffs/check', qs))
 }
 
 export const TARIFF_VERDICT_TEXT: Record<TariffVerdict, string> = {

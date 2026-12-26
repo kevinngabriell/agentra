@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { Box } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import { AgentModeProvider } from "@/components/layout/AgentMode";
 import { AppShell } from "@/components/layout/AppShell";
@@ -32,8 +33,10 @@ export default async function AgentraLayout({ children }: { children: ReactNode 
   await connection();
   return (
     <AgentModeProvider>
-      <AppShell />
-      {children}
+      <Box bg="#F4F6F9" minH="100vh">
+        <AppShell />
+        {children}
+      </Box>
       <PlanGate />
       <HelpButton />
       <WelcomeGuide />
