@@ -130,11 +130,38 @@ export async function Logout(accessToken?: string): Promise<void> {
     });
 }
 
+/** Error code the API sends when the password is right but the account still awaits OTP / payment (AC-31). */
+export const ERR_ACCOUNT_PENDING = 'ERR_AUTH_016';
+
+/** Sends the 6-digit WhatsApp OTP check for a self-registered account. */
+export async function VerifyAccount(input: { email: string; otp: string }): Promise<void> {
+    const { res, json } = await post('/auth/verify-account', input);
+    if (res.ok) return;
+    if (res.status === 429) throw authError(RATE_LIMITED, 429);
+    if (res.status >= 500) throw authError(SERVICE_DOWN, res.status);
+    throw authError(backendMessage(json) ?? 'Kode verifikasi tidak valid atau sudah kedaluwarsa.', res.status, json);
+}
+
+/** Asks for a new OTP. The response is the same whether or not the email has a pending account. */
+export async function ResendVerification(email: string): Promise<void> {
+    const { res } = await post('/auth/resend-verification', { email });
+    if (res.ok) return;
+    if (res.status === 429) throw authError(RATE_LIMITED, 429);
+    if (res.status >= 500) throw authError(SERVICE_DOWN, res.status);
+    throw authError('Gagal mengirim ulang kode. Periksa email Anda lalu coba lagi.', res.status);
+}
+
 export async function LoginAgent(input: LoginPayload): Promise<AuthTokens> {
     const { res, json } = await post('/auth/login', { email: input.email, password: input.password });
     const data = json.data as AuthTokens | undefined;
 
     if (!res.ok || !data?.access_token) {
+        const apiCode = (json.error as { code?: unknown } | null | undefined)?.code;
+        if (apiCode === ERR_ACCOUNT_PENDING) {
+            const pending = authError('Akun belum terverifikasi.', res.status, json);
+            pending.code = ERR_ACCOUNT_PENDING;
+            throw pending;
+        }
         // Generic message on purpose: the backend's text can distinguish "unknown email"
         // from "wrong password", which would let the form enumerate accounts.
         const message = res.status === 429 ? RATE_LIMITED

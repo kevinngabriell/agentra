@@ -5,7 +5,7 @@ import { PasswordInput } from "../../components/ui/password-input"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import NextLink from "next/link"
 import { useRouter } from "next/navigation"
-import { LoginAgent } from "@/lib/auth/auth"
+import { ERR_ACCOUNT_PENDING, LoginAgent } from "@/lib/auth/auth"
 import { getAccessToken, getRememberedEmail, restoreAuthCookie, saveBrowserCredential, saveTokens, setRememberedEmail } from "@/lib/auth/session"
 import { Logo } from "@/components/Logo"
 
@@ -88,6 +88,11 @@ export default function Login() {
             // Stay "loading" until the page changes, so the button can't be pressed again meanwhile.
             router.replace(redirectTarget())
         } catch (err: unknown) {
+            // Password benar tetapi akun belum diverifikasi (AC-31): lanjut ke halaman OTP.
+            if ((err as { code?: string } | null)?.code === ERR_ACCOUNT_PENDING) {
+                router.replace(`/verify-account?email=${encodeURIComponent(email.trim())}`)
+                return
+            }
             setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Email atau password salah. Silakan coba lagi." })
             setLoading(false)
         }

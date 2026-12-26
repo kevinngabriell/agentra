@@ -736,13 +736,12 @@ export default function Register() {
         terms_accepted_at: new Date().toISOString(),
       })
       setRegistered(true)
+      const emailForOtp = formData.email.trim().toLowerCase()
       setAlert({
         status: "success",
-        message: (planToUse?.price_idr ?? 0) > 0
-          ? "Akun berhasil dibuat! Setelah login, selesaikan pembayaran paket untuk mengaktifkan fitur. Anda akan diarahkan ke halaman login..."
-          : "Akun berhasil dibuat! Anda akan diarahkan ke halaman login...",
+        message: "Akun berhasil dibuat! Kode verifikasi telah dikirim ke WhatsApp Anda. Anda akan diarahkan ke halaman verifikasi...",
       })
-      setTimeout(() => router.push("/login"), 2500)
+      setTimeout(() => router.push(`/verify-account?email=${encodeURIComponent(emailForOtp)}`), 2500)
     } catch (err: unknown) {
       const errors = (err as { errors?: Record<string, string> })?.errors
       if (errors && Object.keys(errors).length > 0) {
