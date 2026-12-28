@@ -6,7 +6,8 @@ import { errorInfo } from "@/lib/api/client"
 import { renewPolicy, type RenewPolicyResult } from "@/lib/api/policies"
 import type { RenewalWorkflow } from "@/lib/api/renewals"
 import { fmtIDR } from "@/lib/format"
-import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FormDialog, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
 /** Issues the renewal: creates the new policy year from the terms the insurer gave. */
@@ -17,6 +18,8 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
     const [end, setEnd]       = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError]   = useState<FormError | null>(null)
+    // Client-side validation messages, under their fields.
+    const [fieldErr, setFieldErr] = useState<{ number?: string; end?: string }>({})
 
     // With line items the API derives sum insured and premium from the copied items.
     const usesItems = policy.coverage_items > 0
@@ -27,8 +30,11 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
     ].filter(Boolean)
 
     async function submit() {
-        if (!number.trim()) { setError({ message: "Nomor polis baru wajib diisi" }); return }
-        if (start && end && end <= start) { setError({ message: "Akhir periode harus setelah tanggal mulai" }); return }
+        const errs: typeof fieldErr = {}
+        if (!number.trim()) errs.number = "Nomor polis baru wajib diisi"
+        if (start && end && end <= start) errs.end = "Akhir periode harus setelah tanggal mulai"
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
             onIssued(await renewPolicy(policy.policy_id, {
@@ -56,10 +62,10 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
                     Polis ini punya item pertanggungan, jadi nilai pertanggungan dan premi dihitung dari item yang disalin. Sesuaikan item di halaman polis baru setelah terbit.
                 </Text>
             )}
-            <FormField label="Nomor Polis Baru *"><Input {...CLAIM_INPUT} placeholder="01.08.2027.001" value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
+            <CheckedField label="Nomor Polis Baru *" error={fieldErr.number}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.number)} placeholder="01.08.2027.001" value={number} onChange={(e) => { setFieldErr((x) => ({ ...x, number: undefined })); setNumber(e.target.value) }} /></CheckedField>
             <FormRow>
-                <FormField label="Mulai Periode"><Input {...CLAIM_INPUT} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></FormField>
-                <FormField label="Akhir Periode"><Input {...CLAIM_INPUT} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></FormField>
+                <CheckedField label="Mulai Periode"><Input {...CLAIM_INPUT} type="date" value={start} onChange={(e) => { setFieldErr((x) => ({ ...x, end: undefined })); setStart(e.target.value) }} /></CheckedField>
+                <CheckedField label="Akhir Periode" error={fieldErr.end}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.end)} type="date" value={end} onChange={(e) => { setFieldErr((x) => ({ ...x, end: undefined })); setEnd(e.target.value) }} /></CheckedField>
             </FormRow>
             <Text fontSize="15px" color="#64748B">Kosongkan tanggal untuk melanjutkan dari polis lama (akhir periode = mulai + 365 hari).</Text>
         </FormDialog>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Badge, Box, Button, Flex, Input, Skeleton, Tabs, Text, Textarea } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, Input, Skeleton, Tabs, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -101,6 +101,7 @@ function BroadcastTab() {
     const [busy, setBusy]           = useState(false)
     const [error, setError]         = useState<FormError | null>(null)
     const [result, setResult]       = useState<string | null>(null)
+    const [errors, setErrors]       = useState<Record<string, string | undefined>>({})
     // Signature (name + body + segment) of the broadcast that just went out; the same one cannot be sent twice in a row (FF-11).
     const [sentSignature, setSentSignature] = useState<string | null>(null)
     const filterKey = JSON.stringify(filters)
@@ -133,8 +134,11 @@ function BroadcastTab() {
 
     async function send() {
         if (!current) return
-        if (!name.trim()) { setError({ message: "Nama broadcast wajib diisi" }); return }
-        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
+        const next: Record<string, string | undefined> = {}
+        if (!name.trim()) next.name = "Nama broadcast wajib diisi"
+        if (!body.trim()) next.body = "Isi pesan wajib diisi"
+        if (Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         if (!(await confirm({ title: `Kirim pesan ini ke ${current.reachable} nasabah?`, message: "Pesan dikirim lewat WhatsApp.", confirmLabel: "Kirim" }))) return
         setBusy(true); setError(null); setResult(null)
         // One key per message and segment, kept across retries so a lost response cannot queue it twice.
@@ -189,15 +193,21 @@ function BroadcastTab() {
             <Box bg="white" border="1px solid #E2E8F0" borderRadius="12px" p="20px">
                 <Text color="#1C2833" fontSize="15px" fontWeight="semibold" mb="12px">Pesan</Text>
                 <Flex flexDir="column" gap="12px">
-                    <Flex flexDir="column" gap="4px"><Text {...LABEL}>Nama broadcast *</Text>
-                        <Input fontSize="15px" maxLength={150} placeholder="mis. Promo asuransi kendaraan Oktober" value={name} onChange={(e) => setName(e.target.value)} /></Flex>
+                    <Field.Root required invalid={!!errors.name} gap="4px"><Field.Label {...LABEL}>Nama broadcast <Field.RequiredIndicator /></Field.Label>
+                        <Input fontSize="15px" maxLength={150} placeholder="mis. Promo asuransi kendaraan Oktober" value={name}
+                            onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
+                        {errors.name && <Field.ErrorText fontSize="15px">{errors.name}</Field.ErrorText>}</Field.Root>
                     <Flex flexDir="column" gap="4px"><Text {...LABEL}>Template Pesan</Text>
                         <SearchSelect value={templateId} clearable placeholder="Pilih template (opsional)"
                             onChange={(id) => { setTemplateId(id); const t = templates.find((x) => x.template_id === id); if (t) setBody(t.body) }}
                             options={templates.map((t) => ({ value: t.template_id, label: t.name }))} /></Flex>
-                    <Flex flexDir="column" gap="4px"><Text {...LABEL}>Isi pesan *</Text>
-                        <Textarea fontSize="15px" rows={5} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
-                        <Text fontSize="15px" color="#64748B">{"{customer_name}"} diisi dengan nama masing-masing nasabah. Penanda polis tidak tersedia di broadcast.</Text></Flex>
+                    <Field.Root required invalid={!!errors.body} gap="4px"><Field.Label {...LABEL}>Isi pesan <Field.RequiredIndicator /></Field.Label>
+                        <Textarea fontSize="15px" rows={5} maxLength={2000} value={body}
+                            onChange={(e) => { setBody(e.target.value); if (errors.body) setErrors((p) => ({ ...p, body: undefined })) }} />
+                        {errors.body
+                            ? <Field.ErrorText fontSize="15px">{errors.body}</Field.ErrorText>
+                            : <Text fontSize="15px" color="#64748B">{"{customer_name}"} diisi dengan nama masing-masing nasabah. Penanda polis tidak tersedia di broadcast.</Text>}
+                    </Field.Root>
                     {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                     {result && <Text color="#16A34A" fontSize="15px" role="status">{result}</Text>}
                     <Box><Button bg="#25D366" color="white" fontSize="15px" gap="6px" loading={busy && !!current} disabled={!current || alreadySent || current.reachable === 0 || current.reachable > current.max_recipients} onClick={() => void send()}>

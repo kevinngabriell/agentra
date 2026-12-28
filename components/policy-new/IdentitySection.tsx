@@ -4,26 +4,27 @@ import { Box, Flex, Input, Text } from "@chakra-ui/react"
 import { LuZap } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { SubAgentSelect } from "@/components/sub-agents"
-import { INPUT, Section, FField } from "./shared"
+import { INPUT, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 import { CustomerField } from "./CustomerField"
 
 /** Customer, insurer, policy number and product. */
 export function IdentitySection({ m }: { m: PolicyForm }) {
-  const { form, insurers, prefixHint, productOptions, typeInfo, isFireProduct, set, handleProductChange, handlePolicyNumber, applyPrefixHint } = m
+  const { form, insurers, prefixHint, productOptions, typeInfo, isFireProduct, set, handleProductChange, handlePolicyNumber, applyPrefixHint, fieldErrors } = m
 
   return (
     <Section title="Identitas Polis">
       <Flex flexDir="column" gap="16px">
 
-        <CustomerField value={form.customer_id} onChange={(v) => set("customer_id", v)} />
+        <CustomerField value={form.customer_id} onChange={(v) => set("customer_id", v)} error={fieldErrors.customer_id} />
 
         <FField label="Sub-Agen" hint="Opsional — terisi otomatis dari sub-agen yang merujuk nasabah ini">
           <SubAgentSelect value={form.issuing_agent_id} onChange={(v) => set("issuing_agent_id", v)} />
         </FField>
 
-        <FField label="Perusahaan Asuransi" required>
+        <FField label="Perusahaan Asuransi" required error={fieldErrors.insurer_id}>
           <SearchSelect
+            invalid={!!fieldErrors.insurer_id}
             value={form.insurer_id}
             onChange={v => set("insurer_id", v)}
             placeholder="Pilih insurer"
@@ -32,9 +33,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
           />
         </FField>
 
-        <FField label="Nomor Polis" required>
+        <FField label="Nomor Polis" required error={fieldErrors.policy_number}>
           <Input
-            {...INPUT}
+            {...INPUT} {...errBorder(fieldErrors.policy_number)}
             placeholder="Contoh: 01/001/2024/00001"
             value={form.policy_number}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handlePolicyNumber(e.target.value)}
@@ -59,8 +60,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
 
         <Flex gap="12px" w="100%">
           <Box flex="1" minW="0">
-            <FField label="Jenis Produk" required>
+            <FField label="Jenis Produk" required error={fieldErrors.product_type}>
               <SearchSelect
+                invalid={!!fieldErrors.product_type}
                 value={form.product_type}
                 onChange={handleProductChange}
                 placeholder="Pilih produk"

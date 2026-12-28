@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { Box, Checkbox, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Box, Checkbox, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import {
     TEMPLATE_TYPE_LABELS, createMessageTemplate, updateMessageTemplate,
     type MessageTemplate, type MessageTemplateType,
@@ -27,11 +28,15 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
     const [auto, setAuto]     = useState(template?.auto_send ?? false)
     const [saving, setSaving] = useState(false)
     const [error, setError]   = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
 
     async function submit() {
-        if (!name.trim()) { setError({ message: "Nama template wajib diisi" }); return }
-        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
-        if (type === "holiday" && auto && !date) { setError({ message: "Pilih tanggal kirim untuk ucapan otomatis" }); return }
+        const next: Record<string, string | undefined> = {}
+        if (!name.trim()) next.name = "Nama template wajib diisi"
+        if (!body.trim()) next.body = "Isi pesan wajib diisi"
+        if (type === "holiday" && auto && !date) next.date = "Pilih tanggal kirim untuk ucapan otomatis"
+        if (Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         setSaving(true); setError(null)
         const payload = {
             name: name.trim(), body: body.trim(),
@@ -54,10 +59,18 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
                         options={(Object.entries(TEMPLATE_TYPE_LABELS) as [MessageTemplateType, string][]).map(([value, label]) => ({ value, label }))} />
                 </FormField>
             )}
-            <FormField label="Nama *"><Input {...CLAIM_INPUT} maxLength={150} value={name} onChange={(e) => setName(e.target.value)} /></FormField>
-            <FormField label="Isi pesan *">
-                <Textarea fontSize="15px" rows={6} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
-            </FormField>
+            <Field.Root required invalid={!!errors.name}>
+                <Field.Label {...FIELD_LABEL}>Nama <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} maxLength={150} value={name}
+                    onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
+                {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
+            </Field.Root>
+            <Field.Root required invalid={!!errors.body}>
+                <Field.Label {...FIELD_LABEL}>Isi pesan <Field.RequiredIndicator /></Field.Label>
+                <Textarea fontSize="15px" rows={6} maxLength={2000} value={body}
+                    onChange={(e) => { setBody(e.target.value); if (errors.body) setErrors((p) => ({ ...p, body: undefined })) }} />
+                {errors.body && <Field.ErrorText fontSize="14px">{errors.body}</Field.ErrorText>}
+            </Field.Root>
             <Flex gap="6px" flexWrap="wrap" align="center">
                 <Text fontSize="15px" color="#64748B">Penanda:</Text>
                 {placeholders.map((p) => (
@@ -67,7 +80,12 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
             </Flex>
             {type === "holiday" && (
                 <Flex gap="12px" align="end" flexWrap="wrap">
-                    <FormField label="Tanggal kirim"><Input {...CLAIM_INPUT} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
+                    <Field.Root required={auto} invalid={!!errors.date}>
+                        <Field.Label {...FIELD_LABEL}>Tanggal kirim {auto && <Field.RequiredIndicator />}</Field.Label>
+                        <Input {...CLAIM_INPUT} type="date" value={date}
+                            onChange={(e) => { setDate(e.target.value); if (errors.date) setErrors((p) => ({ ...p, date: undefined })) }} />
+                        {errors.date && <Field.ErrorText fontSize="14px">{errors.date}</Field.ErrorText>}
+                    </Field.Root>
                     <Checkbox.Root checked={yearly} onCheckedChange={(d) => setYearly(d.checked === true)}>
                         <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label fontSize="15px">Ulangi setiap tahun (tanggal yang sama)</Checkbox.Label>
                     </Checkbox.Root>

@@ -1,8 +1,9 @@
 "use client"
 
-import { Box, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Box, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { CALC_METHOD_LABELS, type ChangeInfo, type ChangeKind, type EndorsementCalcMethod } from "@/lib/api/policy-change"
 import { FormField, FormRow } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 
@@ -16,7 +17,7 @@ const KINDS: { kind: ChangeKind; title: string; hint: string }[] = [
  * `billing`: the change moves premium, so an endorsement also asks how the difference is billed
  * (its own debit / credit note, helpers/endorsements.php). A correction folds into the original note.
  */
-export function ChangeKindFields({ value, onChange, billing = false }: { value: ChangeInfo; onChange: (v: ChangeInfo) => void; billing?: boolean }) {
+export function ChangeKindFields({ value, onChange, billing = false, reasonError = null }: { value: ChangeInfo; onChange: (v: ChangeInfo) => void; billing?: boolean; reasonError?: string | null }) {
     const set = (p: Partial<ChangeInfo>) => onChange({ ...value, ...p })
     return (
         <Flex flexDir="column" gap="10px" p="12px" bg="#F8FAFC" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
@@ -35,9 +36,13 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
                 })}
             </Flex>
             {value.change_kind === "correction" ? (
-                <FormField label="Alasan koreksi *" hint="Contoh: salah pilih nasabah, salah ketik uang pertanggungan.">
+                <Field.Root required invalid={!!reasonError}>
+                    <Field.Label {...FIELD_LABEL}>Alasan koreksi <Field.RequiredIndicator /></Field.Label>
                     <Textarea {...CLAIM_INPUT} rows={2} maxLength={500} value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
-                </FormField>
+                    {reasonError
+                        ? <Field.ErrorText fontSize="14px">{reasonError}</Field.ErrorText>
+                        : <Field.HelperText fontSize="14px" color="#475569">Contoh: salah pilih nasabah, salah ketik uang pertanggungan.</Field.HelperText>}
+                </Field.Root>
             ) : (
                 <>
                 <FormRow>

@@ -15,7 +15,7 @@ function mergeCustomers(prev: ApiCustomer[], incoming: ApiCustomer[]) {
 }
 
 /** Server-searched, page-by-page customer picker; once picked it shows as a card. */
-export function CustomerField({ value, onChange }: { value: string; onChange: (customerId: string) => void }) {
+export function CustomerField({ value, onChange, error }: { value: string; onChange: (customerId: string) => void; error?: string }) {
   // `customers` is a cache of every customer seen so far (so the selected card can show a name);
   // `customerResults` is the page-by-page list behind the dropdown for the current search.
   const [customers, setCustomers] = useState<ApiCustomer[]>([])
@@ -93,7 +93,7 @@ export function CustomerField({ value, onChange }: { value: string; onChange: (c
   }
 
   return (
-    <FField label="Nasabah" required>
+    <FField label="Nasabah" required error={error}>
       {value ? (
         <Flex
           align="center" justify="space-between" gap="12px" px="16px" py="14px"
@@ -129,7 +129,7 @@ export function CustomerField({ value, onChange }: { value: string; onChange: (c
           openOnClick
         >
           <Combobox.Control
-            bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px"
+            bg="white" border="1px solid" borderColor={error ? "#DC2626" : "#E2E8F0"} borderRadius="8px"
             px="10px" h="40px" display="flex" alignItems="center"
           >
             <Combobox.Input

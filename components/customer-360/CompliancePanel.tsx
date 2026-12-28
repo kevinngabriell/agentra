@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
@@ -10,6 +10,7 @@ import {
     type BeneficialOwner, type CustomerCompliance, type RiskRating, type ScreeningStatus,
 } from "@/lib/api/compliance"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
@@ -62,9 +63,11 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.name.trim()) { setError({ message: "Isi nama pemilik manfaat" }); return }
+        if (!f.name.trim()) { setErrors({ name: "Isi nama pemilik manfaat" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try {
             onSaved(await saveBeneficialOwner(customerId, editing?.owner_id ?? null, {
@@ -76,7 +79,12 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
     return (
         <FormDialog title={editing ? "Ubah pemilik manfaat" : "Tambah pemilik manfaat"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Nama lengkap"><Input {...CLAIM_INPUT} maxLength={200} value={f.name} onChange={(e) => set({ name: e.target.value })} /></FormField>
+                <Field.Root required invalid={!!errors.name}>
+                    <Field.Label {...FIELD_LABEL}>Nama lengkap <Field.RequiredIndicator /></Field.Label>
+                    <Input {...CLAIM_INPUT} maxLength={200} value={f.name}
+                        onChange={(e) => { set({ name: e.target.value }); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
+                    {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
+                </Field.Root>
                 <FormField label="NIK / paspor"><Input {...CLAIM_INPUT} maxLength={40} value={f.id} onChange={(e) => set({ id: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>

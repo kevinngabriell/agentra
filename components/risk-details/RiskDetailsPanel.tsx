@@ -57,14 +57,18 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
     )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
     return (
         <Flex flexDir="column" gap="4px">
             <Text {...CLAIM_LABEL}>{label}</Text>
             {children}
+            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
         </Flex>
     )
 }
+
+/** Red border for a field with a validation error; spread after CLAIM_INPUT. */
+const errBorder = (error?: string) => (error ? { borderColor: "#DC2626" } : {})
 
 // ── Read-only view ───────────────────────────────────────────────────────────
 
@@ -223,11 +227,17 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
     } : EMPTY_DECLARATION())
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
-    const set = (p: Partial<DeclarationForm>) => setForm(f => ({ ...f, ...p }))
+    const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof DeclarationForm, string>>>({})
+    const set = (p: Partial<DeclarationForm>) => {
+        setForm(f => ({ ...f, ...p }))
+        setFieldErrors(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
+    }
 
     async function submit() {
-        if (!form.declaration_date) { setError({ message: "Tanggal deklarasi wajib diisi" }); return }
-        if (!form.sum_insured) { setError({ message: "Nilai pertanggungan wajib diisi" }); return }
+        const errs: Partial<Record<keyof DeclarationForm, string>> = {}
+        if (!form.declaration_date) errs.declaration_date = "Tanggal deklarasi wajib diisi"
+        if (!form.sum_insured) errs.sum_insured = "Nilai pertanggungan wajib diisi"
+        if (Object.keys(errs).length > 0) { setFieldErrors(errs); return }
         setSaving(true); setError(null)
         const text = (v: string) => (v.trim() === "" ? null : v.trim())
         const body = {
@@ -249,7 +259,7 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
 
     return (
         <Shell title={editing ? "Ubah Deklarasi" : "Tambah Deklarasi Pengiriman"} saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
-            <Field label="Tanggal Deklarasi"><Input {...CLAIM_INPUT} type="date" value={form.declaration_date} onChange={(e) => set({ declaration_date: e.target.value })} /></Field>
+            <Field label="Tanggal Deklarasi" error={fieldErrors.declaration_date}><Input {...CLAIM_INPUT} {...errBorder(fieldErrors.declaration_date)} type="date" value={form.declaration_date} onChange={(e) => set({ declaration_date: e.target.value })} /></Field>
             <Field label="No. B/L atau AWB"><Input {...CLAIM_INPUT} maxLength={60} value={form.bl_awb_number} onChange={(e) => set({ bl_awb_number: e.target.value.toUpperCase() })} /></Field>
             <Field label="Nama Kapal / Alat Angkut"><Input {...CLAIM_INPUT} maxLength={120} value={form.conveyance_name} onChange={(e) => set({ conveyance_name: e.target.value })} /></Field>
             <Flex gap="12px">
@@ -259,7 +269,7 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
             <Field label="Tanggal Keberangkatan"><Input {...CLAIM_INPUT} type="date" value={form.departure_date} onChange={(e) => set({ departure_date: e.target.value })} /></Field>
             <Field label="Deskripsi Barang"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={form.goods_description} onChange={(e) => set({ goods_description: e.target.value })} /></Field>
             <Flex gap="12px">
-                <Box flex="1"><Field label="Nilai Pertanggungan (Rp)"><MoneyInput value={form.sum_insured} onChange={(v) => set({ sum_insured: v })} /></Field></Box>
+                <Box flex="1"><Field label="Nilai Pertanggungan (Rp)" error={fieldErrors.sum_insured}><MoneyInput value={form.sum_insured} onChange={(v) => set({ sum_insured: v })} /></Field></Box>
                 <Box flex="1"><Field label="Premi (Rp)"><MoneyInput value={form.premium_amount} onChange={(v) => set({ premium_amount: v })} /></Field></Box>
             </Flex>
             <Field label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
@@ -402,10 +412,13 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
     const [members, setMembers] = useState<MemberForm[]>(() => membersFormFrom(current.members))
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    // Validation message for the group as a whole, shown under the fields.
+    const [groupError, setGroupError] = useState<string | undefined>(undefined)
 
     async function submit() {
         const problem = validateRisk(form, members, group)
-        if (problem) { setError({ message: problem }); return }
+        if (problem) { setGroupError(problem); return }
+        setGroupError(undefined)
         setSaving(true); setError(null)
         try {
             const hasMembers = group === "travel" || group === "pa"
@@ -423,9 +436,10 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
     return (
         <Shell title={`${RISK_GROUP_LABELS[group]} — ${policy.number}`} wide saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
             <RiskDetailsFields
-                group={group} form={form} onChange={(p) => setForm(f => ({ ...f, ...p }))}
+                group={group} form={form} onChange={(p) => { setGroupError(undefined); setForm(f => ({ ...f, ...p })) }}
                 members={members} onMembersChange={setMembers}
                 coverage={{ start: policy.coverage_start, end: policy.coverage_end }}
+                error={groupError}
             />
         </Shell>
     )

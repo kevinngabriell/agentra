@@ -3,33 +3,30 @@
 import { Box, Flex, Grid, Input, Text } from "@chakra-ui/react"
 import { LuZap } from "react-icons/lu"
 import { fmtIDR } from "@/lib/format"
-import { INPUT, INPUT_LG, toIDR, Section, FField } from "./shared"
+import { INPUT, INPUT_LG, toIDR, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 
 /** Period, premium, fees and the commission preview. */
 export function PremiumSection({ m }: { m: PolicyForm }) {
-  const { form, masterProducts, commissionSource, setCommissionSource, hasAutoFill, displaySI, displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount, duration, set, handleStartDate, handleEndDate } = m
+  const { form, masterProducts, commissionSource, setCommissionSource, hasAutoFill, displaySI, displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount, duration, set, handleStartDate, handleEndDate, fieldErrors } = m
 
   return (
     <>
       {/* Periode */}
       <Section title="Periode Pertanggungan">
         <Flex gap="12px" align="center" flexWrap="wrap">
-          <FField label="Mulai" required>
+          <FField label="Mulai" required error={fieldErrors.coverage_start}>
             <Input
-              {...INPUT} w="160px" type="date"
+              {...INPUT} {...errBorder(fieldErrors.coverage_start)} w="160px" type="date"
               value={form.coverage_start}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleStartDate(e.target.value)}
               required
             />
           </FField>
           <Text color="#64748B" fontSize="15px">→</Text>
-          <FField
-            label="Selesai" required
-
-          >
+          <FField label="Selesai" required error={fieldErrors.coverage_end}>
             <Input
-              {...INPUT} w="160px" type="date"
+              {...INPUT} {...errBorder(fieldErrors.coverage_end)} w="160px" type="date"
               value={form.coverage_end}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleEndDate(e.target.value)}
               required
@@ -101,9 +98,9 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
                 }
               />
             </FField>
-            <FField label="Diskon (IDR)">
+            <FField label="Diskon (IDR)" error={fieldErrors.diskon}>
               <Input
-                {...INPUT_LG} w="100%"
+                {...INPUT_LG} {...errBorder(fieldErrors.diskon)} w="100%"
                 inputMode="numeric" placeholder="0"
                 value={form.diskon}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>

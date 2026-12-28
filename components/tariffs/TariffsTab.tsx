@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -11,6 +11,7 @@ import {
     type Occupation, type TariffBand, type TariffType,
 } from "@/lib/api/tariffs"
 import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -27,8 +28,13 @@ function OccupationDialog({ editing, onClose, onSaved }: { editing: Occupation |
     const [f, setF] = useState({ code: editing?.code ?? "", description: editing?.description ?? "", tariff_class: editing?.tariff_class ?? "", notes: editing?.notes ?? "" })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     async function submit() {
-        if (!f.code.trim() || !f.description.trim()) { setError({ message: "Kode dan deskripsi wajib diisi" }); return }
+        const fe: Record<string, string | undefined> = {}
+        if (!f.code.trim()) fe.code = "Kode dan deskripsi wajib diisi"
+        if (!f.description.trim()) fe.description = "Kode dan deskripsi wajib diisi"
+        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        setErrors({})
         setSaving(true); setError(null)
         try { await saveOccupation(editing?.occupation_id ?? null, { code: f.code.trim(), description: f.description.trim(), tariff_class: f.tariff_class.trim() || null, notes: f.notes.trim() || null }); onSaved() }
         catch (err) { setError(errorInfo(err, "Belum bisa disimpan")); setSaving(false) }
@@ -36,11 +42,19 @@ function OccupationDialog({ editing, onClose, onSaved }: { editing: Occupation |
     return (
         <FormDialog title={editing ? `Ubah okupasi ${editing.code}` : "Tambah kode okupasi"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Kode"><Input {...CLAIM_INPUT} maxLength={40} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} /></FormField>
-                <FormField label="Kelas tarif" hint="Opsional: rentang tarif bisa diisi per kelas, bukan per kode"><Input {...CLAIM_INPUT} maxLength={40} value={f.tariff_class} onChange={(e) => setF({ ...f, tariff_class: e.target.value })} /></FormField>
+                <Field.Root required invalid={!!errors.code}>
+                    <Field.Label {...FIELD_LABEL}>Kode <Field.RequiredIndicator /></Field.Label>
+                    <Input {...CLAIM_INPUT} maxLength={40} placeholder="Contoh: 101" value={f.code} onChange={(e) => { setF({ ...f, code: e.target.value }); if (errors.code) setErrors((p) => ({ ...p, code: undefined })) }} />
+                    {errors.code && <Field.ErrorText fontSize="14px">{errors.code}</Field.ErrorText>}
+                </Field.Root>
+                <FormField label="Kelas tarif" hint="Opsional: rentang tarif bisa diisi per kelas, bukan per kode"><Input {...CLAIM_INPUT} maxLength={40} placeholder="Contoh: Kelas 1" value={f.tariff_class} onChange={(e) => setF({ ...f, tariff_class: e.target.value })} /></FormField>
             </FormRow>
-            <FormField label="Deskripsi"><Input {...CLAIM_INPUT} maxLength={300} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></FormField>
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
+            <Field.Root required invalid={!!errors.description}>
+                <Field.Label {...FIELD_LABEL}>Deskripsi <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} maxLength={300} placeholder="Contoh: Gedung perkantoran" value={f.description} onChange={(e) => { setF({ ...f, description: e.target.value }); if (errors.description) setErrors((p) => ({ ...p, description: undefined })) }} />
+                {errors.description && <Field.ErrorText fontSize="14px">{errors.description}</Field.ErrorText>}
+            </Field.Root>
+            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} placeholder="Opsional" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></FormField>
         </FormDialog>
     )
 }
@@ -51,9 +65,11 @@ function BandDialog({ editing, onClose, onSaved }: { editing: TariffBand | null;
         min: s(editing?.rate_min), max: s(editing?.rate_max), discount: s(editing?.discount_max_percent) })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")))
     async function submit() {
-        if (!f.key.trim()) { setError({ message: "Kunci rentang wajib diisi" }); return }
+        if (!f.key.trim()) { setErrors({ key: "Kunci rentang wajib diisi" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try {
             await saveTariffBand(editing?.band_id ?? null, { tariff_type: f.type, band_key: f.key.trim(), description: f.description.trim() || null,
@@ -65,14 +81,20 @@ function BandDialog({ editing, onClose, onSaved }: { editing: TariffBand | null;
         <FormDialog title={editing ? "Ubah rentang tarif" : "Tambah rentang tarif"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormField label="Jenis tarif"><SearchSelect value={f.type} onChange={(v) => setF({ ...f, type: v as TariffType })}
                 options={(Object.entries(TARIFF_TYPE_LABELS) as [TariffType, string][]).map(([value, label]) => ({ value, label }))} /></FormField>
-            <FormField label="Kunci" hint={`Format: ${BAND_KEY_HINTS[f.type]}`}><Input {...CLAIM_INPUT} maxLength={100} value={f.key} onChange={(e) => setF({ ...f, key: e.target.value })} /></FormField>
+            <Field.Root required invalid={!!errors.key}>
+                <Field.Label {...FIELD_LABEL}>Kunci <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} maxLength={100} placeholder="Contoh: 2976:I" value={f.key} onChange={(e) => { setF({ ...f, key: e.target.value }); if (errors.key) setErrors((p) => ({ ...p, key: undefined })) }} />
+                {errors.key
+                    ? <Field.ErrorText fontSize="14px">{errors.key}</Field.ErrorText>
+                    : <Field.HelperText fontSize="14px" color="#475569">{`Format: ${BAND_KEY_HINTS[f.type]}`}</Field.HelperText>}
+            </Field.Root>
             <FormRow>
-                <FormField label="Rate minimum (‰)"><Input {...CLAIM_INPUT} inputMode="decimal" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
-                <FormField label="Rate maksimum (‰)"><Input {...CLAIM_INPUT} inputMode="decimal" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                <FormField label="Rate minimum (‰)"><Input {...CLAIM_INPUT} inputMode="decimal" placeholder="Contoh: 1,5" value={f.min} onChange={(e) => setF({ ...f, min: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                <FormField label="Rate maksimum (‰)"><Input {...CLAIM_INPUT} inputMode="decimal" placeholder="Contoh: 3" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
             </FormRow>
             {f.type === "motor" && <Text fontSize="15px" color="#475569">Tarif kendaraan ditulis dalam ‰ (2,5% = 25‰).</Text>}
             <FormRow>
-                <FormField label="Diskon maksimum (%)"><Input {...CLAIM_INPUT} inputMode="decimal" value={f.discount} onChange={(e) => setF({ ...f, discount: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                <FormField label="Diskon maksimum (%)"><Input {...CLAIM_INPUT} inputMode="decimal" placeholder="Contoh: 20" value={f.discount} onChange={(e) => setF({ ...f, discount: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
                 <FormField label="Keterangan"><Input {...CLAIM_INPUT} maxLength={300} placeholder="Sumber: surat edaran OJK" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></FormField>
             </FormRow>
         </FormDialog>
@@ -87,6 +109,8 @@ export function TariffsTab() {
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [importing, setImporting] = useState(false)
+    // Client-side checks on the chosen CSV file; shown under the import button, not in the error box.
+    const [importError, setImportError] = useState<string | null>(null)
     const [dialog, setDialog] = useState<null | { occ: Occupation | null } | { band: TariffBand | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
@@ -99,7 +123,8 @@ export function TariffsTab() {
 
     async function importCsv(file: File | undefined) {
         if (!file) return
-        if (file.size > 5 * 1024 * 1024) { setError({ message: "File terlalu besar. Maksimal 5 MB." }); return }
+        setImportError(null)
+        if (file.size > 5 * 1024 * 1024) { setImportError("File terlalu besar. Maksimal 5 MB."); return }
         setImporting(true)
         try { await doImport(file) } finally { setImporting(false) }
     }
@@ -109,8 +134,8 @@ export function TariffsTab() {
             code: ["kode", "code", "kode okupasi"], description: ["deskripsi", "description", "okupasi", "nama"],
             tariff_class: ["kelas", "kelas tarif", "tariff_class", "class"], notes: ["catatan", "notes"],
         }).filter((r) => r.code && r.description)
-        if (!rows.length) { setError({ message: "CSV tidak berisi kolom Kode dan Deskripsi" }); return }
-        if (rows.length > 2000) { setError({ message: `CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.` }); return }
+        if (!rows.length) { setImportError("CSV tidak berisi kolom Kode dan Deskripsi"); return }
+        if (rows.length > 2000) { setImportError(`CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.`); return }
         try {
             const res = await importOccupations(rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
             setNotice(`${res.imported} kode okupasi diimpor.`); load()
@@ -148,6 +173,7 @@ export function TariffsTab() {
                         <Button h="44px" px="16px" fontSize="15px" bg="#0D1B3E" color="white" gap="6px" onClick={() => setDialog({ occ: null })}><LuPlus size={16} /> Tambah</Button>
                     </Flex>
                 </Flex>
+                {importError && <Field.Root invalid mb="8px"><Field.ErrorText fontSize="14px">{importError}</Field.ErrorText></Field.Root>}
                 <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => setSearch(e.target.value)} />
                 {!occ ? <Skeleton h="60px" /> : shownOcc.length === 0 ? <Text fontSize="15px" color="#475569">Belum ada data. Anda bisa mengisinya satu per satu dengan tombol Tambah, atau memasukkan banyak sekaligus dari file CSV (kolom: Kode, Deskripsi, Kelas).</Text> : (
                     <Box maxH="420px" overflow="auto" border="1px solid" borderColor="#CBD5E1" borderRadius="10px">

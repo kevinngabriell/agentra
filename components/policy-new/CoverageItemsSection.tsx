@@ -6,9 +6,7 @@ import { SearchSelect } from "@/components/ui/search-select"
 import { type ApiCoverageType, COVERAGE_TYPE_LABELS } from "@/lib/api/policies"
 import { useState, useMemo, type Dispatch, type SetStateAction } from "react"
 import { fmtNumberID, fmtIDR } from "@/lib/format"
-import { uid, INPUT, toIDR, rawIDR, FField, LocalCoverage, EMPTY_COV_FORM } from "./shared"
-import { ErrorAlert } from "@/components/ui/error-alert"
-import type { FormError } from "@/components/ui/form-dialog"
+import { uid, INPUT, toIDR, rawIDR, FField, errBorder, LocalCoverage, EMPTY_COV_FORM } from "./shared"
 
 /** Item pertanggungan drafted with the new policy (saved inline by POST /policies). */
 export function CoverageItemsSection({ items, onChange, totalSumInsured: covTotalSI, totalPremium: covTotalPremium }: {
@@ -20,7 +18,8 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
   const [covDialogOpen, setCovDialogOpen]   = useState(false)
   const [editingCov, setEditingCov]         = useState<LocalCoverage | null>(null)
   const [covForm, setCovForm]               = useState(EMPTY_COV_FORM)
-  const [covError, setCovError]             = useState<FormError | null>(null)
+  // Client-side validation messages of the add/edit dialog, under their fields.
+  const [covFieldErr, setCovFieldErr]       = useState<{ coverage_type?: string; sum_insured?: string; rate_permille?: string }>({})
   const [deletingCov, setDeletingCov]       = useState<LocalCoverage | null>(null)
 
   const covPreviewPremium = useMemo(() => {
@@ -34,7 +33,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
   function openAddCov() {
     setEditingCov(null)
     setCovForm(EMPTY_COV_FORM)
-    setCovError(null)
+    setCovFieldErr({})
     setCovDialogOpen(true)
   }
 
@@ -47,17 +46,18 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
       rate_permille:  String(cov.rate_permille),
       count_in_tsi:   cov.count_in_tsi,
     })
-    setCovError(null)
+    setCovFieldErr({})
     setCovDialogOpen(true)
   }
 
   function saveCov() {
     const si = rawIDR(covForm.sum_insured)
     const rp = Number(covForm.rate_permille)
-    if (!covForm.coverage_type || !si || !rp) {
-      setCovError({ message: "Kategori, UP, dan Rate wajib diisi" })
-      return
-    }
+    const errs: typeof covFieldErr = {}
+    if (!covForm.coverage_type) errs.coverage_type = "Kategori wajib diisi"
+    if (!si) errs.sum_insured = "Uang Pertanggungan wajib diisi"
+    if (!rp) errs.rate_permille = "Rate wajib diisi"
+    if (Object.keys(errs).length > 0) { setCovFieldErr(errs); return }
     const premium = Math.round(si * rp / 1000)
     if (editingCov) {
       onChange(prev => prev.map(c =>
@@ -187,7 +187,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
       {/* ── Add/Edit coverage dialog ────────────────────────────────────────── */}
       <Dialog.Root
         open={covDialogOpen}
-        onOpenChange={({ open }) => { if (!open) { setCovDialogOpen(false); setCovError(null) } }}
+        onOpenChange={({ open }) => { if (!open) { setCovDialogOpen(false); setCovFieldErr({}) } }}
       >
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
@@ -200,10 +200,11 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
             <Dialog.Body px="24px" py="16px">
               <Flex flexDir="column" gap="14px">
 
-                <FField label="Kategori" required>
+                <FField label="Kategori" required error={covFieldErr.coverage_type}>
                   <SearchSelect
+                    invalid={!!covFieldErr.coverage_type}
                     value={covForm.coverage_type}
-                    onChange={v => setCovForm(f => ({ ...f, coverage_type: v as ApiCoverageType }))}
+                    onChange={v => { setCovFieldErr(x => ({ ...x, coverage_type: undefined })); setCovForm(f => ({ ...f, coverage_type: v as ApiCoverageType })) }}
                     options={(Object.entries(COVERAGE_TYPE_LABELS) as [ApiCoverageType, string][]).map(([value, label]) => ({ value, label }))}
                   />
                 </FField>
@@ -219,26 +220,28 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   />
                 </FField>
 
-                <FField label="Uang Pertanggungan (IDR)" required>
+                <FField label="Uang Pertanggungan (IDR)" required error={covFieldErr.sum_insured}>
                   <Input
-                    {...INPUT} h="44px" fontSize="15px"
+                    {...INPUT} {...errBorder(covFieldErr.sum_insured)} h="44px" fontSize="15px"
                     inputMode="numeric"
                     placeholder="0"
                     value={covForm.sum_insured}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                      setCovFieldErr(x => ({ ...x, sum_insured: undefined }))
                       setCovForm(f => ({ ...f, sum_insured: toIDR(e.target.value) }))
-                    }
+                    }}
                   />
                 </FField>
 
-                <FField label="Rate (‰)" required>
+                <FField label="Rate (‰)" required error={covFieldErr.rate_permille}>
                   <Input
-                    {...INPUT}
+                    {...INPUT} {...errBorder(covFieldErr.rate_permille)}
                     type="number" min={0} step="0.0001" placeholder="2.28"
                     value={covForm.rate_permille}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                      setCovFieldErr(x => ({ ...x, rate_permille: undefined }))
                       setCovForm(f => ({ ...f, rate_permille: e.target.value }))
-                    }
+                    }}
                   />
                   {covPreviewPremium !== null && (
                     <Flex
@@ -279,7 +282,6 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   </Flex>
                 </Flex>
 
-                {covError && <ErrorAlert status="error" message={covError.message} requestId={covError.requestId} />}
 
               </Flex>
             </Dialog.Body>

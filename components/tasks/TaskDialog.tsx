@@ -1,12 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { Input, Textarea } from "@chakra-ui/react"
+import { Field, Input, Textarea } from "@chakra-ui/react"
 import { createTask, updateTask, type ApiTask, type TaskInput } from "@/lib/api/tasks"
 import { errorInfo } from "@/lib/api/client"
 import { localISODate } from "@/lib/format"
 import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
-import { CLAIM_INPUT, Required } from "@/components/claims/fields"
+import { FIELD_LABEL } from "@/components/ui/styles"
+import { CLAIM_INPUT } from "@/components/claims/fields"
 
 export interface TaskLink {
     customer_id?: string
@@ -28,10 +29,14 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
     const [notes, setNotes] = useState(task?.notes ?? "")
     const [saving, setSaving] = useState(false)
     const [error, setError]   = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
 
     async function submit() {
-        if (!title.trim()) { setError({ message: "Judul tugas wajib diisi" }); return }
-        if (!due) { setError({ message: "Tanggal jatuh tempo wajib diisi" }); return }
+        const next: Record<string, string | undefined> = {}
+        if (!title.trim()) next.title = "Judul tugas wajib diisi"
+        if (!due) next.due = "Tanggal jatuh tempo wajib diisi"
+        if (Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         const data: TaskInput = {
             title: title.trim(), due_date: due, notes: notes.trim(),
             customer_id: task?.customer_id ?? link?.customer_id ?? null,
@@ -52,16 +57,23 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
 
     return (
         <FormDialog title={task ? "Ubah Tugas" : "Tugas Baru"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <FormField label="Judul" hint={link?.label ? `Terkait: ${link.label}` : undefined}>
-                <Input {...CLAIM_INPUT} value={title} maxLength={200} placeholder="mis. Telepon nasabah untuk survei" onChange={(e) => setTitle(e.target.value)} aria-required />
-            </FormField>
-            <FormField label="Jatuh tempo">
-                <Input {...CLAIM_INPUT} type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-            </FormField>
+            <Field.Root required invalid={!!errors.title}>
+                <Field.Label {...FIELD_LABEL}>Judul <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} value={title} maxLength={200} placeholder="mis. Telepon nasabah untuk survei"
+                    onChange={(e) => { setTitle(e.target.value); if (errors.title) setErrors((p) => ({ ...p, title: undefined })) }} />
+                {errors.title
+                    ? <Field.ErrorText fontSize="14px">{errors.title}</Field.ErrorText>
+                    : link?.label && <Field.HelperText fontSize="14px" color="#475569">{`Terkait: ${link.label}`}</Field.HelperText>}
+            </Field.Root>
+            <Field.Root required invalid={!!errors.due}>
+                <Field.Label {...FIELD_LABEL}>Jatuh tempo <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} type="date" value={due}
+                    onChange={(e) => { setDue(e.target.value); if (errors.due) setErrors((p) => ({ ...p, due: undefined })) }} />
+                {errors.due && <Field.ErrorText fontSize="14px">{errors.due}</Field.ErrorText>}
+            </Field.Root>
             <FormField label="Catatan (opsional)">
                 <Textarea {...CLAIM_INPUT} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </FormField>
-            {!title.trim() && error && <Required />}
         </FormDialog>
     )
 }

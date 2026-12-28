@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Button, Dialog, Field as ChakraField, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -49,14 +49,18 @@ function Shell({ title, subtitle, saving, error, submitLabel, onClose, onSubmit,
     )
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
+/** A labelled field. `error` is a client-side validation message shown under the input with a red border. */
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
     return (
-        <Flex flexDir="column" gap="4px">
+        <ChakraField.Root required={required} invalid={!!error} gap="4px">
             <Text {...CLAIM_LABEL}>{label} {required && <Required />}</Text>
             {children}
-        </Flex>
+            {error && <ChakraField.ErrorText fontSize="13px">{error}</ChakraField.ErrorText>}
+        </ChakraField.Root>
     )
 }
+
+type FieldErrors = Record<string, string | undefined>
 
 /** Runs `action`, then closes; shared save/err handling for the three dialogs. */
 function useSubmit(onClose: () => void) {
@@ -95,28 +99,37 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
     const [reason, setReason]         = useState("")
     const [settlement, setSettlement] = useState(String(Math.max(0, (claim.approved_amount ?? 0) - claim.deductible) || ""))
     const [paymentDate, setPaymentDate] = useState(today)
+    const [errors, setErrors] = useState<FieldErrors>({})
     const { saving, error, setError, run } = useSubmit(onClose)
 
+    const clearErr = (key: string) => setErrors((p) => (p[key] ? { ...p, [key]: undefined } : p))
+
     function submit() {
+        const next: FieldErrors = {}
+        if (target === "approved" && !Number(approved)) next.approved = "Jumlah disetujui wajib diisi."
+        if (target === "rejected" && !reason.trim()) next.reason = "Alasan penolakan wajib diisi."
+        if (target === "withdrawn" && !note.trim()) next.note = "Alasan pencabutan wajib diisi."
+        if (target === "appeal" && !note.trim()) next.note = "Dasar banding wajib diisi."
+        if (target === "paid") {
+            if (!settlement) next.settlement = "Jumlah dibayar wajib diisi."
+            else if (claim.approved_amount !== null && Number(settlement) > claim.approved_amount) {
+                next.settlement = `Jumlah dibayar tidak boleh melebihi jumlah disetujui (${fmtIDR(claim.approved_amount)}).`
+            }
+            if (!paymentDate) next.paymentDate = "Tanggal pembayaran wajib diisi."
+        }
+        if (Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
+
         const payload: ChangeClaimStatusPayload = { status: target, note: note.trim() || undefined }
         if (target === "survey") {
             payload.surveyor_name = surveyor.trim() || undefined
             payload.survey_date = surveyDate || undefined
         } else if (target === "approved") {
-            if (!Number(approved)) { setError({ message: "Jumlah disetujui wajib diisi." }); return }
             payload.approved_amount = Number(approved)
             payload.deductible = deductible ? Number(deductible) : 0
         } else if (target === "rejected") {
-            if (!reason.trim()) { setError({ message: "Alasan penolakan wajib diisi." }); return }
             payload.rejection_reason = reason.trim()
-        } else if (target === "withdrawn" || target === "appeal") {
-            if (!note.trim()) { setError({ message: target === "withdrawn" ? "Alasan pencabutan wajib diisi." : "Dasar banding wajib diisi." }); return }
         } else if (target === "paid") {
-            if (!settlement) { setError({ message: "Jumlah dibayar wajib diisi." }); return }
-            if (claim.approved_amount !== null && Number(settlement) > claim.approved_amount) {
-                setError({ message: `Jumlah dibayar tidak boleh melebihi jumlah disetujui (${fmtIDR(claim.approved_amount)}).` }); return
-            }
-            if (!paymentDate) { setError({ message: "Tanggal pembayaran wajib diisi." }); return }
             payload.settlement_amount = Number(settlement)
             payload.payment_date = paymentDate
         }
@@ -127,7 +140,7 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
         <Shell title="Ubah Status Klaim" subtitle={`${claim.claim_number} · saat ini ${CLAIM_STATUS_LABELS[claim.status]}`}
             saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
             <Field label="Status Baru" required>
-                <SearchSelect value={target} onChange={(v) => { if (v) { setTarget(v as ApiClaimStatus); setError(null) } }}
+                <SearchSelect value={target} onChange={(v) => { if (v) { setTarget(v as ApiClaimStatus); setError(null); setErrors({}) } }}
                     options={targets.map((s) => ({ value: s, label: CLAIM_STATUS_LABELS[s] }))} ariaLabel="Status baru" />
             </Field>
 
@@ -150,8 +163,8 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
 
             {target === "approved" && (
                 <>
-                    <Field label="Jumlah Disetujui (Rp)" required>
-                        <MoneyInput value={approved} onChange={setApproved} aria-label="Jumlah disetujui" />
+                    <Field label="Jumlah Disetujui (Rp)" required error={errors.approved}>
+                        <MoneyInput value={approved} onChange={(v) => { setApproved(v); clearErr("approved") }} aria-label="Jumlah disetujui" />
                     </Field>
                     <Field label="Risiko Sendiri / Deductible (Rp)">
                         <MoneyInput value={deductible} onChange={setDeductible} aria-label="Risiko sendiri" />
@@ -160,21 +173,23 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
             )}
 
             {target === "rejected" && (
-                <Field label="Alasan Penolakan" required>
-                    <Textarea {...CLAIM_INPUT} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <Field label="Alasan Penolakan" required error={errors.reason}>
+                    <Textarea {...CLAIM_INPUT} rows={3} maxLength={500} value={reason}
+                        onChange={(e) => { setReason(e.target.value); clearErr("reason") }} />
                 </Field>
             )}
 
             {target === "paid" && (
                 <>
-                    <Field label="Jumlah Dibayar Asuransi (Rp)" required>
-                        <MoneyInput value={settlement} onChange={setSettlement} aria-label="Jumlah dibayar" />
+                    <Field label="Jumlah Dibayar Asuransi (Rp)" required error={errors.settlement}>
+                        <MoneyInput value={settlement} onChange={(v) => { setSettlement(v); clearErr("settlement") }} aria-label="Jumlah dibayar" />
                         <Text color="#64748B" fontSize="13px">
                             Disetujui {fmtIDR(claim.approved_amount ?? 0)} − risiko sendiri {fmtIDR(claim.deductible)} = {fmtIDR(Math.max(0, (claim.approved_amount ?? 0) - claim.deductible))}
                         </Text>
                     </Field>
-                    <Field label="Tanggal Pembayaran" required>
-                        <Input {...CLAIM_INPUT} type="date" min={claim.date_of_loss} max={today} value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} />
+                    <Field label="Tanggal Pembayaran" required error={errors.paymentDate}>
+                        <Input {...CLAIM_INPUT} type="date" min={claim.date_of_loss} max={today} value={paymentDate}
+                            onChange={(e) => { setPaymentDate(e.target.value); clearErr("paymentDate") }} />
                     </Field>
                 </>
             )}
@@ -188,8 +203,9 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
                 <Text fontSize="13px" color="#475569">Banding diterima: isi jumlah yang disetujui setelah banding.</Text>
             )}
 
-            <Field label={target === "withdrawn" ? "Alasan pencabutan" : target === "appeal" ? "Dasar banding" : "Catatan"} required={target === "withdrawn" || target === "appeal"}>
-                <Textarea {...CLAIM_INPUT} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Field label={target === "withdrawn" ? "Alasan pencabutan" : target === "appeal" ? "Dasar banding" : "Catatan"}
+                required={target === "withdrawn" || target === "appeal"} error={errors.note}>
+                <Textarea {...CLAIM_INPUT} rows={2} value={note} onChange={(e) => { setNote(e.target.value); clearErr("note") }} />
             </Field>
         </Shell>
     )
@@ -205,10 +221,12 @@ export function ClaimFollowUpDialog({ claim, onClose, onChanged }: { claim: ApiC
     const [channel, setChannel] = useState<ApiClaimFollowUpChannel>("whatsapp")
     const [date, setDate]       = useState(today)
     const [text, setText]       = useState("")
+    const [errors, setErrors]   = useState<FieldErrors>({})
     const { saving, error, setError, run } = useSubmit(onClose)
 
     function submit() {
-        if (!text.trim()) { setError({ message: "Isi catatan wajib diisi." }); return }
+        if (!text.trim()) { setErrors({ text: "Isi catatan wajib diisi." }); return }
+        setErrors({})
         run("Gagal menyimpan follow-up", async () => {
             await addClaimEvent(claim.claim_id, {
                 event_type: kind, description: text.trim(),
@@ -232,9 +250,9 @@ export function ClaimFollowUpDialog({ claim, onClose, onChanged }: { claim: ApiC
             <Field label="Tanggal">
                 <Input {...CLAIM_INPUT} type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>
-            <Field label="Catatan" required>
+            <Field label="Catatan" required error={errors.text}>
                 <Textarea {...CLAIM_INPUT} rows={3} maxLength={2000} placeholder="Contoh: Menghubungi surveyor, survei dijadwalkan Jumat."
-                    value={text} onChange={(e) => setText(e.target.value)} />
+                    value={text} onChange={(e) => { setText(e.target.value); if (errors.text) setErrors({}) }} />
             </Field>
         </Shell>
     )
@@ -254,13 +272,19 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
     const [insurerRef, setInsurerRef] = useState(claim.insurer_claim_number ?? "")
     const [surveyor, setSurveyor]     = useState(claim.surveyor_name ?? "")
     const [surveyDate, setSurveyDate] = useState(claim.survey_date ?? "")
+    const [errors, setErrors] = useState<FieldErrors>({})
     const { saving, error, setError, run } = useSubmit(onClose)
 
+    const clearErr = (key: string) => setErrors((p) => (p[key] ? { ...p, [key]: undefined } : p))
+
     function submit() {
-        if (!cause.trim()) { setError({ message: "Penyebab kerugian wajib diisi." }); return }
+        const next: FieldErrors = {}
+        if (!cause.trim()) next.cause = "Penyebab kerugian wajib diisi."
         if (dateOfLoss < claim.coverage_start || dateOfLoss > claim.coverage_end) {
-            setError({ message: `Tanggal kejadian harus dalam masa pertanggungan (${claim.coverage_start} s/d ${claim.coverage_end}).` }); return
+            next.dateOfLoss = `Tanggal kejadian harus dalam masa pertanggungan (${claim.coverage_start} s/d ${claim.coverage_end}).`
         }
+        if (Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         const payload: UpdateClaimPayload = {
             date_of_loss: dateOfLoss, cause: cause.trim(), loss_location: location.trim(), description: description.trim(),
             estimated_loss: Number(estimated || 0), deductible: Number(deductible || 0),
@@ -272,12 +296,12 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
 
     return (
         <Shell title="Ubah Data Klaim" subtitle={claim.claim_number} saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
-            <Field label="Tanggal Kejadian" required>
+            <Field label="Tanggal Kejadian" required error={errors.dateOfLoss}>
                 <Input {...CLAIM_INPUT} type="date" min={claim.coverage_start} max={claim.coverage_end < today ? claim.coverage_end : today}
-                    value={dateOfLoss} onChange={(e) => setDateOfLoss(e.target.value)} />
+                    value={dateOfLoss} onChange={(e) => { setDateOfLoss(e.target.value); clearErr("dateOfLoss") }} />
             </Field>
-            <Field label="Penyebab Kerugian" required>
-                <Input {...CLAIM_INPUT} maxLength={200} value={cause} onChange={(e) => setCause(e.target.value)} />
+            <Field label="Penyebab Kerugian" required error={errors.cause}>
+                <Input {...CLAIM_INPUT} maxLength={200} value={cause} onChange={(e) => { setCause(e.target.value); clearErr("cause") }} />
             </Field>
             <Field label="Lokasi Kejadian">
                 <Input {...CLAIM_INPUT} maxLength={300} value={location} onChange={(e) => setLocation(e.target.value)} />

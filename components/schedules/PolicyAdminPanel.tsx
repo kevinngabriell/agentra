@@ -8,6 +8,7 @@ import { fmtIDR, localISODate, fmtNumberID, fmtDateID } from "@/lib/format"
 import { CURRENCIES, fmtMoneyFC, updatePolicyAdmin, type Currency } from "@/lib/api/schedules"
 import type { ApiPolicyDetail } from "@/lib/api/policies"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
@@ -77,12 +78,17 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
-    const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+    const [fieldErr, setFieldErr] = useState<{ rate?: string }>({})
+    const set = (p: Partial<typeof f>) => {
+        setF(x => ({ ...x, ...p }))
+        setFieldErr(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
+    }
     const foreign = f.currency !== "IDR"
     const rateN = Number(f.rate.replace(",", "."))
 
     async function submit() {
-        if (foreign && !(rateN > 0)) { setError({ message: "Isi kurs ke rupiah" }); return }
+        if (foreign && !(rateN > 0)) { setFieldErr({ rate: "Isi kurs ke rupiah" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
             await updatePolicyAdmin(policy.policy_id, {
@@ -100,7 +106,7 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
                 <FormField label="Mata uang polis">
                     <SearchSelect value={f.currency} onChange={(v) => set({ currency: v as Currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
                 </FormField>
-                {foreign && <FormField label={`Kurs 1 ${f.currency} (Rp)`}><Input {...CLAIM_INPUT} inputMode="decimal" value={f.rate} onChange={(e) => set({ rate: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>}
+                {foreign && <CheckedField label={`Kurs 1 ${f.currency} (Rp)`} error={fieldErr.rate}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate)} inputMode="decimal" value={f.rate} onChange={(e) => set({ rate: e.target.value.replace(/[^\d.,]/g, "") })} /></CheckedField>}
             </FormRow>
             {foreign && (
                 <FormRow>

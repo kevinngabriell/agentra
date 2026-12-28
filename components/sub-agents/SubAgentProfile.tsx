@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Badge, Box, Button, Dialog, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
 import { errorInfo, errorStatus } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -14,7 +14,7 @@ import {
 } from "@/lib/api/sub-agents"
 import { fmtIDR, fmtIDRCompact, monthLabel, fmtDateID } from "@/lib/format"
 import { SubAgentFormDialog } from "./SubAgentFormDialog"
-import { CLAIM_INPUT, CLAIM_LABEL } from "@/components/claims/fields"
+import { CLAIM_INPUT, CLAIM_LABEL, Required } from "@/components/claims/fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
@@ -441,10 +441,14 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
     const [password, setPassword] = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
 
     async function submit() {
-        if (!existing && !email.trim()) { setError({ message: "Email wajib diisi." }); return }
-        if (password.length < 8) { setError({ message: "Password minimal 8 karakter." }); return }
+        const fe: Record<string, string | undefined> = {}
+        if (!existing && !email.trim()) fe.email = "Email wajib diisi."
+        if (password.length < 8) fe.password = "Password minimal 8 karakter."
+        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        setErrors({})
         setSaving(true); setError(null)
         try {
             onSaved(await saveSubAgentAccount(agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
@@ -466,14 +470,18 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                     </Dialog.Header>
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
-                            <Flex flexDir="column" gap="4px">
-                                <Text {...CLAIM_LABEL}>Email (untuk login)</Text>
-                                <Input {...CLAIM_INPUT} type="email" value={existing ? agent.account?.email ?? "" : email} disabled={existing} onChange={(e) => setEmail(e.target.value)} />
-                            </Flex>
-                            <Flex flexDir="column" gap="4px">
-                                <Text {...CLAIM_LABEL}>Password baru</Text>
-                                <Input {...CLAIM_INPUT} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                            </Flex>
+                            <Field.Root required={!existing} invalid={!!errors.email} gap="4px">
+                                <Text {...CLAIM_LABEL}>Email (untuk login){!existing && <> <Required /></>}</Text>
+                                <Input {...CLAIM_INPUT} type="email" value={existing ? agent.account?.email ?? "" : email} disabled={existing}
+                                    onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors((p) => ({ ...p, email: undefined })) }} />
+                                {errors.email && <Field.ErrorText fontSize="14px">{errors.email}</Field.ErrorText>}
+                            </Field.Root>
+                            <Field.Root required invalid={!!errors.password} gap="4px">
+                                <Text {...CLAIM_LABEL}>Password baru <Required /></Text>
+                                <Input {...CLAIM_INPUT} type="password" autoComplete="new-password" value={password}
+                                    onChange={(e) => { setPassword(e.target.value); if (errors.password) setErrors((p) => ({ ...p, password: undefined })) }} />
+                                {errors.password && <Field.ErrorText fontSize="14px">{errors.password}</Field.ErrorText>}
+                            </Field.Root>
                             <Text color="#64748B" fontSize="13px">
                                 Sampaikan password ke sub-agen. Akun ini hanya dapat melihat nasabah, polis, dan komisi milik sub-agen tersebut.
                             </Text>

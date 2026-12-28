@@ -55,7 +55,7 @@ function ProductFormFields({
   return (
     <Flex flexDir="column" gap="16px">
       <Field.Root invalid={!!errors.product_type}>
-        <Field.Label {...lbl}>Jenis asuransi (wajib)</Field.Label>
+        <Field.Label {...lbl}>Jenis asuransi *</Field.Label>
         <SearchSelect
           value={form.product_type}
           onChange={(v) => onChange({ ...form, product_type: v as ApiProductTypeCode | "" })}
@@ -69,7 +69,7 @@ function ProductFormFields({
       </Field.Root>
       <Flex gap="12px">
         <Field.Root flex="1" invalid={!!errors.product_code}>
-          <Field.Label {...lbl}>Kode produk (wajib)</Field.Label>
+          <Field.Label {...lbl}>Kode produk *</Field.Label>
           <Input fontSize="15px" color="#1C2833" placeholder="kebakaran" value={form.product_code}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_code: e.target.value.toLowerCase() })} />
           {errors.product_code
@@ -77,7 +77,7 @@ function ProductFormFields({
             : <Field.HelperText fontSize="15px" color="#475569">Huruf kecil, tanpa spasi. Contoh: kebakaran</Field.HelperText>}
         </Field.Root>
         <Field.Root w="120px" invalid={!!errors.commission_rate}>
-          <Field.Label {...lbl}>Komisi % (wajib)</Field.Label>
+          <Field.Label {...lbl}>Komisi % *</Field.Label>
           <Input fontSize="15px" color="#1C2833" type="number" min={0} max={100} step="0.5" placeholder="15" value={form.commission_rate}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, commission_rate: e.target.value })} />
           {errors.commission_rate && <Field.ErrorText fontSize="15px">{errors.commission_rate}</Field.ErrorText>}
@@ -92,7 +92,7 @@ function ProductFormFields({
         </Field.Root>
       </Flex>
       <Field.Root invalid={!!errors.product_name}>
-        <Field.Label {...lbl}>Nama produk (wajib)</Field.Label>
+        <Field.Label {...lbl}>Nama produk *</Field.Label>
         <Input fontSize="15px" color="#1C2833" placeholder="Asuransi Kebakaran" value={form.product_name}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_name: e.target.value })} />
         {errors.product_name && <Field.ErrorText fontSize="15px">{errors.product_name}</Field.ErrorText>}

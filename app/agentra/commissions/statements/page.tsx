@@ -35,6 +35,7 @@ export default function CommissionStatements() {
   const [form, setForm] = useState({ insurer_id: "", statement_date: localISODate(), amount: "", reference_number: "", notes: "" })
   const [creating, setCreating]     = useState(false)
   const [createError, setCreateError] = useState<{ message: string; requestId?: string } | null>(null)
+  const [createErrors, setCreateErrors] = useState<Record<string, string | undefined>>({})
 
   // detail / match dialog
   const [detail, setDetail]         = useState<ApiCommissionStatementDetail | null>(null)
@@ -69,9 +70,12 @@ export default function CommissionStatements() {
 
   async function submitCreate() {
     const amount = Number(form.amount.replace(/\D/g, ""))
-    if (!form.insurer_id) { setCreateError({ message: "Penanggung wajib dipilih" }); return }
-    if (!form.statement_date) { setCreateError({ message: "Tanggal wajib diisi" }); return }
-    if (!amount) { setCreateError({ message: "Jumlah wajib diisi" }); return }
+    const next: Record<string, string | undefined> = {}
+    if (!form.insurer_id) next.insurer_id = "Penanggung wajib dipilih"
+    if (!form.statement_date) next.statement_date = "Tanggal wajib diisi"
+    if (!amount) next.amount = "Jumlah wajib diisi"
+    if (Object.keys(next).length) { setCreateErrors(next); return }
+    setCreateErrors({})
     setCreating(true)
     setCreateError(null)
     try {
@@ -206,7 +210,7 @@ export default function CommissionStatements() {
                 Catat satu pembayaran dari penanggung, lalu cocokkan ke banyak komisi sekaligus.
               </Text>
             </Flex>
-            <Button bg="#0D1B3E" color="white" borderRadius="8px" gap="6px" onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+            <Button bg="#0D1B3E" color="white" borderRadius="8px" gap="6px" onClick={() => { setCreateError(null); setCreateErrors({}); setCreateOpen(true) }}>
               <LuPlus size={14} /> Catat Statement
             </Button>
           </Flex>
@@ -287,21 +291,24 @@ export default function CommissionStatements() {
             </Dialog.Header>
             <Dialog.Body px="24px" py="20px">
               <Flex flexDir="column" gap="16px">
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.insurer_id}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Penanggung <Field.RequiredIndicator /></Field.Label>
-                  <SearchSelect value={form.insurer_id} onChange={(v) => setForm((f) => ({ ...f, insurer_id: v }))}
+                  <SearchSelect value={form.insurer_id} onChange={(v) => { setForm((f) => ({ ...f, insurer_id: v })); if (createErrors.insurer_id) setCreateErrors((p) => ({ ...p, insurer_id: undefined })) }}
                     options={insurerOptions} placeholder="Pilih penanggung" ariaLabel="Penanggung" />
+                  {createErrors.insurer_id && <Field.ErrorText fontSize="14px">{createErrors.insurer_id}</Field.ErrorText>}
                 </Field.Root>
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.statement_date}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Tanggal <Field.RequiredIndicator /></Field.Label>
                   <Input type="date" fontSize="15px" borderRadius="8px" borderColor="#E2E8F0" value={form.statement_date}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, statement_date: e.target.value }))} />
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setForm((f) => ({ ...f, statement_date: e.target.value })); if (createErrors.statement_date) setCreateErrors((p) => ({ ...p, statement_date: undefined })) }} />
+                  {createErrors.statement_date && <Field.ErrorText fontSize="14px">{createErrors.statement_date}</Field.ErrorText>}
                 </Field.Root>
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.amount}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Jumlah Dibayar (Rp) <Field.RequiredIndicator /></Field.Label>
                   <Input inputMode="numeric" placeholder="25.000.000" fontSize="15px" borderRadius="8px" borderColor="#E2E8F0"
                     value={groupDigits(form.amount)}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, "") }))} />
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, "") })); if (createErrors.amount) setCreateErrors((p) => ({ ...p, amount: undefined })) }} />
+                  {createErrors.amount && <Field.ErrorText fontSize="14px">{createErrors.amount}</Field.ErrorText>}
                 </Field.Root>
                 <Field.Root>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">No. Referensi</Field.Label>

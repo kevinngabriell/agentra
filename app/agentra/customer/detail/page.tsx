@@ -422,7 +422,8 @@ function CustomerDetailForm() {
         else setCorpErr(errors)
 
         if (Object.keys(errors).length > 0) {
-            setSaveError({ message: "Harap perbaiki isian yang ditandai di bawah ini." })
+            // Field errors are shown under their inputs; the error box is for API/network errors only.
+            setSaveError(null)
             return
         }
 

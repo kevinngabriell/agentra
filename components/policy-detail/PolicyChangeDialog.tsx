@@ -13,7 +13,7 @@ import { CALC_METHOD_LABELS, changeFields, newChange, validateChange, type Chang
 import { groupDigits } from "@/lib/format"
 import { CoverageDraftEditor } from "./CoverageDraftEditor"
 import { draftOps, draftTotals, toDraft, type DraftItem } from "./draft"
-import { INPUT, Labeled, SectionTitle } from "./fields"
+import { INPUT, Labeled, SectionTitle, errBorder } from "./fields"
 import { RiskLocationCascadeFields } from "./RiskLocationCascadeFields"
 
 // Rate stored as a fraction (0.025) → percent string for the form ("2.5"), without float noise.
@@ -80,6 +80,8 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
     const [draft, setDraft] = useState<DraftItem[] | null>(null)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages, shown under their fields (not in the error box).
+    const [fieldErr, setFieldErr] = useState<Partial<Record<"policy_number" | "risk_postal_code" | "risk_latitude" | "risk_longitude" | "reason", string>>>({})
 
     const items = draft ?? coverages.map(toDraft)
     const ops = draftOps(items)
@@ -87,7 +89,10 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
     const derived = coverages.length > 0 || items.length > 0
     const totals = derived ? draftTotals(items) : null
 
-    const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
+    const set = (patch: Partial<Form>) => {
+        setForm((f) => ({ ...f, ...patch }))
+        setFieldErr((e) => ({ ...e, ...Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])) }))
+    }
     const text = (key: keyof Form) => ({ value: form[key], onChange: (e: ChangeEvent<HTMLInputElement>) => set({ [key]: e.target.value }) })
     const money = (key: keyof Form) => ({
         inputMode: "numeric" as const,
@@ -99,12 +104,17 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
 
     async function submit() {
         const policyNumber = form.policy_number.trim()
-        const problem =
-            correction && !policyNumber ? "Nomor polis tidak boleh kosong"
-            : form.risk_postal_code && !/^\d{5}$/.test(form.risk_postal_code) ? "Kode pos lokasi risiko harus 5 digit angka"
-            : Boolean(form.risk_latitude) !== Boolean(form.risk_longitude) ? "Latitude dan longitude lokasi risiko harus diisi bersamaan"
-            : validateChange(change)
-        if (problem) { setError({ message: problem }); return }
+        const errs: typeof fieldErr = {}
+        if (correction && !policyNumber) errs.policy_number = "Nomor polis tidak boleh kosong"
+        if (form.risk_postal_code && !/^\d{5}$/.test(form.risk_postal_code)) errs.risk_postal_code = "Kode pos lokasi risiko harus 5 digit angka"
+        if (Boolean(form.risk_latitude) !== Boolean(form.risk_longitude)) {
+            errs.risk_latitude = "Latitude dan longitude lokasi risiko harus diisi bersamaan"
+            errs.risk_longitude = errs.risk_latitude
+        }
+        const changeProblem = validateChange(change)
+        if (changeProblem) errs.reason = changeProblem
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
 
         const data = {
             // Only sent when it changed: the backend never re-derives commission_rate from a new prefix.
@@ -176,7 +186,8 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                                     </Box>
                                     <Box>
                                         <SectionTitle>Nomor Polis</SectionTitle>
-                                        <Input {...INPUT} aria-label="Nomor Polis" {...text("policy_number")} />
+                                        <Input {...INPUT} {...errBorder(fieldErr.policy_number)} aria-label="Nomor Polis" {...text("policy_number")} />
+                                        {fieldErr.policy_number && <Text fontSize="13px" color="#DC2626" mt="6px">{fieldErr.policy_number}</Text>}
                                         <Text fontSize="13px" color="#64748B" mt="6px" lineHeight="1.5">
                                             Harus unik per perusahaan. Mengubah nomor polis tidak menghitung ulang rate komisi
                                             — ubah rate di bawah bila prefiks baru memerlukannya.
@@ -270,24 +281,24 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                                             </Labeled>
                                             <RiskLocationCascadeFields value={form} onChange={set} />
                                             <Flex gap="10px">
-                                                <Labeled label="Kode Pos" w="110px">
-                                                    <Input {...INPUT} aria-label="Kode Pos" inputMode="numeric" maxLength={5} placeholder="17530" value={form.risk_postal_code}
+                                                <Labeled label="Kode Pos" w="110px" error={fieldErr.risk_postal_code}>
+                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_postal_code)} aria-label="Kode Pos" inputMode="numeric" maxLength={5} placeholder="17530" value={form.risk_postal_code}
                                                         onChange={(e) => set({ risk_postal_code: e.target.value.replace(/\D/g, "").slice(0, 5) })} />
                                                 </Labeled>
-                                                <Labeled label="Latitude" flex="1">
-                                                    <Input {...INPUT} aria-label="Latitude" type="number" step="any" placeholder="-6.481" {...text("risk_latitude")} />
+                                                <Labeled label="Latitude" flex="1" error={fieldErr.risk_latitude}>
+                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_latitude)} aria-label="Latitude" type="number" step="any" placeholder="-6.481" {...text("risk_latitude")} />
                                                 </Labeled>
-                                                <Labeled label="Longitude" flex="1">
-                                                    <Input {...INPUT} aria-label="Longitude" type="number" step="any" placeholder="106.854" {...text("risk_longitude")} />
+                                                <Labeled label="Longitude" flex="1" error={fieldErr.risk_longitude}>
+                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_longitude)} aria-label="Longitude" type="number" step="any" placeholder="106.854" {...text("risk_longitude")} />
                                                 </Labeled>
                                             </Flex>
                                         </Flex>
                                     )}
 
                                     {correction ? (
-                                        <Labeled label="Alasan Koreksi" required>
-                                            <Input {...INPUT} aria-label="Alasan Koreksi" maxLength={500} placeholder="Contoh: Salah pilih nasabah, typo nomor polis..."
-                                                value={change.reason} onChange={(e) => setChange((c) => ({ ...c, reason: e.target.value }))} />
+                                        <Labeled label="Alasan Koreksi" required error={fieldErr.reason}>
+                                            <Input {...INPUT} {...errBorder(fieldErr.reason)} aria-label="Alasan Koreksi" maxLength={500} placeholder="Contoh: Salah pilih nasabah, typo nomor polis..."
+                                                value={change.reason} onChange={(e) => { setFieldErr((f) => ({ ...f, reason: undefined })); setChange((c) => ({ ...c, reason: e.target.value })) }} />
                                         </Labeled>
                                     ) : (
                                         <>

@@ -1,6 +1,6 @@
 "use client"
 
-import { Badge, Box, Button, Flex, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, Table, Text } from "@chakra-ui/react"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { LuCircleCheck, LuDownload, LuFileSpreadsheet, LuTriangleAlert, LuUpload } from "react-icons/lu"
@@ -43,6 +43,8 @@ function ImportData() {
   const [result, setResult]     = useState<ImportResult | null>(null)
   const [busy, setBusy]         = useState<"preview" | "import" | "template" | null>(null)
   const [error, setError]       = useState<FormError | null>(null)
+  // Client-side check of the picked file (type and size), shown under the file picker.
+  const [fileError, setFileError] = useState<string | null>(null)
   // Policy import runs as a background job: jobId is polled until the job is done or failed.
   const [jobId, setJobId]       = useState<string | null>(null)
   const [job, setJob]           = useState<PolicyImportJob | null>(null)
@@ -56,6 +58,7 @@ function ImportData() {
     setPreview(null)
     setResult(null)
     setError(null)
+    setFileError(null)
     setJobId(null)
     setJob(null)
     if (fileInput.current) fileInput.current.value = ""
@@ -82,9 +85,10 @@ function ImportData() {
     setPreview(null)
     setResult(null)
     setError(null)
+    setFileError(null)
     setJob(null)
-    if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setError({ message: "Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)." }); return }
-    if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError({ message: "File terlalu besar. Maksimal 10 MB." }); return }
+    if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setFileError("Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)."); return }
+    if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setFileError("File terlalu besar. Maksimal 10 MB."); return }
     setFile(f)
     if (!f) return
     setBusy("preview")
@@ -210,6 +214,7 @@ function ImportData() {
                 </Button>
               </Flex>
 
+              <Field.Root invalid={!!fileError}>
               <Flex gap="10px" flexWrap="wrap" align="center">
                 <Text fontSize="15px" fontWeight="bold" color="#1C2833">2. File</Text>
                 <input ref={fileInput} type="file" hidden aria-label="Pilih file import"
@@ -227,6 +232,8 @@ function ImportData() {
                   </Flex>
                 )}
               </Flex>
+              {fileError && <Field.ErrorText fontSize="15px">{fileError}</Field.ErrorText>}
+              </Field.Root>
             </Flex>
           </Box>
 

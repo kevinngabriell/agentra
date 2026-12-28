@@ -4,48 +4,52 @@ import { Box, Button, Dialog, Flex, IconButton, Input, Switch, Table, Text } fro
 import { LuPlus, LuPencil, LuTrash2 } from "react-icons/lu"
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { sumPct } from "@/lib/format"
-import { uid, INPUT, toIDR, FField, LocalCoassurance, EMPTY_CA } from "./shared"
-import { ErrorAlert } from "@/components/ui/error-alert"
-import type { FormError } from "@/components/ui/form-dialog"
+import { uid, INPUT, toIDR, FField, errBorder, LocalCoassurance, EMPTY_CA } from "./shared"
 
 /** Co-insurers drafted with the new policy; added one by one after the policy is created. */
-export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChange: setIsCoassurance, items: coassurances, onChange }: {
+export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChange: setIsCoassurance, items: coassurances, onChange, error }: {
   enabled: boolean
   onEnabledChange: (enabled: boolean) => void
   items: LocalCoassurance[]
   onChange: Dispatch<SetStateAction<LocalCoassurance[]>>
+  /** Problem with the co-insurer list as a whole (e.g. shares do not add up to 100%). */
+  error?: string
 }) {
   const [caDialog, setCaDialog]             = useState(false)
   const [editingCa, setEditingCa]           = useState<LocalCoassurance | null>(null)
   const [caForm, setCaForm]                 = useState<LocalCoassurance>({ ...EMPTY_CA, _id: "" })
-  const [caError, setCaError]               = useState<FormError | null>(null)
+  // Field errors of the add/edit dialog, keyed by LocalCoassurance field name.
+  const [caErrors, setCaErrors]             = useState<Partial<Record<keyof LocalCoassurance, string>>>({})
+  const clearCaError = (key: keyof LocalCoassurance) => { if (caErrors[key]) setCaErrors(e => ({ ...e, [key]: undefined })) }
 
   // ── Co-assurance handlers ─────────────────────────────────────────────────
 
   function openAddCa() {
     setEditingCa(null)
     setCaForm({ ...EMPTY_CA, _id: "" })
-    setCaError(null)
+    setCaErrors({})
     setCaDialog(true)
   }
 
   function openEditCa(ca: LocalCoassurance) {
     setEditingCa(ca)
     setCaForm({ ...ca })
-    setCaError(null)
+    setCaErrors({})
     setCaDialog(true)
   }
 
   function saveCa() {
-    if (!caForm.co_insurer_name.trim() || !caForm.share_percent) {
-      setCaError({ message: "Nama ko-insurer dan share % wajib diisi" })
-      return
+    const errs: Partial<Record<keyof LocalCoassurance, string>> = {}
+    if (!caForm.co_insurer_name.trim()) errs.co_insurer_name = "Nama ko-insurer wajib diisi"
+    if (!caForm.share_percent) errs.share_percent = "Share % wajib diisi"
+    else {
+      const share = parseFloat(caForm.share_percent)
+      const others = coassurances.filter(c => c._id !== editingCa?._id)
+      if (!(share > 0 && share <= 100)) errs.share_percent = "Share harus lebih dari 0% dan paling besar 100%"
+      else if (sumPct([share, ...others.map(c => parseFloat(c.share_percent) || 0)]) > 100) errs.share_percent = "Total share semua peserta tidak boleh lebih dari 100%"
+      if (caForm.is_leader && others.some(c => c.is_leader)) errs.is_leader = "Hanya boleh satu leader"
     }
-    const share = parseFloat(caForm.share_percent)
-    if (!(share > 0 && share <= 100)) { setCaError({ message: "Share harus lebih dari 0% dan paling besar 100%" }); return }
-    const others = coassurances.filter(c => c._id !== editingCa?._id)
-    if (sumPct([share, ...others.map(c => parseFloat(c.share_percent) || 0)]) > 100) { setCaError({ message: "Total share semua peserta tidak boleh lebih dari 100%" }); return }
-    if (caForm.is_leader && others.some(c => c.is_leader)) { setCaError({ message: "Hanya boleh satu leader" }); return }
+    if (Object.keys(errs).length > 0) { setCaErrors(errs); return }
     if (editingCa) {
       onChange(prev => prev.map(c => c._id === editingCa._id ? { ...caForm } : c))
     } else {
@@ -156,6 +160,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                 <Text color="#64748B" fontSize="13px">Belum ada ko-insurer. Klik &quot;Tambah Ko-Asuransi&quot;.</Text>
               </Flex>
             )}
+            {error && <Text fontSize="13px" color="#DC2626" mt="8px">{error}</Text>}
           </Box>
         )}
       </Box>
@@ -163,7 +168,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
       {/* ── Co-assurance add/edit dialog ───────────────────────────────────── */}
       <Dialog.Root
         open={caDialog}
-        onOpenChange={({ open }) => { if (!open) { setCaDialog(false); setCaError(null) } }}
+        onOpenChange={({ open }) => { if (!open) { setCaDialog(false); setCaErrors({}) } }}
       >
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
@@ -176,26 +181,22 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
             <Dialog.Body px="24px" py="16px">
               <Flex flexDir="column" gap="14px">
 
-                <FField label="Nama Perusahaan Asuransi" required>
+                <FField label="Nama Perusahaan Asuransi" required error={caErrors.co_insurer_name}>
                   <Input
-                    {...INPUT}
+                    {...INPUT} {...errBorder(caErrors.co_insurer_name)}
                     placeholder="PT Asuransi Wahana Tata"
                     value={caForm.co_insurer_name}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                      setCaForm(f => ({ ...f, co_insurer_name: e.target.value }))
-                    }
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { clearCaError("co_insurer_name"); setCaForm(f => ({ ...f, co_insurer_name: e.target.value })) }}
                   />
                 </FField>
 
                 <Flex gap="12px">
-                  <FField label="Share (%)" required>
+                  <FField label="Share (%)" required error={caErrors.share_percent}>
                     <Input
-                      {...INPUT}
+                      {...INPUT} {...errBorder(caErrors.share_percent)}
                       type="number" min={0} max={100} step="0.01" placeholder="60"
                       value={caForm.share_percent}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                        setCaForm(f => ({ ...f, share_percent: e.target.value }))
-                      }
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => { clearCaError("share_percent"); setCaForm(f => ({ ...f, share_percent: e.target.value })) }}
                     />
                   </FField>
                   <FField label="Rate Komisi (%)">
@@ -233,10 +234,10 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                   </FField>
                 </Flex>
 
-                <Flex align="center" gap="10px" px="14px" py="10px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor="#E2E8F0">
+                <Flex align="center" gap="10px" px="14px" py="10px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor={caErrors.is_leader ? "#DC2626" : "#E2E8F0"}>
                   <Switch.Root
                     checked={caForm.is_leader}
-                    onCheckedChange={(e) => setCaForm(f => ({ ...f, is_leader: e.checked }))}
+                    onCheckedChange={(e) => { clearCaError("is_leader"); setCaForm(f => ({ ...f, is_leader: e.checked })) }}
                     colorPalette="blue" size="sm"
                   >
                     <Switch.HiddenInput />
@@ -248,7 +249,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                   </Flex>
                 </Flex>
 
-                {caError && <ErrorAlert status="error" message={caError.message} requestId={caError.requestId} />}
+                {caErrors.is_leader && <Text fontSize="13px" color="#DC2626" mt="-8px">{caErrors.is_leader}</Text>}
 
               </Flex>
             </Dialog.Body>

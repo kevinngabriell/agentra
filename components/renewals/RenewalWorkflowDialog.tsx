@@ -15,6 +15,7 @@ import type { RenewPolicyResult } from "@/lib/api/policies"
 import { fmtIDR, fmtDateID } from "@/lib/format"
 import { UploadDocumentDialog } from "@/components/documents"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { errBorder } from "@/components/policy-detail/fields"
 import { RenewalStageBadge } from "./RenewalStageBadge"
 import { DeclineRenewalDialog } from "./DeclineRenewalDialog"
 import { IssueRenewalDialog } from "./IssueRenewalDialog"
@@ -77,6 +78,8 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     const [issued, setIssued]   = useState<RenewPolicyResult | null>(null)
     const [uploading, setUploading] = useState(false)
     const [claimHist, setClaimHist] = useState<ClaimStats | null>(null)
+    // Client-side validation message for the commission rate, shown under its input.
+    const [rateErr, setRateErr] = useState<string | null>(null)
 
     // Claim history of the expiring policy: no claims → ask for a no-claim discount; claims → expect a loading.
     useEffect(() => {
@@ -103,7 +106,8 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
         if (!form) return null
         const digits = (s: string) => (s === "" ? null : Number(s))
         const rate = form.rate.trim() === "" ? null : Number(form.rate.replace(",", "."))
-        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setError({ message: "Komisi harus antara 0 dan 100" }); return null }
+        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setRateErr("Komisi harus antara 0 dan 100"); return null }
+        setRateErr(null)
         setBusy(true); setError(null)
         try {
             const d = await updateRenewalWorkflow(policyId, {
@@ -275,8 +279,9 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                                                     <Table.Cell px="12px" py="8px" fontSize="15px" color="#64748B">Komisi (%)</Table.Cell>
                                                     <Table.Cell px="12px" py="8px" fontSize="15px">{p.commission_rate}%</Table.Cell>
                                                     <Table.Cell px="12px" py="8px">
-                                                        <Input {...CLAIM_INPUT} inputMode="decimal" placeholder={String(p.commission_rate)} disabled={!editable} value={form.rate}
-                                                            onChange={(e) => setForm({ ...form, rate: e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) })} />
+                                                        <Input {...CLAIM_INPUT} {...errBorder(rateErr ?? undefined)} inputMode="decimal" placeholder={String(p.commission_rate)} disabled={!editable} value={form.rate}
+                                                            onChange={(e) => { setRateErr(null); setForm({ ...form, rate: e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) }) }} />
+                                                        {rateErr && <Text fontSize="13px" color="#DC2626" mt="4px">{rateErr}</Text>}
                                                     </Table.Cell>
                                                     <Table.Cell px="12px" py="8px"><Delta before={p.commission_rate} after={newRate} rate /></Table.Cell>
                                                 </Table.Row>

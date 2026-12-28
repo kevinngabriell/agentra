@@ -22,6 +22,8 @@ export interface RiskDetailsFieldsProps {
     onMembersChange: (members: MemberForm[]) => void
     /** Travel: the trip dates are the policy coverage dates. */
     coverage?: { start: string; end: string }
+    /** Validation message for the group as a whole (shown under the fields, not in the error box). */
+    error?: string
 }
 
 function Field({ label, hint, span, children }: { label: string; hint?: string; span?: number; children: ReactNode }) {
@@ -339,7 +341,16 @@ function Warnings({ items }: { items: string[] }) {
 }
 
 /** Product-specific fields for one risk group. Pure and controlled: the page owns `form` and `members`. */
-export function RiskDetailsFields({ group, form, onChange, members, onMembersChange, coverage }: RiskDetailsFieldsProps) {
+export function RiskDetailsFields({ error, ...props }: RiskDetailsFieldsProps) {
+    return (
+        <>
+            <RiskGroupFields {...props} />
+            {error && <Text fontSize="13px" color="#DC2626" mt="8px">{error}</Text>}
+        </>
+    )
+}
+
+function RiskGroupFields({ group, form, onChange, members, onMembersChange, coverage }: Omit<RiskDetailsFieldsProps, "error">) {
     switch (group) {
         case "motor":  return <MotorFields form={form} onChange={onChange} />
         case "cargo":  return <CargoFields form={form} onChange={onChange} />

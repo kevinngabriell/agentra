@@ -6,6 +6,7 @@ import { errorInfo } from "@/lib/api/client"
 import { RENEWAL_LOST_REASON_LABELS, changeRenewalStage, type RenewalLostReason, type RenewalWorkflow } from "@/lib/api/renewals"
 import { SearchSelect } from "@/components/ui/search-select"
 import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField } from "@/components/policy-detail/fields"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
 /** Records that the customer did not renew, and why. The policy is marked lapsed. */
@@ -14,9 +15,11 @@ export function DeclineRenewalDialog({ data, onClose, onSaved }: { data: Renewal
     const [note, setNote]     = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError]   = useState<FormError | null>(null)
+    const [reasonErr, setReasonErr] = useState<string | undefined>(undefined)
 
     async function submit() {
-        if (!reason) { setError({ message: "Pilih alasan" }); return }
+        if (!reason) { setReasonErr("Pilih alasan"); return }
+        setReasonErr(undefined)
         setSaving(true); setError(null)
         try {
             onSaved(await changeRenewalStage(data.policy.policy_id, { stage: "declined", lost_reason: reason, lost_note: note.trim() || undefined }))
@@ -31,10 +34,10 @@ export function DeclineRenewalDialog({ data, onClose, onSaved }: { data: Renewal
             <Text fontSize="15px" color="#64748B">
                 Mengapa {data.policy.customer_name} tidak memperpanjang polis {data.policy.policy_number}? Polis ditandai lapsed; alasan ini muncul di statistik bulan tersebut.
             </Text>
-            <FormField label="Alasan *">
-                <SearchSelect value={reason} onChange={(v) => setReason(v as RenewalLostReason)} placeholder="Pilih alasan"
+            <CheckedField label="Alasan *" error={reasonErr}>
+                <SearchSelect invalid={!!reasonErr} value={reason} onChange={(v) => { setReasonErr(undefined); setReason(v as RenewalLostReason) }} placeholder="Pilih alasan"
                     options={(Object.entries(RENEWAL_LOST_REASON_LABELS) as [RenewalLostReason, string][]).map(([value, label]) => ({ value, label }))} />
-            </FormField>
+            </CheckedField>
             <FormField label="Catatan (opsional)"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
         </FormDialog>
     )

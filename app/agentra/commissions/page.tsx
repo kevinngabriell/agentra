@@ -94,6 +94,7 @@ export default function Commissions() {
   const [markForm, setMarkForm]       = useState<MarkFormState>(emptyMarkForm())
   const [submitting, setSubmitting]   = useState(false)
   const [markError, setMarkError]     = useState<{ message: string; requestId?: string } | null>(null)
+  const [markErrors, setMarkErrors]   = useState<Record<string, string | undefined>>({})
 
   // ── load data ──────────────────────────────────────────────────────────────
 
@@ -169,14 +170,15 @@ export default function Commissions() {
     setSelected(c)
     setMarkForm(emptyMarkForm())
     setMarkError(null)
+    setMarkErrors({})
     setMarkDialog(true)
   }
 
   async function submitMark() {
     if (!selected) return
     const rawAmt = markForm.received_amount.replace(/\D/g, "")
-    if (!rawAmt) { setMarkError({ message: "Jumlah yang diterima wajib diisi" }); return }
-
+    if (!rawAmt) { setMarkErrors({ received_amount: "Jumlah yang diterima wajib diisi" }); return }
+    setMarkErrors({})
 
     setSubmitting(true)
     setMarkError(null)
@@ -517,7 +519,7 @@ export default function Commissions() {
                 )}
 
                 {/* received_amount */}
-                <Field.Root required>
+                <Field.Root required invalid={!!markErrors.received_amount}>
                   <Field.Label fontSize="14px" color="#374151" fontWeight="semibold">
                     Jumlah Diterima (Rp) <Field.RequiredIndicator />
                   </Field.Label>
@@ -529,8 +531,10 @@ export default function Commissions() {
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                       const raw = e.target.value.replace(/\D/g, "")
                       setMarkForm((f) => ({ ...f, received_amount: raw }))
+                      if (markErrors.received_amount) setMarkErrors({})
                     }}
                   />
+                  {markErrors.received_amount && <Field.ErrorText fontSize="14px">{markErrors.received_amount}</Field.ErrorText>}
                 </Field.Root>
 
                 {/* received_date */}

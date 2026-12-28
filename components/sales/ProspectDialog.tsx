@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Input, Textarea } from "@chakra-ui/react"
+import { Field, Input, Textarea } from "@chakra-ui/react"
 import { errorInfo } from "@/lib/api/client"
 import {
     PROSPECT_SOURCE_LABELS, PROSPECT_TYPE_LABELS, createProspect, updateProspect,
@@ -10,6 +10,7 @@ import {
 import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { SearchSelect } from "@/components/ui/search-select"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
@@ -43,6 +44,7 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
     const [agents, setAgents] = useState<ApiSubAgent[]>([])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const set = (p: Partial<Form>) => setForm(f => ({ ...f, ...p }))
     const isCompetitor = form.type === "competitor_policy"
 
@@ -51,8 +53,11 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
     }, [])
 
     async function submit() {
-        if (!form.name.trim()) { setError({ message: "Nama wajib diisi" }); return }
-        if (isCompetitor && !form.c_expiry) { setError({ message: "Tanggal berakhir polis wajib diisi" }); return }
+        const fieldErrors: Record<string, string | undefined> = {}
+        if (!form.name.trim()) fieldErrors.name = "Nama wajib diisi"
+        if (isCompetitor && !form.c_expiry) fieldErrors.c_expiry = "Tanggal berakhir polis wajib diisi"
+        if (Object.keys(fieldErrors).length > 0) { setErrors(fieldErrors); return }
+        setErrors({})
         const text = (v: string) => v.trim() || null
         const body: ProspectPayload = {
             name: form.name.trim(), contact_name: text(form.contact_name), phone: text(toApiPhone(form.phone)), whatsapp: text(toApiPhone(form.whatsapp)),
@@ -78,7 +83,12 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
 
     return (
         <FormDialog title={`${editing ? "Ubah" : "Tambah"} ${PROSPECT_TYPE_LABELS[form.type]}`} size="560px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <FormField label="Nama prospek / perusahaan *"><Input {...CLAIM_INPUT} maxLength={150} value={form.name} onChange={(e) => set({ name: e.target.value })} /></FormField>
+            <Field.Root required invalid={!!errors.name}>
+                <Field.Label {...FIELD_LABEL}>Nama prospek / perusahaan <Field.RequiredIndicator /></Field.Label>
+                <Input {...CLAIM_INPUT} maxLength={150} value={form.name}
+                    onChange={(e) => { set({ name: e.target.value }); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
+                {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
+            </Field.Root>
             <FormField label="Nama kontak (opsional)"><Input {...CLAIM_INPUT} maxLength={150} value={form.contact_name} onChange={(e) => set({ contact_name: e.target.value })} /></FormField>
             <FormRow>
                 <FormField label="No. WhatsApp"><PhoneInput {...CLAIM_INPUT} value={form.whatsapp} onChange={(v) => set({ whatsapp: v })} /></FormField>
@@ -109,7 +119,12 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
                         <FormField label="No. polis saat ini"><Input {...CLAIM_INPUT} maxLength={100} value={form.c_number} onChange={(e) => set({ c_number: e.target.value })} /></FormField>
                     </FormRow>
                     <FormRow>
-                        <FormField label="Polis berakhir *"><Input {...CLAIM_INPUT} type="date" value={form.c_expiry} onChange={(e) => set({ c_expiry: e.target.value })} /></FormField>
+                        <Field.Root required invalid={!!errors.c_expiry}>
+                            <Field.Label {...FIELD_LABEL}>Polis berakhir <Field.RequiredIndicator /></Field.Label>
+                            <Input {...CLAIM_INPUT} type="date" value={form.c_expiry}
+                                onChange={(e) => { set({ c_expiry: e.target.value }); if (errors.c_expiry) setErrors((p) => ({ ...p, c_expiry: undefined })) }} />
+                            {errors.c_expiry && <Field.ErrorText fontSize="14px">{errors.c_expiry}</Field.ErrorText>}
+                        </Field.Root>
                         <FormField label="Premi saat ini (Rp)"><MoneyInput value={form.c_premium} onChange={(v) => set({ c_premium: v })} /></FormField>
                     </FormRow>
                 </>

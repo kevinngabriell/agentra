@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Box, Button, Dialog, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
@@ -48,22 +48,26 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
     const [notes, setNotes]               = useState("")
     const [saving, setSaving]             = useState(false)
     const [error, setError]               = useState<FormError | null>(null)
+    const [errors, setErrors]             = useState<Record<string, string | undefined>>({})
     const inputRef = useRef<HTMLInputElement>(null)
 
     function pickFile(f: File | undefined) {
         if (!f) return
-        if (f.size > DOCUMENT_MAX_BYTES) { setError({ message: "File terlalu besar. Maksimal 10MB." }); return }
-        setError(null)
+        if (f.size > DOCUMENT_MAX_BYTES) { setErrors((p) => ({ ...p, file: "File terlalu besar. Maksimal 10MB." })); return }
+        setErrors((p) => ({ ...p, file: undefined }))
         setFile(f)
     }
 
     async function handleSubmit() {
-        if (!file) { setError({ message: "Pilih file yang akan diunggah." }); return }
-        if (!policy && !claim && !pickedCustomer) { setError({ message: "Pilih nasabah pemilik dokumen." }); return }
+        const next: Record<string, string | undefined> = {}
+        if (!file) next.file = "Pilih file yang akan diunggah."
+        if (!policy && !claim && !pickedCustomer) next.customer = "Pilih nasabah pemilik dokumen."
         const yearNum = year ? Number(year) : undefined
         if (yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > new Date().getFullYear() + 5)) {
-            setError({ message: "Tahun tidak valid." }); return
+            next.year = "Tahun tidak valid."
         }
+        if (!file || Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         setSaving(true)
         setError(null)
         try {
@@ -109,6 +113,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                             {/* File */}
                             <input ref={inputRef} type="file" accept={DOCUMENT_ACCEPT} hidden
                                 onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = "" }} />
+                            <Field.Root invalid={!!errors.file}>
                             {file ? (
                                 <Flex align="center" gap="10px" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
                                     <Box color="#0D1B3E" flexShrink={0}>{file.type.startsWith("image/") ? <LuImage size={20} /> : <LuFileText size={20} />}</Box>
@@ -136,6 +141,8 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     <Text color="#64748B" fontSize="13px">Semua jenis file · Maks. 10MB</Text>
                                 </Flex>
                             )}
+                            {errors.file && <Field.ErrorText fontSize="13px">{errors.file}</Field.ErrorText>}
+                            </Field.Root>
 
                             <Flex flexDir="column" gap="4px">
                                 <Text {...LABEL}>Jenis Dokumen <Text as="span" color="#DC2626">*</Text></Text>
@@ -144,10 +151,13 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                             </Flex>
 
                             {!policy && !customer && !claim && (
-                                <Flex flexDir="column" gap="4px">
+                                <Field.Root required invalid={!!errors.customer} gap="4px">
                                     <Text {...LABEL}>Nasabah <Text as="span" color="#DC2626">*</Text></Text>
-                                    <CustomerPicker value={pickedCustomer} onChange={(c) => { setPickedCustomer(c); setPolicyId("") }} disabled={saving} />
-                                </Flex>
+                                    <CustomerPicker value={pickedCustomer}
+                                        onChange={(c) => { setPickedCustomer(c); setPolicyId(""); if (errors.customer) setErrors((p) => ({ ...p, customer: undefined })) }}
+                                        disabled={saving} />
+                                    {errors.customer && <Field.ErrorText fontSize="13px">{errors.customer}</Field.ErrorText>}
+                                </Field.Root>
                             )}
 
                             {!policy && !claim && pickedCustomer && (
@@ -163,12 +173,13 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder={claim?.requirement?.label ?? "Contoh: KTP Direktur"}
                                         maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
                                 </Flex>
-                                <Flex flexDir="column" gap="4px" flex="1">
+                                <Field.Root flex="1" invalid={!!errors.year} gap="4px">
                                     <Text {...LABEL}>Tahun</Text>
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder="Otomatis"
                                         inputMode="numeric" maxLength={4} value={year}
-                                        onChange={(e) => setYear(e.target.value.replace(/\D/g, ""))} />
-                                </Flex>
+                                        onChange={(e) => { setYear(e.target.value.replace(/\D/g, "")); if (errors.year) setErrors((p) => ({ ...p, year: undefined })) }} />
+                                    {errors.year && <Field.ErrorText fontSize="13px">{errors.year}</Field.ErrorText>}
+                                </Field.Root>
                             </Flex>
 
                             <Flex flexDir="column" gap="4px">

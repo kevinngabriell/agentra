@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field as ChakraField, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
 import { errorInfo } from "@/lib/api/client"
@@ -14,7 +14,7 @@ import {
     type PolicyPayments,
 } from "@/lib/api/payments"
 import { fmtIDR, localISODate, whatsappUrl, fmtDateID } from "@/lib/format"
-import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput } from "@/components/claims/fields"
+import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput, Required } from "@/components/claims/fields"
 import { paymentReminderText } from "./reminder"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
@@ -55,12 +55,14 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
     )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** A labelled field. `error` is a client-side validation message shown under the input with a red border. */
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
     return (
-        <Flex flexDir="column" gap="4px">
-            <Text {...CLAIM_LABEL}>{label}</Text>
+        <ChakraField.Root required={required} invalid={!!error} gap="4px">
+            <Text {...CLAIM_LABEL}>{label} {required && <Required />}</Text>
             {children}
-        </Flex>
+            {error && <ChakraField.ErrorText fontSize="13px">{error}</ChakraField.ErrorText>}
+        </ChakraField.Root>
     )
 }
 
@@ -307,26 +309,38 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
     )
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    // Keys: `due${i}` / `amount${i}` for a row, `total` for the sum line.
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const sum = rows.reduce((acc, r) => acc + (Number(r.amount) || 0), 0)
 
     function splitEvenly() {
         const base = Math.floor(total / rows.length)
         setRows(rows.map((r, i) => ({ ...r, amount: String(i === rows.length - 1 ? total - base * (rows.length - 1) : base) })))
+        setErrors({})
     }
 
     function update(i: number, patch: Partial<{ due_date: string; amount: string }>) {
         setRows(rows.map((r, idx) => idx === i ? { ...r, ...patch } : r))
+        setErrors((p) => ({ ...p, [`due${i}`]: undefined, [`amount${i}`]: undefined, total: undefined }))
     }
 
     async function submit(clear: boolean) {
         if (!clear) {
-            if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError({ message: "Isi tanggal dan jumlah setiap cicilan" }); return }
+            const next: Record<string, string | undefined> = {}
+            rows.forEach((r, i) => {
+                if (!r.due_date) next[`due${i}`] = "Isi tanggal dan jumlah setiap cicilan"
+                if (!Number(r.amount)) next[`amount${i}`] = "Isi tanggal dan jumlah setiap cicilan"
+            })
             // Whole rupiah: compare rounded amounts, so a share like 1.000.000 / 3 does not fail on a rounding unit (FF-44).
-            if (Math.round(sum) !== Math.round(total)) { setError({ message: `Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}` }); return }
+            if (Math.round(sum) !== Math.round(total)) next.total = `Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`
             for (let i = 1; i < rows.length; i++) {
-                if (rows[i].due_date < rows[i - 1].due_date) { setError({ message: `Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}` }); return }
+                if (rows[i].due_date && rows[i - 1].due_date && rows[i].due_date < rows[i - 1].due_date) {
+                    next[`due${i}`] = `Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}`
+                }
             }
+            if (Object.values(next).some(Boolean)) { setErrors(next); return }
         }
+        setErrors({})
         setSaving(true)
         setError(null)
         try {
@@ -345,10 +359,10 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
             <Text color="#64748B" fontSize="13px">Total yang harus dicicil: <b>{fmtIDR(total)}</b></Text>
             {rows.map((r, i) => (
                 <Flex key={i} gap="8px" align="flex-end">
-                    <Field label={`Cicilan ${i + 1} · jatuh tempo`}>
+                    <Field label={`Cicilan ${i + 1} · jatuh tempo`} required error={errors[`due${i}`]}>
                         <Input {...CLAIM_INPUT} type="date" value={r.due_date} onChange={(e) => update(i, { due_date: e.target.value })} />
                     </Field>
-                    <Field label="Jumlah">
+                    <Field label="Jumlah" required error={errors[`amount${i}`]}>
                         <MoneyInput value={r.amount} onChange={(v) => update(i, { amount: v })} />
                     </Field>
                     {rows.length > 2 && (
@@ -361,7 +375,10 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
                 <Button size="xs" variant="outline" fontSize="13px" onClick={splitEvenly}>Bagi rata</Button>
                 {existing.length > 0 && <Button size="xs" variant="ghost" color="#DC2626" fontSize="13px" disabled={saving} onClick={() => submit(true)}>Hapus jadwal</Button>}
             </Flex>
-            <Text fontSize="13px" color={sum === total ? "#16A34A" : "#B45309"}>Terisi {fmtIDR(sum)} dari {fmtIDR(total)}</Text>
+            <ChakraField.Root invalid={!!errors.total}>
+                <Text fontSize="13px" color={sum === total ? "#16A34A" : "#B45309"}>Terisi {fmtIDR(sum)} dari {fmtIDR(total)}</Text>
+                {errors.total && <ChakraField.ErrorText fontSize="13px">{errors.total}</ChakraField.ErrorText>}
+            </ChakraField.Root>
         </Shell>
     )
 }

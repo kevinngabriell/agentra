@@ -4,12 +4,12 @@ import { Box, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { localISODate } from "@/lib/format"
 import { CURRENCIES } from "@/lib/api/schedules"
-import { Section, FField } from "./shared"
+import { Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 
 /** Foreign currency, covernote, renewal reminder and notes. */
 export function ExtraSections({ m }: { m: PolicyForm }) {
-  const { form, riskGroup, set } = m
+  const { form, riskGroup, set, fieldErrors } = m
 
   return (
     <>
@@ -27,8 +27,8 @@ export function ExtraSections({ m }: { m: PolicyForm }) {
             </FField>
             {form.currency !== "IDR" && (
               <>
-                <FField label={`Kurs 1 ${form.currency} (Rp)`} hint="Nilai rupiah di atas memakai kurs ini">
-                  <Input bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px" fontSize="14px" inputMode="decimal"
+                <FField label={`Kurs 1 ${form.currency} (Rp)`} hint="Nilai rupiah di atas memakai kurs ini" error={fieldErrors.exchange_rate}>
+                  <Input bg="white" border="1px solid" borderColor="#E2E8F0" {...errBorder(fieldErrors.exchange_rate)} borderRadius="8px" fontSize="14px" inputMode="decimal"
                     value={form.exchange_rate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("exchange_rate", e.target.value.replace(/[^\d.,]/g, ""))} />
                 </FField>
                 <FField label={`TSI (${form.currency})`}>

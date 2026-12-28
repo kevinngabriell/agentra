@@ -10,7 +10,8 @@ import {
     PARTY_TYPE_LABELS, clearYears, deleteParty, generateYears, getParties, getYears, saveParty, updateYear,
     type PartyType, type PolicyParty, type PolicyYear, type YearsResponse,
 } from "@/lib/api/schedules"
-import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FormDialog, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -23,9 +24,11 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [fieldErr, setFieldErr] = useState<{ name?: string }>({})
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.name.trim()) { setError({ message: "Isi nama bank / leasing" }); return }
+        if (!f.name.trim()) { setFieldErr({ name: "Isi nama bank / leasing" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
             await saveParty(policyId, editing?.party_id ?? null, {
@@ -39,17 +42,17 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
     return (
         <FormDialog title={editing ? `Ubah ${editing.name}` : "Tambah bank / leasing / loss payee"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Jenis"><SearchSelect value={f.type} onChange={(v) => set({ type: v as PartyType })} options={(Object.entries(PARTY_TYPE_LABELS) as [PartyType, string][]).map(([value, label]) => ({ value, label }))} /></FormField>
-                <FormField label="Nama"><Input {...CLAIM_INPUT} maxLength={200} placeholder="Mis: Bank BTN" value={f.name} onChange={(e) => set({ name: e.target.value })} /></FormField>
+                <CheckedField label="Jenis"><SearchSelect value={f.type} onChange={(v) => set({ type: v as PartyType })} options={(Object.entries(PARTY_TYPE_LABELS) as [PartyType, string][]).map(([value, label]) => ({ value, label }))} /></CheckedField>
+                <CheckedField label="Nama" error={fieldErr.name}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.name)} maxLength={200} placeholder="Mis: Bank BTN" value={f.name} onChange={(e) => { setFieldErr({}); set({ name: e.target.value }) }} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Cabang"><Input {...CLAIM_INPUT} maxLength={150} value={f.branch} onChange={(e) => set({ branch: e.target.value })} /></FormField>
-                <FormField label="No. kredit / kontrak"><Input {...CLAIM_INPUT} maxLength={100} value={f.ref} onChange={(e) => set({ ref: e.target.value })} /></FormField>
+                <CheckedField label="Cabang"><Input {...CLAIM_INPUT} maxLength={150} value={f.branch} onChange={(e) => set({ branch: e.target.value })} /></CheckedField>
+                <CheckedField label="No. kredit / kontrak"><Input {...CLAIM_INPUT} maxLength={100} value={f.ref} onChange={(e) => set({ ref: e.target.value })} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Akhir tenor"><Input {...CLAIM_INPUT} type="date" value={f.tenor} onChange={(e) => set({ tenor: e.target.value })} /></FormField>
-                <FormField label="Penanggung masuk panel bank?"><SearchSelect value={f.panel} onChange={(v) => set({ panel: v })} clearable placeholder="Belum dicek"
-                    options={[{ value: "yes", label: "Ya, rekanan" }, { value: "no", label: "Tidak / belum rekanan" }]} /></FormField>
+                <CheckedField label="Akhir tenor"><Input {...CLAIM_INPUT} type="date" value={f.tenor} onChange={(e) => set({ tenor: e.target.value })} /></CheckedField>
+                <CheckedField label="Penanggung masuk panel bank?"><SearchSelect value={f.panel} onChange={(v) => set({ panel: v })} clearable placeholder="Belum dicek"
+                    options={[{ value: "yes", label: "Ya, rekanan" }, { value: "no", label: "Tidak / belum rekanan" }]} /></CheckedField>
             </FormRow>
             <Switch.Root checked={f.qq} onCheckedChange={(e) => set({ qq: e.checked })} colorPalette="blue" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Cetak di nama tertanggung (&ldquo;{f.name || "Bank"} QQ Tertanggung&rdquo;)</Switch.Label>
@@ -57,7 +60,7 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
             <Switch.Root checked={f.notify} onCheckedChange={(e) => set({ notify: e.checked })} colorPalette="blue" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Ingatkan kirim bukti perpanjangan sebelum polis berakhir</Switch.Label>
             </Switch.Root>
-            <FormField label="Bukti polis terakhir dikirim"><Input {...CLAIM_INPUT} type="date" value={f.proof} onChange={(e) => set({ proof: e.target.value })} /></FormField>
+            <CheckedField label="Bukti polis terakhir dikirim"><Input {...CLAIM_INPUT} type="date" value={f.proof} onChange={(e) => set({ proof: e.target.value })} /></CheckedField>
         </FormDialog>
     )
 }
@@ -96,8 +99,8 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
                     <Text fontSize="13px" color="#64748B">Untuk polis jangka panjang (KPR / leasing 2–5 tahun): premi per tahun dengan nilai pertanggungan yang menyusut.</Text>
                     {!cancelled && (
                         <Flex gap="8px" align="flex-end" flexWrap="wrap">
-                            <FormField label="Jumlah tahun"><Input {...CLAIM_INPUT} w="110px" inputMode="numeric" maxLength={2} value={years} onChange={(e) => setYears(e.target.value.replace(/\D/g, ""))} /></FormField>
-                            <FormField label="Penyusutan / tahun (%)"><Input {...CLAIM_INPUT} w="150px" inputMode="decimal" maxLength={5} value={dep} onChange={(e) => setDep(e.target.value.replace(/[^\d.,]/g, ""))} /></FormField>
+                            <CheckedField label="Jumlah tahun"><Input {...CLAIM_INPUT} w="110px" inputMode="numeric" maxLength={2} value={years} onChange={(e) => setYears(e.target.value.replace(/\D/g, ""))} /></CheckedField>
+                            <CheckedField label="Penyusutan / tahun (%)"><Input {...CLAIM_INPUT} w="150px" inputMode="decimal" maxLength={5} value={dep} onChange={(e) => setDep(e.target.value.replace(/[^\d.,]/g, ""))} /></CheckedField>
                             <Button size="sm" variant="outline" loading={busy} onClick={generate}>Buat jadwal</Button>
                         </Flex>
                     )}

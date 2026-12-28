@@ -23,6 +23,26 @@ type NotifState = {
   renewalTemplate: string
 }
 
+// Pesan bawaan Agentra. Harus sama persis dengan DEFAULT_RENEWAL_WA_TEMPLATE di agentra_api/helpers/renewal_message.php.
+const DEFAULT_RENEWAL_WA_TEMPLATE = [
+  "Yth. Bapak/Ibu {customer_name},",
+  "",
+  "Dari {company_name}, kami mengingatkan bahwa polis Anda akan berakhir pada {coverage_end} ({days_until_expiry} hari lagi).",
+  "",
+  "Detail polis:",
+  "• No. polis: {policy_number}",
+  "• Objek: {insured_object}",
+  "• Estimasi premi perpanjangan: {renewal_premium}",
+  "",
+  "Agar perlindungan tidak terputus, mohon konfirmasi kepada kami jika Bapak/Ibu berkenan melanjutkan perpanjangan.",
+  "",
+  "Pembayaran hanya kami terima melalui rekening resmi {company_name}. Kami tidak pernah meminta pembayaran ke nomor pribadi.",
+  "",
+  "Jika Anda merasa pesan ini tidak ditujukan untuk Anda, silakan abaikan. Untuk berhenti menerima pengingat, balas \"STOP\".",
+  "",
+  "Terima kasih.",
+].join("\n")
+
 const DEFAULTS: NotifState = {
   customerEnabled: false, dailyEnabled: false, dailyTime: "08:00", dailyDays: "1,2,3,4,5",
   monthlyEnabled: false, monthlyDay: 1, monthlyTime: "09:00",
@@ -58,7 +78,7 @@ export function NotificationSettings() {
           monthlyTime: (r.monthly_digest_time ?? "09:00").slice(0, 5),
           renewalEnabled: r.renewal_reminder_enabled ?? true,
           renewalDays: r.renewal_reminder_days ?? 30,
-          renewalTemplate: r.renewal_wa_message_template ?? "",
+          renewalTemplate: r.renewal_wa_message_template ?? DEFAULT_RENEWAL_WA_TEMPLATE,
         })
       })
       .catch((err: unknown) => {
@@ -123,7 +143,7 @@ export function NotificationSettings() {
                 <InfoList items={[
                   { label: "Status", value: s.renewalEnabled ? `Aktif, ${s.renewalDays} hari sebelum polis habis` : "Tidak aktif" },
                   { label: "Ke nasabah", value: s.customerEnabled ? "Aktif, memakai pesan resmi Agentra" : "Tidak aktif" },
-                  { label: "Isi pesan", value: s.renewalTemplate.trim() ? s.renewalTemplate : "Pesan bawaan Agentra" },
+                  { label: "Isi pesan", value: s.renewalTemplate.trim() && s.renewalTemplate !== DEFAULT_RENEWAL_WA_TEMPLATE ? s.renewalTemplate : "Pesan bawaan Agentra" },
                 ]} />
               </NotifSection>
             </Flex>
@@ -200,14 +220,22 @@ function DigestDialog({ initial, onClose, onSave }: { initial: NotifState; onClo
     setDailyDays(next.join(","))
   }
 
+  const [errors, setErrors] = useState<{ dailyDays?: string; monthlyDay?: string }>({})
   const { saving, error, closed, submit } = useSaveDialog(async () => {
-    if (dailyEnabled && activeDays.length === 0) throw new Error("Pilih paling sedikit satu hari untuk ringkasan setiap hari")
-    if (!Number.isInteger(monthlyDay) || monthlyDay < 1 || monthlyDay > 28) throw new Error("Tanggal ringkasan bulanan harus antara 1 sampai 28")
     await onSave({ dailyEnabled, dailyTime, dailyDays, monthlyEnabled, monthlyDay, monthlyTime })
   })
 
+  async function handleSubmit() {
+    const errs: { dailyDays?: string; monthlyDay?: string } = {}
+    if (dailyEnabled && activeDays.length === 0) errs.dailyDays = "Pilih paling sedikit satu hari untuk ringkasan setiap hari"
+    if (monthlyEnabled && (!Number.isInteger(monthlyDay) || monthlyDay < 1 || monthlyDay > 28)) errs.monthlyDay = "Tanggal ringkasan bulanan harus antara 1 sampai 28"
+    setErrors(errs)
+    if (Object.keys(errs).length > 0) return
+    await submit()
+  }
+
   return (
-    <FormDialog title="Ringkasan Polis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
+    <FormDialog title="Ringkasan Polis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={handleSubmit}>
       <Box border="1px solid" borderColor="#CBD5E1" borderRadius="10px" p="16px">
         <Flex justify="space-between" align="center" gap="12px">
           <Text fontSize="15px" fontWeight="bold" color="#0F172A">Setiap hari</Text>
@@ -221,23 +249,26 @@ function DigestDialog({ initial, onClose, onSave }: { initial: NotifState; onClo
               <Field.Label {...FIELD_LABEL}>Dikirim pukul</Field.Label>
               <Input type="time" value={dailyTime} fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDailyTime(e.target.value)} />
             </Field.Root>
-            <Flex flexDir="column" gap="8px">
-              <Text {...FIELD_LABEL}>Dikirim pada hari</Text>
-              <Flex gap="6px" flexWrap="wrap">
-                {DAY_LABELS.map((day, i) => {
-                  const num = i + 1
-                  const on = activeDays.includes(num)
-                  return (
-                    <Box key={num} as="button" aria-pressed={on} minW="44px" h="44px" px="6px" borderRadius="full" fontSize="15px"
-                      fontWeight={on ? "bold" : "normal"} border="1px solid" cursor="pointer"
-                      bg={on ? "#1D4ED8" : "white"} color={on ? "white" : "#374151"} borderColor={on ? "#1D4ED8" : "#94A3B8"}
-                      onClick={() => toggleDay(num)}>
-                      {day}
-                    </Box>
-                  )
-                })}
+            <Field.Root required invalid={!!errors.dailyDays}>
+              <Flex flexDir="column" gap="8px" w="100%">
+                <Text {...FIELD_LABEL}>Dikirim pada hari <Field.RequiredIndicator /></Text>
+                <Flex gap="6px" flexWrap="wrap">
+                  {DAY_LABELS.map((day, i) => {
+                    const num = i + 1
+                    const on = activeDays.includes(num)
+                    return (
+                      <Box key={num} as="button" aria-pressed={on} minW="44px" h="44px" px="6px" borderRadius="full" fontSize="15px"
+                        fontWeight={on ? "bold" : "normal"} border="1px solid" cursor="pointer"
+                        bg={on ? "#1D4ED8" : "white"} color={on ? "white" : "#374151"} borderColor={on ? "#1D4ED8" : "#94A3B8"}
+                        onClick={() => { toggleDay(num); if (errors.dailyDays) setErrors((p) => ({ ...p, dailyDays: undefined })) }}>
+                        {day}
+                      </Box>
+                    )
+                  })}
+                </Flex>
+                {errors.dailyDays && <Field.ErrorText fontSize="14px">{errors.dailyDays}</Field.ErrorText>}
               </Flex>
-            </Flex>
+            </Field.Root>
           </Flex>
         )}
       </Box>
@@ -251,11 +282,13 @@ function DigestDialog({ initial, onClose, onSave }: { initial: NotifState; onClo
         </Flex>
         {monthlyEnabled && (
           <Flex gap="16px" flexWrap="wrap" mt="14px">
-            <Field.Root maxW="160px">
-              <Field.Label {...FIELD_LABEL}>Dikirim tanggal</Field.Label>
+            <Field.Root maxW="160px" required invalid={!!errors.monthlyDay}>
+              <Field.Label {...FIELD_LABEL}>Dikirim tanggal <Field.RequiredIndicator /></Field.Label>
               <Input type="number" min={1} max={28} value={monthlyDay} fontSize="15px" h="44px"
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMonthlyDay(Number(e.target.value))} />
-              <Field.HelperText fontSize="14px" color="#475569">Isi angka 1 sampai 28</Field.HelperText>
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setMonthlyDay(Number(e.target.value)); if (errors.monthlyDay) setErrors((p) => ({ ...p, monthlyDay: undefined })) }} />
+              {errors.monthlyDay
+                ? <Field.ErrorText fontSize="14px">{errors.monthlyDay}</Field.ErrorText>
+                : <Field.HelperText fontSize="14px" color="#475569">Isi angka 1 sampai 28</Field.HelperText>}
             </Field.Root>
             <Field.Root maxW="160px">
               <Field.Label {...FIELD_LABEL}>Dikirim pukul</Field.Label>
@@ -274,13 +307,20 @@ function ReminderDialog({ initial, onClose, onSave }: { initial: NotifState; onC
   const [template, setTemplate] = useState(initial.renewalTemplate)
   const [customer, setCustomer] = useState(initial.customerEnabled)
 
+  const [daysError, setDaysError] = useState<string | undefined>(undefined)
   const { saving, error, closed, submit } = useSaveDialog(async () => {
-    if (enabled && (!Number.isInteger(days) || days < 1 || days > 90)) throw new Error("Pengingat harus antara 1 sampai 90 hari")
     await onSave({ renewalEnabled: enabled, renewalDays: days, renewalTemplate: template, customerEnabled: customer })
   })
 
+  async function handleSubmit() {
+    const invalid = enabled && (!Number.isInteger(days) || days < 1 || days > 90)
+    setDaysError(invalid ? "Pengingat harus antara 1 sampai 90 hari" : undefined)
+    if (invalid) return
+    await submit()
+  }
+
   return (
-    <FormDialog title="Pengingat Polis Akan Habis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
+    <FormDialog title="Pengingat Polis Akan Habis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={handleSubmit}>
       <Flex justify="space-between" align="center" gap="12px">
         <Text fontSize="15px" fontWeight="bold" color="#0F172A">Aktifkan pengingat</Text>
         <Switch.Root checked={enabled} onCheckedChange={(e) => setEnabled(e.checked)} colorPalette="blue">
@@ -302,20 +342,22 @@ function ReminderDialog({ initial, onClose, onSave }: { initial: NotifState; onC
 
       {enabled && (
         <>
-          <Field.Root maxW="240px">
-            <Field.Label {...FIELD_LABEL}>Ingatkan berapa hari sebelum polis habis?</Field.Label>
+          <Field.Root maxW="240px" required invalid={!!daysError}>
+            <Field.Label {...FIELD_LABEL}>Ingatkan berapa hari sebelum polis habis? <Field.RequiredIndicator /></Field.Label>
             <Input type="number" min={1} max={90} value={days} fontSize="15px" h="44px"
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDays(Number(e.target.value))} />
-            <Field.HelperText fontSize="14px" color="#475569">Isi 1 sampai 90 (disarankan 30)</Field.HelperText>
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setDays(Number(e.target.value)); if (daysError) setDaysError(undefined) }} />
+            {daysError
+              ? <Field.ErrorText fontSize="14px">{daysError}</Field.ErrorText>
+              : <Field.HelperText fontSize="14px" color="#475569">Isi 1 sampai 90 (disarankan 30)</Field.HelperText>}
           </Field.Root>
 
           <Field.Root>
             <Field.Label {...FIELD_LABEL}>Isi pesan WhatsApp untuk nasabah</Field.Label>
-            <Textarea rows={4} fontSize="15px" value={template}
-              placeholder="Halo {customer_name}, polis Anda {policy_number} akan berakhir {days_until_expiry} hari lagi. Konfirmasi perpanjangan ya!"
+            <Textarea rows={12} fontSize="15px" value={template}
+              placeholder="Kosongkan untuk memakai pesan bawaan Agentra"
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setTemplate(e.target.value)} />
             <Field.HelperText fontSize="14px" color="#475569">
-              Bagian dalam kurung kurawal diganti otomatis dengan data nasabah: {"{customer_name}"} nama, {"{policy_number}"} nomor polis, {"{product_type}"} jenis asuransi, {"{insurer_name}"} perusahaan asuransi, {"{coverage_end}"} tanggal habis, {"{days_until_expiry}"} sisa hari. Kosongkan untuk memakai pesan bawaan.
+              Bagian dalam kurung kurawal diganti otomatis dengan data nasabah: {"{customer_name}"} nama, {"{policy_number}"} nomor polis, {"{product_type}"} jenis asuransi, {"{insurer_name}"} perusahaan asuransi, {"{coverage_end}"} tanggal habis, {"{days_until_expiry}"} sisa hari, {"{company_name}"} nama perusahaan, {"{insured_object}"} objek pertanggungan, {"{renewal_premium}"} estimasi premi perpanjangan. Kosongkan untuk memakai pesan bawaan.
             </Field.HelperText>
           </Field.Root>
         </>

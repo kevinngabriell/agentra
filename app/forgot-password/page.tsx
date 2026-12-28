@@ -150,7 +150,7 @@ export default function ForgotPasswordPage() {
     function handleVerifyCode() {
         const normalized = normalizeResetCode(code)
         if (!RESET_CODE_PATTERN.test(normalized)) {
-            setAlert({ status: "error", message: "Kode reset harus 32 karakter (huruf a–f dan angka 0–9). Salin ulang dari pesan WhatsApp." })
+            setFieldErrors({ code: "Kode reset harus 32 karakter (huruf a–f dan angka 0–9). Salin ulang dari pesan WhatsApp." })
             return
         }
         setCode(normalized)
@@ -320,19 +320,26 @@ export default function ForgotPasswordPage() {
                                 <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                             )}
 
-                            <Box ref={codeRef} mb="12px">
-                                <OtpPinInput
-                                    label="Kode reset password"
-                                    type="alphanumeric"
-                                    size="md"
-                                    columns={8}
-                                    value={codeDigits}
-                                    disabled={loading}
-                                    autoFocus
-                                    onChange={(next) => setCodeDigits(next.map((d) => d.toLowerCase()))}
-                                    onKeyDown={(e) => { if (e.key === "Enter") handleVerifyCode() }}
-                                />
-                            </Box>
+                            <Field.Root required invalid={!!fieldErrors.code} mb="12px">
+                                <Box ref={codeRef} w="100%">
+                                    <OtpPinInput
+                                        label="Kode reset password"
+                                        type="alphanumeric"
+                                        size="md"
+                                        columns={8}
+                                        value={codeDigits}
+                                        invalid={!!fieldErrors.code}
+                                        disabled={loading}
+                                        autoFocus
+                                        onChange={(next) => {
+                                            setCodeDigits(next.map((d) => d.toLowerCase()))
+                                            if (fieldErrors.code) setFieldErrors({})
+                                        }}
+                                        onKeyDown={(e) => { if (e.key === "Enter") handleVerifyCode() }}
+                                    />
+                                </Box>
+                                {fieldErrors.code && <Field.ErrorText fontSize="12px">{fieldErrors.code}</Field.ErrorText>}
+                            </Field.Root>
 
                             <Text fontSize="12px" color="#5D6D7E" mb="20px" textAlign="center">
                                 Kode berlaku selama 1 jam. Jangan bagikan kepada siapapun.

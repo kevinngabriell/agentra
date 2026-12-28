@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/endorsements"
 import { CALC_METHOD_LABELS, type EndorsementCalcMethod } from "@/lib/api/policy-change"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
@@ -50,7 +51,12 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     const [preview, setPreview] = useState<EndorsementPreview | null>(null)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
-    const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+    // Client-side validation messages, under their fields.
+    const [fieldErr, setFieldErr] = useState<{ effective?: string; manual?: string }>({})
+    const set = (p: Partial<typeof f>) => {
+        setF(x => ({ ...x, ...p }))
+        setFieldErr(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
+    }
 
     const body = useCallback(() => ({
         endorsement_type: f.type, effective_date: f.effective, calc_method: f.method,
@@ -73,8 +79,11 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     }, [body, f.effective, policy.id])
 
     async function submit() {
-        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) { setError({ message: `Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})` }); return }
-        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError({ message: "Isi nominal premi dari penanggung" }); return }
+        const errs: typeof fieldErr = {}
+        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) errs.effective = `Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})`
+        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) errs.manual = "Isi nominal premi dari penanggung"
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try { await addEndorsement(policy.id, body()); onSaved() }
         catch (err) { setError(errorInfo(err, "Gagal mencatat endosemen")); setSaving(false) }
@@ -91,7 +100,7 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
                     <SearchSelect value={f.type} onChange={(v) => set({ type: v as EndorsementType })}
                         options={(Object.entries(ENDORSEMENT_TYPE_LABELS) as [EndorsementType, string][]).filter(([k]) => k !== "cancellation" && k !== "stock_adjustment").map(([value, label]) => ({ value, label }))} />
                 </FormField>
-                <FormField label="Tanggal efektif"><Input {...CLAIM_INPUT} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></FormField>
+                <CheckedField label="Tanggal efektif" error={fieldErr.effective}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.effective)} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></CheckedField>
             </FormRow>
             <FormRow>
                 <FormField label="Nomor endosemen"><Input {...CLAIM_INPUT} maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
@@ -103,7 +112,7 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
             <FormRow>
                 <FormField label="Perubahan premi setahun (Rp)" hint="Tekan +/− untuk penambahan / pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
-                    ? <FormField label="Premi endosemen dari penanggung (Rp)"><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></FormField>
+                    ? <CheckedField label="Premi endosemen dari penanggung (Rp)" error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}
             </FormRow>
             <FormRow>

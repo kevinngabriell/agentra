@@ -11,7 +11,8 @@ import {
     saveRecommendation, saveStockDeclaration,
     type PolicyLocation, type RiskRecommendation, type StockDeclarationsResponse,
 } from "@/lib/api/schedules"
-import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FormDialog, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -27,9 +28,11 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [fieldErr, setFieldErr] = useState<{ description?: string }>({})
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.description.trim()) { setError({ message: "Isi rekomendasinya" }); return }
+        if (!f.description.trim()) { setFieldErr({ description: "Isi rekomendasinya" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
             await saveRecommendation(policyId, editing?.recommendation_id ?? null, {
@@ -41,21 +44,21 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
     }
     return (
         <FormDialog title={editing ? "Ubah rekomendasi" : "Tambah rekomendasi survei / warranty"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <FormField label="Rekomendasi"><Textarea {...CLAIM_INPUT} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
+            <CheckedField label="Rekomendasi" error={fieldErr.description}><Textarea {...CLAIM_INPUT} {...errBorder(fieldErr.description)} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => { setFieldErr({}); set({ description: e.target.value }) }} /></CheckedField>
             <FormRow>
-                <FormField label="Lokasi"><SearchSelect value={f.location} onChange={(v) => set({ location: v })} clearable placeholder="Seluruh polis"
-                    options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} /></FormField>
-                <FormField label="Prioritas"><SearchSelect value={f.priority} onChange={(v) => set({ priority: v as typeof f.priority })}
-                    options={(Object.keys(PRIORITY) as (keyof typeof PRIORITY)[]).map((k) => ({ value: k, label: PRIORITY[k].label }))} /></FormField>
+                <CheckedField label="Lokasi"><SearchSelect value={f.location} onChange={(v) => set({ location: v })} clearable placeholder="Seluruh polis"
+                    options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} /></CheckedField>
+                <CheckedField label="Prioritas"><SearchSelect value={f.priority} onChange={(v) => set({ priority: v as typeof f.priority })}
+                    options={(Object.keys(PRIORITY) as (keyof typeof PRIORITY)[]).map((k) => ({ value: k, label: PRIORITY[k].label }))} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Batas waktu"><Input {...CLAIM_INPUT} type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} /></FormField>
-                <FormField label="Sumber"><Input {...CLAIM_INPUT} maxLength={150} placeholder="Laporan survei, tanggal" value={f.source} onChange={(e) => set({ source: e.target.value })} /></FormField>
+                <CheckedField label="Batas waktu"><Input {...CLAIM_INPUT} type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} /></CheckedField>
+                <CheckedField label="Sumber"><Input {...CLAIM_INPUT} maxLength={150} placeholder="Laporan survei, tanggal" value={f.source} onChange={(e) => set({ source: e.target.value })} /></CheckedField>
             </FormRow>
             <Switch.Root checked={f.warranty} onCheckedChange={(e) => set({ warranty: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Warranty: pelanggaran bisa membatalkan klaim</Switch.Label>
             </Switch.Root>
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></FormField>
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
         </FormDialog>
     )
 }
@@ -67,8 +70,10 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [fieldErr, setFieldErr] = useState<{ value?: string }>({})
     async function submit() {
-        if (!value) { setError({ message: "Isi nilai stok yang dideklarasikan" }); return }
+        if (!value) { setFieldErr({ value: "Isi nilai stok yang dideklarasikan" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try { onSaved(await saveStockDeclaration(policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
         catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
@@ -76,13 +81,13 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
     return (
         <FormDialog title="Deklarasi stok bulanan" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Bulan"><Input {...CLAIM_INPUT} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></FormField>
-                <FormField label="Nilai stok (Rp)"><MoneyInput value={value} onChange={setValue} /></FormField>
+                <CheckedField label="Bulan"><Input {...CLAIM_INPUT} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></CheckedField>
+                <CheckedField label="Nilai stok (Rp)" error={fieldErr.value}><MoneyInput value={value} onChange={(v) => { setFieldErr({}); setValue(v) }} /></CheckedField>
             </FormRow>
-            {locations.length > 0 && <FormField label="Lokasi" hint="Satu bulan bisa punya deklarasi per lokasi; nilainya dijumlah">
+            {locations.length > 0 && <CheckedField label="Lokasi" hint="Satu bulan bisa punya deklarasi per lokasi; nilainya dijumlah">
                 <SearchSelect value={loc} onChange={setLoc} clearable placeholder="Semua lokasi" options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} />
-            </FormField>}
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
+            </CheckedField>}
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></CheckedField>
         </FormDialog>
     )
 }

@@ -13,6 +13,7 @@ import {
 import { changeFields, newChange, validateChange, type ChangeInfo } from "@/lib/api/policy-change"
 import { ChangeKindFields } from "@/components/policy-change/ChangeKindFields"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { TariffBadge } from "@/components/tariffs/TariffBadge"
@@ -57,14 +58,23 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
     const [change, setChange] = useState<ChangeInfo>(() => newChange("endorsement"))
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
-    const set = (p: Partial<VForm>) => setF((x) => ({ ...x, ...p }))
+    // Client-side validation messages, under their fields (or under the change block for "change").
+    const [fieldErr, setFieldErr] = useState<Partial<Record<"sum_insured" | "rate_percent" | "change", string>>>({})
+    const set = (p: Partial<VForm>) => {
+        setF((x) => ({ ...x, ...p }))
+        setFieldErr((e) => ({ ...e, ...Object.fromEntries(Object.keys(p).map((k) => [k, undefined])) }))
+    }
     const rate = Number(f.rate_percent.replace(",", ".")) || 0
     const premium = Math.round((Number(f.sum_insured) || 0) * rate / 100)
     const moneyChanged = !editing || Number(f.sum_insured) !== editing.sum_insured || Math.abs(rate - editing.rate_percent) > 0.00001
 
     async function submit() {
-        if (!f.sum_insured || !(rate > 0)) { setError({ message: "Isi nilai pertanggungan dan rate" }); return }
-        if (moneyChanged) { const p = validateChange(change); if (p) { setError({ message: p }); return } }
+        const errs: typeof fieldErr = {}
+        if (!f.sum_insured) errs.sum_insured = "Isi nilai pertanggungan"
+        if (!(rate > 0)) errs.rate_percent = "Isi rate"
+        if (moneyChanged) { const p = validateChange(change); if (p) errs.change = p }
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
             const body = payloadFrom(f)
@@ -89,10 +99,10 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
             </FormRow>
             <FormField label="Wilayah tarif"><SearchSelect value={f.tariff_region} onChange={(v) => set({ tariff_region: v })} options={TARIFF_REGION_OPTIONS} clearable placeholder="Pilih wilayah" /></FormField>
             <FormRow>
-                <FormField label="Nilai pertanggungan (Rp)"><MoneyInput value={f.sum_insured} onChange={(v) => set({ sum_insured: v })} /></FormField>
-                <FormField label="Rate (%)" hint={premium > 0 ? `Premi setahun ${fmtIDR(premium)}` : undefined}>
-                    <Input {...CLAIM_INPUT} inputMode="decimal" maxLength={8} value={f.rate_percent} onChange={(e) => set({ rate_percent: e.target.value.replace(/[^\d.,]/g, "") })} />
-                </FormField>
+                <CheckedField label="Nilai pertanggungan (Rp)" error={fieldErr.sum_insured}><MoneyInput value={f.sum_insured} onChange={(v) => set({ sum_insured: v })} /></CheckedField>
+                <CheckedField label="Rate (%)" hint={premium > 0 ? `Premi setahun ${fmtIDR(premium)}` : undefined} error={fieldErr.rate_percent}>
+                    <Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate_percent)} inputMode="decimal" maxLength={8} value={f.rate_percent} onChange={(e) => set({ rate_percent: e.target.value.replace(/[^\d.,]/g, "") })} />
+                </CheckedField>
             </FormRow>
             <Flex gap="6px" flexWrap="wrap">
                 <TariffBadge showMissing params={f.sum_insured && f.tariff_region && rate > 0
@@ -109,7 +119,8 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
                 <FormField label="Limit TJH pihak ketiga (Rp)"><MoneyInput value={f.tpl_limit} onChange={(v) => set({ tpl_limit: v })} /></FormField>
                 <FormField label="Tanggal inspeksi"><Input {...CLAIM_INPUT} type="date" value={f.inspection_date} onChange={(e) => set({ inspection_date: e.target.value })} /></FormField>
             </FormRow>
-            {moneyChanged && <ChangeKindFields value={change} onChange={setChange} billing />}
+            {moneyChanged && <ChangeKindFields value={change} onChange={(c) => { setChange(c); setFieldErr((e) => ({ ...e, change: undefined })) }} billing />}
+            {fieldErr.change && <Text fontSize="13px" color="#DC2626">{fieldErr.change}</Text>}
         </FormDialog>
     )
 }
@@ -120,6 +131,9 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
     const [change, setChange] = useState<ChangeInfo>(() => newChange("correction"))
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages: the file block, or the change block.
+    const [fileErr, setFileErr] = useState<string | null>(null)
+    const [changeErr, setChangeErr] = useState<string | null>(null)
 
     async function pick(file: File | undefined) {
         if (!file) return
@@ -140,9 +154,10 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
     }
 
     async function submit() {
-        if (!rows.length) { setError({ message: "Pilih file CSV berisi kendaraan" }); return }
-        if (rows.some((r) => !(Number(r.rate_percent) > 0))) { setError({ message: "Setiap baris perlu kolom Rate (%)" }); return }
-        const p = validateChange(change); if (p) { setError({ message: p }); return }
+        if (!rows.length) { setFileErr("Pilih file CSV berisi kendaraan"); return }
+        if (rows.some((r) => !(Number(r.rate_percent) > 0))) { setFileErr("Setiap baris perlu kolom Rate (%)"); return }
+        const p = validateChange(change); if (p) { setChangeErr(p); return }
+        setFileErr(null); setChangeErr(null)
         setSaving(true); setError(null)
         try { const res = await importVehicles(policyId, rows, changeFields(change)); onSaved(res.imported) }
         catch (err) { setError(errorInfo(err, "Impor gagal; tidak ada kendaraan yang disimpan")); setSaving(false) }
@@ -156,13 +171,14 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
             </Text>
             <Button as="label" size="sm" variant="outline" cursor="pointer" w="max-content">
                 <LuUpload size={13} /> Pilih file CSV
-                <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = "" }} />
+                <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { setFileErr(null); pick(e.target.files?.[0]); e.target.value = "" }} />
             </Button>
+            {fileErr && <Text fontSize="13px" color="#DC2626">{fileErr}</Text>}
             {rows.length > 0 && (
                 <Text fontSize="13px" color="#1C2833">{rows.length} kendaraan siap diimpor · total {fmtIDR(rows.reduce((s, r) => s + Number(r.sum_insured || 0), 0))}
                     {skipped > 0 && ` · ${skipped} baris dilewati (tanpa nomor polisi / nilai)`}</Text>
             )}
-            <ChangeKindFields value={change} onChange={setChange} billing />
+            <ChangeKindFields value={change} onChange={(c) => { setChange(c); setChangeErr(null) }} billing reasonError={changeErr} />
         </FormDialog>
     )
 }
@@ -171,8 +187,10 @@ function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: strin
     const [change, setChange] = useState<ChangeInfo>(() => newChange("endorsement"))
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [changeErr, setChangeErr] = useState<string | null>(null)
     async function submit() {
-        const p = validateChange(change); if (p) { setError({ message: p }); return }
+        const p = validateChange(change); if (p) { setChangeErr(p); return }
+        setChangeErr(null)
         setSaving(true); setError(null)
         try { await deleteVehicle(policyId, vehicle.vehicle_id, changeFields(change)); onSaved() }
         catch (err) { setError(errorInfo(err, "Gagal menghapus kendaraan")); setSaving(false) }
@@ -180,7 +198,7 @@ function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: strin
     return (
         <FormDialog title={`Keluarkan ${vehicle.plate_number ?? "kendaraan"} dari armada?`} saving={saving} error={error} submitLabel="Keluarkan" onClose={onClose} onSubmit={submit}>
             <Text fontSize="13px" color="#64748B">Sebagai endosemen, premi sisa periode ({fmtIDR(vehicle.premium_amount)} setahun) dikembalikan lewat nota kredit.</Text>
-            <ChangeKindFields value={change} onChange={setChange} billing />
+            <ChangeKindFields value={change} onChange={(c) => { setChange(c); setChangeErr(null) }} billing reasonError={changeErr} />
         </FormDialog>
     )
 }

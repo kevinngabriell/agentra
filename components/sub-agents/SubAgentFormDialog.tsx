@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Button, Dialog, Flex, IconButton, Input, Text, Textarea } from "@chakra-ui/react"
+import { Button, Dialog, Field, Flex, IconButton, Input, Text, Textarea } from "@chakra-ui/react"
 import { LuPlus, LuTrash2 } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
@@ -61,6 +61,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     const [insurers, setInsurers]   = useState<ApiInsurer[]>([])
     const [saving, setSaving]       = useState(false)
     const [error, setError]         = useState<{ message: string; requestId?: string } | null>(null)
+    const [errors, setErrors]       = useState<Record<string, string | undefined>>({})
 
     useEffect(() => {
         let cancelled = false
@@ -77,9 +78,17 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     const setRate = (idx: number, patch: Partial<RateRow>) => setRates((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
     async function submit() {
-        if (!fullName.trim() || !code.trim()) { setError({ message: "Nama dan kode agen wajib diisi." }); return }
-        if (split !== "" && !validRate(split)) { setError({ message: "Bagi hasil default harus antara 0 dan 100." }); return }
-        if (rates.some((r) => !r.insurer_id || !validRate(r.split_rate))) { setError({ message: "Lengkapi asuransi dan persentase (0–100) pada setiap bagi hasil khusus." }); return }
+        const fe: Record<string, string | undefined> = {}
+        if (!fullName.trim()) fe.full_name = "Nama dan kode agen wajib diisi."
+        if (!code.trim()) fe.agent_code = "Nama dan kode agen wajib diisi."
+        if (split !== "" && !validRate(split)) fe.split = "Bagi hasil default harus antara 0 dan 100."
+        if (rates.some((r) => !r.insurer_id || !validRate(r.split_rate))) {
+            const rateMsg = "Lengkapi asuransi dan persentase (0–100) pada setiap bagi hasil khusus."
+            rates.forEach((r, idx) => { if (!r.insurer_id || !validRate(r.split_rate)) fe[`rate_${idx}`] = rateMsg })
+            fe.rates = rateMsg
+        }
+        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        setErrors({})
 
         setSaving(true); setError(null)
         try {
@@ -117,14 +126,18 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="14px">
                             <Flex gap="12px" flexWrap="wrap">
-                                <Flex flexDir="column" gap="4px" flex="2" minW="200px">
+                                <Field.Root required invalid={!!errors.full_name} gap="4px" flex="2" minW="200px">
                                     <Text {...CLAIM_LABEL}>Nama lengkap <Required /></Text>
-                                    <Input {...CLAIM_INPUT} value={fullName} maxLength={200} onChange={(e) => setFullName(e.target.value)} />
-                                </Flex>
-                                <Flex flexDir="column" gap="4px" flex="1" minW="120px">
+                                    <Input {...CLAIM_INPUT} value={fullName} maxLength={200}
+                                        onChange={(e) => { setFullName(e.target.value); if (errors.full_name) setErrors((p) => ({ ...p, full_name: undefined })) }} />
+                                    {errors.full_name && <Field.ErrorText fontSize="14px">{errors.full_name}</Field.ErrorText>}
+                                </Field.Root>
+                                <Field.Root required invalid={!!errors.agent_code} gap="4px" flex="1" minW="120px">
                                     <Text {...CLAIM_LABEL}>Kode agen <Required /></Text>
-                                    <Input {...CLAIM_INPUT} value={code} maxLength={50} onChange={(e) => setCode(e.target.value)} />
-                                </Flex>
+                                    <Input {...CLAIM_INPUT} value={code} maxLength={50}
+                                        onChange={(e) => { setCode(e.target.value); if (errors.agent_code) setErrors((p) => ({ ...p, agent_code: undefined })) }} />
+                                    {errors.agent_code && <Field.ErrorText fontSize="14px">{errors.agent_code}</Field.ErrorText>}
+                                </Field.Root>
                             </Flex>
                             <Flex gap="12px" flexWrap="wrap">
                                 <Flex flexDir="column" gap="4px" flex="1" minW="160px">
@@ -151,10 +164,12 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                                     <Text {...CLAIM_LABEL}>Status</Text>
                                     <SearchSelect value={status} onChange={(v) => setStatus(v as SubAgentStatus)} options={STATUS_OPTIONS} ariaLabel="Status sub-agen" />
                                 </Flex>
-                                <Flex flexDir="column" gap="4px" flex="1" minW="160px">
+                                <Field.Root invalid={!!errors.split} gap="4px" flex="1" minW="160px">
                                     <Text {...CLAIM_LABEL}>Bagi hasil komisi default (%)</Text>
-                                    <Input {...CLAIM_INPUT} inputMode="decimal" placeholder="0" value={split} onChange={(e) => setSplit(cleanRate(e.target.value))} />
-                                </Flex>
+                                    <Input {...CLAIM_INPUT} inputMode="decimal" placeholder="0" value={split}
+                                        onChange={(e) => { setSplit(cleanRate(e.target.value)); if (errors.split) setErrors((p) => ({ ...p, split: undefined })) }} />
+                                    {errors.split && <Field.ErrorText fontSize="14px">{errors.split}</Field.ErrorText>}
+                                </Field.Root>
                             </Flex>
                             <Text color="#64748B" fontSize="13px" mt="-6px">
                                 Bagian dari komisi kotor yang diteruskan ke sub-agen. Berlaku untuk polis baru; komisi yang sudah tercatat tidak berubah.
@@ -170,19 +185,22 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                                 </Flex>
                                 {rates.length === 0 && <Text color="#64748B" fontSize="13px">Tidak ada. Semua asuransi memakai bagi hasil default.</Text>}
                                 {rates.map((r, idx) => (
-                                    <Flex key={idx} gap="8px" align="center">
-                                        <Flex flex="1" minW="0">
-                                            <SearchSelect value={r.insurer_id} onChange={(v) => setRate(idx, { insurer_id: v })}
-                                                options={insurerOptions(r.insurer_id)} placeholder="Pilih asuransi" ariaLabel="Asuransi" />
+                                    <Field.Root key={idx} invalid={!!errors[`rate_${idx}`]}>
+                                        <Flex gap="8px" align="center" w="100%">
+                                            <Flex flex="1" minW="0">
+                                                <SearchSelect value={r.insurer_id} onChange={(v) => { setRate(idx, { insurer_id: v }); if (errors.rates) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }}
+                                                    options={insurerOptions(r.insurer_id)} placeholder="Pilih asuransi" ariaLabel="Asuransi" />
+                                            </Flex>
+                                            <Input {...CLAIM_INPUT} w="90px" inputMode="decimal" placeholder="%" aria-label="Persentase bagi hasil"
+                                                value={r.split_rate} onChange={(e) => { setRate(idx, { split_rate: cleanRate(e.target.value) }); if (errors.rates) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }} />
+                                            <IconButton size="sm" variant="ghost" color="#DC2626" aria-label="Hapus bagi hasil khusus"
+                                                onClick={() => setRates((rs) => rs.filter((_, i) => i !== idx))}>
+                                                <LuTrash2 size={14} />
+                                            </IconButton>
                                         </Flex>
-                                        <Input {...CLAIM_INPUT} w="90px" inputMode="decimal" placeholder="%" aria-label="Persentase bagi hasil"
-                                            value={r.split_rate} onChange={(e) => setRate(idx, { split_rate: cleanRate(e.target.value) })} />
-                                        <IconButton size="sm" variant="ghost" color="#DC2626" aria-label="Hapus bagi hasil khusus"
-                                            onClick={() => setRates((rs) => rs.filter((_, i) => i !== idx))}>
-                                            <LuTrash2 size={14} />
-                                        </IconButton>
-                                    </Flex>
+                                    </Field.Root>
                                 ))}
+                                {errors.rates && <Field.Root invalid><Field.ErrorText fontSize="14px">{errors.rates}</Field.ErrorText></Field.Root>}
                             </Flex>
 
                             <Flex as="label" align="center" gap="8px" cursor="pointer">

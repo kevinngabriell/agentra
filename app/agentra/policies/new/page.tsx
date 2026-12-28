@@ -20,7 +20,7 @@ export default function NewPolicy() {
   const {
     router, form, riskGroup, riskForm, setRiskForm, riskMembers, setRiskMembers, isFireProduct, loadError, submit,
     error, submitting, localCoverages, setLocalCoverages, covTotalSI, covTotalPremium, draftTerms, setDraftTerms,
-    isCoassurance, setIsCoassurance, coassurances, setCoassurances,
+    isCoassurance, setIsCoassurance, coassurances, setCoassurances, fieldErrors,
   } = m
 
   return (
@@ -46,7 +46,7 @@ export default function NewPolicy() {
 
           {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
 
-          <form onSubmit={submit}>
+          <form onSubmit={submit} noValidate>
             <Flex flexDir="column" gap="16px">
 
               <Flex gap="16px" align="flex-start" flexWrap="wrap">
@@ -63,6 +63,7 @@ export default function NewPolicy() {
                           form={riskForm} onChange={(p) => setRiskForm(f => ({ ...f, ...p }))}
                           members={riskMembers} onMembersChange={setRiskMembers}
                           coverage={{ start: form.coverage_start, end: form.coverage_end }}
+                          error={fieldErrors.risk_details}
                         />
                       </Section>
                     )}
@@ -84,7 +85,7 @@ export default function NewPolicy() {
                     coverages={localCoverages.map(c => ({ coverage_id: c._id, coverage_type: c.coverage_type, coverage_label: c.coverage_label || null }))}
                   />
 
-                  <CoassuranceDraftSection enabled={isCoassurance} onEnabledChange={setIsCoassurance} items={coassurances} onChange={setCoassurances} />
+                  <CoassuranceDraftSection enabled={isCoassurance} onEnabledChange={setIsCoassurance} items={coassurances} onChange={setCoassurances} error={fieldErrors.coassurance} />
 
                   <ExtraSections m={m} />
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Box, Button, Dialog, Flex, IconButton, Input, Switch, Text } from "@chakra-ui/react"
+import { errBorder } from "./fields"
 import { LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -23,6 +24,8 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
   })
   const [editingCaItem, setEditingCaItem]   = useState<ApiCoassurance | null>(null)
   const [caEditError, setCaEditError]       = useState<FormError | null>(null)
+  // Client-side validation messages of the add/edit dialog, under their fields.
+  const [caEditFieldErr, setCaEditFieldErr] = useState<{ co_insurer_name?: string; share_percent?: string; is_leader?: string }>({})
   const [caEditSaving, setCaEditSaving]     = useState(false)
   const [caToDelete, setCaToDelete]         = useState<ApiCoassurance | null>(null)
   const [caDeleting, setCaDeleting]         = useState(false)
@@ -70,18 +73,21 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
   }
 
   async function handleSaveCoassurance() {
-    if (!caEditForm.co_insurer_name.trim() || !caEditForm.share_percent) {
-      setCaEditError({ message: 'Nama ko-insurer dan share % wajib diisi' })
-      return
-    }
     // Participants are saved one at a time, so the total can only be capped here (it reaches 100% as the last one is added).
-    const share = parseFloat(caEditForm.share_percent)
-    const others = coassurances.filter((c) => c.coassurance_id !== editingCaItem?.coassurance_id)
-    const leaders = others.filter((c) => Boolean(c.is_leader)).length + (caEditForm.is_leader ? 1 : 0)
-    const total = sumPct([share, ...others.map((c) => parseFloat(c.share_percent))])
-    if (!(share > 0 && share <= 100)) { setCaEditError({ message: 'Share harus lebih dari 0% dan paling besar 100%' }); return }
-    if (total > 100) { setCaEditError({ message: `Total share menjadi ${total}%, tidak boleh lebih dari 100%` }); return }
-    if (leaders > 1) { setCaEditError({ message: 'Hanya boleh satu leader' }); return }
+    const errs: typeof caEditFieldErr = {}
+    if (!caEditForm.co_insurer_name.trim()) errs.co_insurer_name = 'Nama ko-insurer wajib diisi'
+    if (!caEditForm.share_percent) errs.share_percent = 'Share % wajib diisi'
+    else {
+      const share = parseFloat(caEditForm.share_percent)
+      const others = coassurances.filter((c) => c.coassurance_id !== editingCaItem?.coassurance_id)
+      const leaders = others.filter((c) => Boolean(c.is_leader)).length + (caEditForm.is_leader ? 1 : 0)
+      const total = sumPct([share, ...others.map((c) => parseFloat(c.share_percent))])
+      if (!(share > 0 && share <= 100)) errs.share_percent = 'Share harus lebih dari 0% dan paling besar 100%'
+      else if (total > 100) errs.share_percent = `Total share menjadi ${total}%, tidak boleh lebih dari 100%`
+      if (leaders > 1) errs.is_leader = 'Hanya boleh satu leader'
+    }
+    if (Object.keys(errs).length > 0) { setCaEditFieldErr(errs); return }
+    setCaEditFieldErr({})
     setCaEditSaving(true)
     setCaEditError(null)
     try {
@@ -216,13 +222,15 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                   </Text>
                   <Input
                     bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px"
-                    fontSize="14px" color="#1C2833"
+                    fontSize="14px" color="#1C2833" {...errBorder(caEditFieldErr.co_insurer_name)}
                     placeholder="PT Asuransi Wahana Tata"
                     value={caEditForm.co_insurer_name}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                      setCaEditFieldErr(x => ({ ...x, co_insurer_name: undefined }))
                       setCaEditForm(f => ({ ...f, co_insurer_name: e.target.value }))
-                    }
+                    }}
                   />
+                  {caEditFieldErr.co_insurer_name && <Text fontSize="13px" color="#DC2626">{caEditFieldErr.co_insurer_name}</Text>}
                 </Flex>
 
                 <Flex gap="12px">
@@ -233,12 +241,14 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                     <Input
                       bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px"
                       fontSize="14px" color="#1C2833"
-                      type="number" min={0} max={100} step="0.01" placeholder="60"
+                      type="number" min={0} max={100} step="0.01" placeholder="60" {...errBorder(caEditFieldErr.share_percent)}
                       value={caEditForm.share_percent}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                        setCaEditFieldErr(x => ({ ...x, share_percent: undefined }))
                         setCaEditForm(f => ({ ...f, share_percent: e.target.value }))
-                      }
+                      }}
                     />
+                    {caEditFieldErr.share_percent && <Text fontSize="13px" color="#DC2626">{caEditFieldErr.share_percent}</Text>}
                   </Flex>
                   <Flex flexDir="column" gap="4px" flex="1">
                     <Text fontSize="13px" color="#5D6D7E" fontWeight="medium">Rate Komisi (%)</Text>
@@ -283,10 +293,10 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                   </Flex>
                 </Flex>
 
-                <Flex align="center" gap="10px" px="14px" py="10px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor="#E2E8F0">
+                <Flex align="center" gap="10px" px="14px" py="10px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor={caEditFieldErr.is_leader ? '#DC2626' : '#E2E8F0'}>
                   <Switch.Root
                     checked={caEditForm.is_leader}
-                    onCheckedChange={(e) => setCaEditForm(f => ({ ...f, is_leader: e.checked }))}
+                    onCheckedChange={(e) => { setCaEditFieldErr(x => ({ ...x, is_leader: undefined })); setCaEditForm(f => ({ ...f, is_leader: e.checked })) }}
                     colorPalette="blue" size="sm"
                   >
                     <Switch.HiddenInput />
@@ -298,6 +308,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                   </Flex>
                 </Flex>
 
+                {caEditFieldErr.is_leader && <Text fontSize="13px" color="#DC2626">{caEditFieldErr.is_leader}</Text>}
                 {caEditError && <ErrorAlert status="error" message={caEditError.message} requestId={caEditError.requestId} />}
               </Flex>
             </Dialog.Body>

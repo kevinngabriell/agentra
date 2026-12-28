@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Button, Dialog, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
 import { errorInfo } from "@/lib/api/client"
@@ -57,6 +57,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     const { typeInfoOf } = useProductCatalog()
     const [saving, setSaving]       = useState(false)
     const [error, setError]         = useState<FormError | null>(null)
+    const [errors, setErrors]       = useState<Record<string, string | undefined>>({})
 
     const customerId = pickedCustomer?.id
     useEffect(() => {
@@ -102,15 +103,19 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
         label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · ${fmtMonthYearID(p.coverage_start)} – ${fmtMonthYearID(p.coverage_end)}${p.renewal_status === "cancelled" ? " (dibatalkan)" : ""}`,
     }))
 
+    const clearErr = (key: string) => setErrors((p) => (p[key] ? { ...p, [key]: undefined } : p))
+
     async function handleSubmit() {
-        if (!chosen) { setError({ message: "Pilih polis yang diklaim." }); return }
-        if (!dateOfLoss) { setError({ message: "Tanggal kejadian wajib diisi." }); return }
-        if (dateOfLoss < chosen.coverage_start || dateOfLoss > chosen.coverage_end) {
-            setError({ message: `Tanggal kejadian harus dalam masa pertanggungan (${chosen.coverage_start} s/d ${chosen.coverage_end}).` }); return
-        }
-        if (dateOfLoss > today) { setError({ message: "Tanggal kejadian tidak boleh di masa depan." }); return }
-        if (!cause.trim()) { setError({ message: "Penyebab kerugian wajib diisi." }); return }
-        if (reportedDate < dateOfLoss) { setError({ message: "Tanggal lapor tidak boleh sebelum tanggal kejadian." }); return }
+        const next: Record<string, string | undefined> = {}
+        if (!chosen) next.policy = "Pilih polis yang diklaim."
+        if (!dateOfLoss) next.date = "Tanggal kejadian wajib diisi."
+        else if (chosen && (dateOfLoss < chosen.coverage_start || dateOfLoss > chosen.coverage_end)) {
+            next.date = `Tanggal kejadian harus dalam masa pertanggungan (${chosen.coverage_start} s/d ${chosen.coverage_end}).`
+        } else if (dateOfLoss > today) next.date = "Tanggal kejadian tidak boleh di masa depan."
+        if (!cause.trim()) next.cause = "Penyebab kerugian wajib diisi."
+        if (dateOfLoss && reportedDate < dateOfLoss) next.reported = "Tanggal lapor tidak boleh sebelum tanggal kejadian."
+        if (Object.keys(next).length || !chosen) { setErrors(next); return }
+        setErrors({})
         setSaving(true)
         setError(null)
         try {
@@ -156,34 +161,39 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="14px">
                             {!policy && !customer && (
-                                <Flex flexDir="column" gap="4px">
+                                <Field.Root required invalid={!!errors.policy && !pickedCustomer} gap="4px">
                                     <Text {...CLAIM_LABEL}>Nasabah <Required /></Text>
-                                    <CustomerPicker value={pickedCustomer} onChange={(c) => { setPickedCustomer(c); setPolicyId("") }} disabled={saving} />
-                                </Flex>
+                                    <CustomerPicker value={pickedCustomer} onChange={(c) => { setPickedCustomer(c); setPolicyId(""); clearErr("policy") }} disabled={saving} />
+                                    {errors.policy && !pickedCustomer && <Field.ErrorText fontSize="13px">{errors.policy}</Field.ErrorText>}
+                                </Field.Root>
                             )}
 
                             {!policy && pickedCustomer && (
-                                <Flex flexDir="column" gap="4px">
+                                <Field.Root required invalid={!!errors.policy} gap="4px">
                                     <Text {...CLAIM_LABEL}>Polis <Required /></Text>
-                                    <SearchSelect value={policyId} onChange={setPolicyId} options={policyOptions} loading={policiesLoading}
+                                    <SearchSelect value={policyId} onChange={(v) => { setPolicyId(v); clearErr("policy") }} options={policyOptions} loading={policiesLoading}
                                         disabled={saving} placeholder="Pilih polis" ariaLabel="Polis" />
-                                    {!policiesLoading && policyOptions.length === 0 && (
-                                        <Text color="#64748B" fontSize="13px">Nasabah ini belum memiliki polis.</Text>
-                                    )}
-                                </Flex>
+                                    {errors.policy
+                                        ? <Field.ErrorText fontSize="13px">{errors.policy}</Field.ErrorText>
+                                        : !policiesLoading && policyOptions.length === 0 && (
+                                            <Text color="#64748B" fontSize="13px">Nasabah ini belum memiliki polis.</Text>
+                                        )}
+                                </Field.Root>
                             )}
 
                             <Flex gap="12px" flexWrap="wrap">
-                                <Flex flexDir="column" gap="4px" flex="1" minW="160px">
+                                <Field.Root required invalid={!!errors.date} flex="1" minW="160px" gap="4px">
                                     <Text {...CLAIM_LABEL}>Tanggal Kejadian <Required /></Text>
                                     <Input {...CLAIM_INPUT} type="date" aria-label="Tanggal kejadian" value={dateOfLoss}
-                                        min={chosen?.coverage_start} max={maxLoss} onChange={(e) => setDateOfLoss(e.target.value)} />
-                                </Flex>
-                                <Flex flexDir="column" gap="4px" flex="1" minW="160px">
+                                        min={chosen?.coverage_start} max={maxLoss} onChange={(e) => { setDateOfLoss(e.target.value); clearErr("date") }} />
+                                    {errors.date && <Field.ErrorText fontSize="13px">{errors.date}</Field.ErrorText>}
+                                </Field.Root>
+                                <Field.Root invalid={!!errors.reported} flex="1" minW="160px" gap="4px">
                                     <Text {...CLAIM_LABEL}>Tanggal Lapor</Text>
                                     <Input {...CLAIM_INPUT} type="date" aria-label="Tanggal lapor" value={reportedDate}
-                                        min={dateOfLoss || undefined} max={today} onChange={(e) => setReportedDate(e.target.value)} />
-                                </Flex>
+                                        min={dateOfLoss || undefined} max={today} onChange={(e) => { setReportedDate(e.target.value); clearErr("reported") }} />
+                                    {errors.reported && <Field.ErrorText fontSize="13px">{errors.reported}</Field.ErrorText>}
+                                </Field.Root>
                             </Flex>
                             {chosen && (
                                 <Text color="#64748B" fontSize="13px" mt="-8px">
@@ -191,11 +201,12 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                                 </Text>
                             )}
 
-                            <Flex flexDir="column" gap="4px">
+                            <Field.Root required invalid={!!errors.cause} gap="4px">
                                 <Text {...CLAIM_LABEL}>Penyebab Kerugian <Required /></Text>
                                 <SearchSelect
                                     value={otherCause ? OTHER_CAUSE : causeSuggestions.includes(cause) ? cause : ""}
                                     onChange={(v) => {
+                                        clearErr("cause")
                                         if (v === OTHER_CAUSE) { setOtherCause(true); setCause("") }
                                         else { setOtherCause(false); setCause(v) }
                                     }}
@@ -204,9 +215,10 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                                 />
                                 {otherCause && (
                                     <Input {...CLAIM_INPUT} placeholder="Tulis penyebab kerugian" maxLength={200} aria-label="Penyebab kerugian"
-                                        value={cause} onChange={(e) => setCause(e.target.value)} />
+                                        value={cause} onChange={(e) => { setCause(e.target.value); clearErr("cause") }} />
                                 )}
-                            </Flex>
+                                {errors.cause && <Field.ErrorText fontSize="13px">{errors.cause}</Field.ErrorText>}
+                            </Field.Root>
 
                             {info && info.items.length > 1 && (
                                 <Flex flexDir="column" gap="4px">

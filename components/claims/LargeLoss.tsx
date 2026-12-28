@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { Badge, Box, Button, Flex, IconButton, Input, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, IconButton, Input, Text } from "@chakra-ui/react"
 import { LuClock, LuHandCoins, LuPencil, LuPlus, LuRecycle, LuScale, LuTrash2, LuTrendingDown } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -15,6 +15,7 @@ import {
 import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { CURRENCIES } from "@/lib/api/schedules"
 
@@ -123,8 +124,10 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [note, setNote] = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     async function submit() {
-        if (!amount) { setError({ message: "Isi nilai estimasi" }); return }
+        if (!amount) { setErrors({ amount: "Isi nilai estimasi" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try { await addClaimReserve(claim.claim_id, { amount: Number(amount), source, reserve_date: date, note: note.trim() || undefined }); onSaved() }
         catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
@@ -132,7 +135,11 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     return (
         <FormDialog title="Perbarui estimasi kerugian" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Estimasi baru (Rp)"><MoneyInput value={amount} onChange={setAmount} /></FormField>
+                <Field.Root required invalid={!!errors.amount}>
+                    <Field.Label {...FIELD_LABEL}>Estimasi baru (Rp) <Field.RequiredIndicator /></Field.Label>
+                    <MoneyInput value={amount} onChange={(v) => { setAmount(v); if (errors.amount) setErrors({}) }} />
+                    {errors.amount && <Field.ErrorText fontSize="14px">{errors.amount}</Field.ErrorText>}
+                </Field.Root>
                 <FormField label="Sumber"><SearchSelect value={source} onChange={(v) => setSource(v as ReserveSource)}
                     options={(Object.entries(RESERVE_SOURCE_LABELS) as [ReserveSource, string][]).filter(([k]) => k !== "initial").map(([value, label]) => ({ value, label }))} /></FormField>
             </FormRow>
@@ -200,8 +207,10 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [ref, setRef] = useState("")
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     async function submit() {
-        if (!Number(amount)) { setError({ message: "Isi jumlah pembayaran" }); return }
+        if (!Number(amount)) { setErrors({ amount: "Isi jumlah pembayaran" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try { await addClaimPayment(claim.claim_id, { payment_date: date, amount: Number(amount), payment_type: type, payer_name: payer.trim() || undefined, reference: ref.trim() || undefined }); onSaved() }
         catch (err) { setError(errorInfo(err, "Gagal menyimpan pembayaran")); setSaving(false) }
@@ -211,7 +220,11 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
         <FormDialog title="Catat pembayaran klaim" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Text fontSize="13px" color="#64748B">Disetujui {fmtIDR(claim.approved_amount ?? 0)} · sudah dibayar {fmtIDR(claim.settlement.paid_to_date)} · sisa {fmtIDR(remaining)}</Text>
             <FormRow>
-                <FormField label="Jumlah (Rp)"><MoneyInput value={amount} onChange={setAmount} /></FormField>
+                <Field.Root required invalid={!!errors.amount}>
+                    <Field.Label {...FIELD_LABEL}>Jumlah (Rp) <Field.RequiredIndicator /></Field.Label>
+                    <MoneyInput value={amount} onChange={(v) => { setAmount(v); if (errors.amount) setErrors({}) }} />
+                    {errors.amount && <Field.ErrorText fontSize="14px">{errors.amount}</Field.ErrorText>}
+                </Field.Root>
                 <FormField label="Jenis"><SearchSelect value={type} onChange={(v) => setType(v as "interim" | "final")}
                     options={[{ value: "interim", label: "Sebagian / uang muka klaim" }, { value: "final", label: "Pembayaran akhir (menutup klaim)" }]} /></FormField>
             </FormRow>
@@ -267,8 +280,10 @@ function RecoveryDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; on
     const [date, setDate] = useState(localISODate())
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     async function submit() {
-        if (!amount) { setError({ message: "Isi nilai pemulihan" }); return }
+        if (!amount) { setErrors({ amount: "Isi nilai pemulihan" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try { await addClaimRecovery(claim.claim_id, { recovery_type: type, party: party.trim() || undefined, amount: Number(amount), recovery_date: date, returned_to_insured: Number(returned || 0) }); onSaved() }
         catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
@@ -280,7 +295,11 @@ function RecoveryDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; on
                 <FormField label="Pihak"><Input {...CLAIM_INPUT} maxLength={200} value={party} onChange={(e) => setParty(e.target.value)} /></FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Nilai dipulihkan (Rp)"><MoneyInput value={amount} onChange={setAmount} /></FormField>
+                <Field.Root required invalid={!!errors.amount}>
+                    <Field.Label {...FIELD_LABEL}>Nilai dipulihkan (Rp) <Field.RequiredIndicator /></Field.Label>
+                    <MoneyInput value={amount} onChange={(v) => { setAmount(v); if (errors.amount) setErrors({}) }} />
+                    {errors.amount && <Field.ErrorText fontSize="14px">{errors.amount}</Field.ErrorText>}
+                </Field.Root>
                 <FormField label="Dikembalikan ke tertanggung (Rp)" hint="Mis. porsi risiko sendiri tertanggung"><MoneyInput value={returned} onChange={setReturned} /></FormField>
             </FormRow>
             <FormField label="Tanggal"><Input {...CLAIM_INPUT} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>

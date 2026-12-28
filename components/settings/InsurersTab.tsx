@@ -19,7 +19,7 @@ import {
   type ApiInsurer,
   type ApiInsurerProduct,
 } from "@/lib/api/insurers"
-import { TH, TD, BTN_OUT, BTN_DEL, DataTable, Toast, SettingsCard } from "./ui"
+import { TH, TD, BTN_OUT, BTN_DEL, DataTable, Toast } from "./ui"
 
 type Notice = { type: "success" | "error"; msg: string; requestId?: string } | null
 
@@ -82,25 +82,27 @@ export function InsurersTab() {
 
   return (
     <Flex flexDir="column" gap="16px">
-      <SettingsCard
-        title="Perusahaan Asuransi Saya"
-        description="Perusahaan asuransi tempat Anda menjual polis. Cukup ditambahkan satu kali, lalu tinggal dipilih saat mencatat polis baru."
-      >
-        <Button bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" h="44px" gap="6px" _hover={{ bg: "#1A2F5C" }}
+      {/* Header */}
+      <Flex justify="space-between" align="center" gap="16px" flexWrap="wrap">
+        <Flex flexDir="column" gap="2px">
+          <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Perusahaan Asuransi Saya</Text>
+          <Text color="#475569" fontSize="15px">Perusahaan asuransi tempat Anda menjual polis. Cukup ditambahkan satu kali, lalu tinggal dipilih saat mencatat polis baru.</Text>
+        </Flex>
+        <Button bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" gap="6px" _hover={{ bg: "#1A2F5C" }}
           onClick={() => { setNotice(null); setFormFor("new") }}>
           <LuPlus size={16} /> Tambah Perusahaan Asuransi
         </Button>
-      </SettingsCard>
+      </Flex>
 
-      {notice && <Toast type={notice.type} message={notice.msg} requestId={notice.requestId} />}
+          {notice && <Toast type={notice.type} message={notice.msg} requestId={notice.requestId} />}
 
-      {loading ? (
-        <Skeleton h="240px" borderRadius="12px" />
-      ) : insurers.length === 0 ? (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="40px" textAlign="center">
-          <Text color="#374151" fontSize="15px">Belum ada perusahaan asuransi. Tekan &quot;Tambah Perusahaan Asuransi&quot; di atas untuk memulai.</Text>
-        </Box>
-      ) : (
+          {loading ? (
+            <Skeleton h="240px" borderRadius="12px" />
+          ) : insurers.length === 0 ? (
+            <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="40px" textAlign="center">
+              <Text color="#374151" fontSize="15px">Belum ada perusahaan asuransi. Tekan &quot;Tambah Perusahaan Asuransi&quot; di atas untuk memulai.</Text>
+            </Box>
+          ) : (
         <DataTable minW="760px">
           <Table.Header>
             <Table.Row>
@@ -149,7 +151,7 @@ export function InsurersTab() {
             })}
           </Table.Body>
         </DataTable>
-      )}
+          )}
 
       {formFor && (
         <InsurerDialog
@@ -213,13 +215,16 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
   const [isPrimary, setIsPrimary] = useState(insurer?.is_primary ?? false)
   const [saving, setSaving]     = useState(false)
   const [error, setError]       = useState<{ message: string; requestId?: string } | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; shortName?: string }>({})
   const [closed, setClosed]     = useState(false)
 
   async function save() {
-    if (!name.trim() || !shortName.trim()) {
-      setError({ message: "Nama lengkap dan singkatan wajib diisi" })
-      return
+    const nextErrors = {
+      name: name.trim() ? undefined : "Nama lengkap wajib diisi",
+      shortName: shortName.trim() ? undefined : "Singkatan wajib diisi",
     }
+    setFieldErrors(nextErrors)
+    if (nextErrors.name || nextErrors.shortName) return
     setSaving(true)
     setError(null)
     const fields = {
@@ -246,14 +251,18 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
   return (
     <FormDialog title={insurer ? `Ubah ${insurer.name}` : "Tambah Perusahaan Asuransi"} size="560px" saving={saving} error={error} closed={closed}
       onClose={onClose} onSubmit={save}>
-      <Field.Root required>
+      <Field.Root required invalid={!!fieldErrors.name}>
         <Field.Label {...FIELD_LABEL}>Nama lengkap perusahaan <Field.RequiredIndicator /></Field.Label>
-        <Input value={name} placeholder="PT Asuransi XYZ" fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)} />
+        <Input value={name} placeholder="PT Asuransi XYZ" fontSize="15px" h="44px"
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value); if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined })) }} />
+        {fieldErrors.name && <Field.ErrorText fontSize="14px">{fieldErrors.name}</Field.ErrorText>}
       </Field.Root>
       <Flex gap="12px" flexDir={{ base: "column", sm: "row" }}>
-        <Field.Root required flex="1">
+        <Field.Root required flex="1" invalid={!!fieldErrors.shortName}>
           <Field.Label {...FIELD_LABEL}>Singkatan <Field.RequiredIndicator /></Field.Label>
-          <Input value={shortName} placeholder="XYZ" fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setShortName(e.target.value)} />
+          <Input value={shortName} placeholder="XYZ" fontSize="15px" h="44px"
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setShortName(e.target.value); if (fieldErrors.shortName) setFieldErrors((p) => ({ ...p, shortName: undefined })) }} />
+          {fieldErrors.shortName && <Field.ErrorText fontSize="14px">{fieldErrors.shortName}</Field.ErrorText>}
         </Field.Root>
         <Field.Root flex="1">
           <Field.Label {...FIELD_LABEL}>Kode agen Anda</Field.Label>
@@ -285,6 +294,8 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
   const [saving, setSaving]   = useState(false)
   const [error, setError]     = useState<{ message: string; requestId?: string } | null>(null)
+  // Per-row validation (keyed by product_type), shown on the rate input instead of the error box.
+  const [rateErrors, setRateErrors] = useState<Record<string, string | undefined>>({})
   const [closed, setClosed]   = useState(false)
 
   useEffect(() => {
@@ -308,18 +319,20 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
 
   function setDraft(pt: string, field: "commission_rate" | "is_active", value: string | boolean) {
     setDrafts((prev) => prev.map((d) => d.product_type === pt ? { ...d, [field]: value } : d))
+    if (field === "commission_rate") setRateErrors((p) => ({ ...p, [pt]: undefined }))
   }
 
   async function save() {
     if (loadState !== "ready") return
-    const invalid = drafts.find((d) => {
+    const nextErrors: Record<string, string | undefined> = {}
+    for (const d of drafts) {
       const r = parseFloat(d.commission_rate)
-      return d.commission_rate !== "" && (Number.isNaN(r) || r < 0 || r > 100)
-    })
-    if (invalid) {
-      setError({ message: `Komisi ${invalid.label} harus antara 0 dan 100%` })
-      return
+      if (d.commission_rate !== "" && (Number.isNaN(r) || r < 0 || r > 100)) {
+        nextErrors[d.product_type] = `Komisi ${d.label} harus antara 0 dan 100%`
+      }
     }
+    setRateErrors(nextErrors)
+    if (Object.values(nextErrors).some(Boolean)) return
     setSaving(true)
     setError(null)
     // Only lines that are active or already have a saved rate; untouched inactive lines are not written.
@@ -366,6 +379,7 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
                   w="120px" h="44px" fontSize="15px" textAlign="center" type="number" min={0} max={100} step="0.1"
                   bg="white" border="1px solid" borderColor="#94A3B8" borderRadius="6px" px="8px"
                   aria-label={`Komisi default ${d.label} (%)`}
+                  aria-invalid={rateErrors[d.product_type] ? true : undefined}
                   value={d.commission_rate}
                   disabled={loadState !== "ready"}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDraft(d.product_type, "commission_rate", e.target.value)}
@@ -378,6 +392,9 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
               </Flex>
             ))}
       </Box>
+      {Object.values(rateErrors).filter(Boolean).map((msg) => (
+        <Text key={msg} color="#B91C1C" fontSize="14px">{msg}</Text>
+      ))}
     </FormDialog>
   )
 }

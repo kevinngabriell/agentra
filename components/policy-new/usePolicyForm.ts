@@ -49,6 +49,8 @@ export function usePolicyForm() {
   const [draftTerms, setDraftTerms]         = useState<DraftTerm[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError]           = useState<FormError | null>(null)
+  // Client-side validation messages, shown under the offending field (not in the error box).
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({})
   const [loadError, setLoadError]   = useState<FormError | null>(null)
   // Set when this policy is being issued from an accepted quote ("Buat polis" on the quote page).
   const [quoteId, setQuoteId]       = useState<string | null>(null)
@@ -190,13 +192,18 @@ export function usePolicyForm() {
 
   // ── Field handlers ────────────────────────────────────────────────────────
 
+  function clearFieldErrors(...fields: string[]) {
+    setFieldErrors(e => (fields.some(k => e[k]) ? { ...e, ...Object.fromEntries(fields.map(k => [k, undefined])) } : e))
+  }
+
   function set(field: string, value: string) {
     setForm(f => ({ ...f, [field]: value }))
+    clearFieldErrors(field)
   }
 
   const wilayah = useWilayahCascade(
     { risk_province: form.risk_province, risk_city: form.risk_city, risk_district: form.risk_district, risk_village: form.risk_village },
-    (patch) => setForm(f => ({ ...f, ...patch })),
+    (patch) => { setForm(f => ({ ...f, ...patch })); clearFieldErrors(...Object.keys(patch)) },
   )
 
   // A customer referred by a sub-agent defaults the policy to that sub-agent (still changeable).
@@ -276,58 +283,59 @@ export function usePolicyForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.customer_id || !form.insurer_id || !form.product_type) {
-      setError({ message: "Nasabah, insurer, dan jenis produk wajib diisi" }); return
-    }
-    if (!form.policy_number.trim()) {
-      setError({ message: "Nomor polis wajib diisi" }); return
-    }
+    // Collect every client-side problem first, then show them all under their fields.
+    const errs: Record<string, string> = {}
+    if (!form.customer_id) errs.customer_id = "Nasabah wajib diisi"
+    if (!form.insurer_id) errs.insurer_id = "Insurer wajib diisi"
+    if (!form.product_type) errs.product_type = "Jenis produk wajib diisi"
     // Must be one of the product codes offered in the dropdown (the agency's master
     // products, or the built-in fallback list) — not a hard-coded enum, since master
     // product codes are defined per agency.
-    if (!productOptions.some(p => p.product_code === form.product_type)) {
-      setError({ message: "Jenis produk tidak valid" }); return
-    }
-    if (!form.coverage_start || !form.coverage_end) {
-      setError({ message: "Tanggal coverage wajib diisi" }); return
-    }
-    if (form.coverage_end <= form.coverage_start) {
-      setError({ message: "Tanggal akhir coverage harus setelah tanggal mulai" }); return
-    }
+    else if (!productOptions.some(p => p.product_code === form.product_type)) errs.product_type = "Jenis produk tidak valid"
+    if (!form.policy_number.trim()) errs.policy_number = "Nomor polis wajib diisi"
+    if (!form.coverage_start) errs.coverage_start = "Tanggal coverage wajib diisi"
+    if (!form.coverage_end) errs.coverage_end = "Tanggal coverage wajib diisi"
+    else if (form.coverage_start && form.coverage_end <= form.coverage_start) errs.coverage_end = "Tanggal akhir coverage harus setelah tanggal mulai"
     if (isFireProduct) {
-      if (!form.risk_address.trim()) { setError({ message: "Alamat lokasi risiko wajib diisi" }); return }
-      const missing = ([
-        [form.risk_province, "Provinsi"], [form.risk_city, "Kota/Kabupaten"],
-        [form.risk_district, "Kecamatan"], [form.risk_village, "Kelurahan/Desa"],
-      ] as const).find(([v]) => !v.trim())
-      if (missing) { setError({ message: `${missing[1]} lokasi risiko wajib diisi` }); return }
+      if (!form.risk_address.trim()) errs.risk_address = "Alamat lokasi risiko wajib diisi"
+      const labels = [
+        ["risk_province", "Provinsi"], ["risk_city", "Kota/Kabupaten"],
+        ["risk_district", "Kecamatan"], ["risk_village", "Kelurahan/Desa"],
+      ] as const
+      for (const [k, label] of labels) {
+        if (!form[k].trim()) errs[k] = `${label} lokasi risiko wajib diisi`
+      }
     }
     if (form.risk_postal_code && !/^\d{5}$/.test(form.risk_postal_code)) {
-      setError({ message: "Kode pos lokasi risiko harus 5 digit angka" }); return
+      errs.risk_postal_code = "Kode pos lokasi risiko harus 5 digit angka"
     }
     if (Boolean(form.risk_latitude) !== Boolean(form.risk_longitude)) {
-      setError({ message: "Latitude dan longitude lokasi risiko harus diisi bersamaan" }); return
+      errs.risk_latitude = "Latitude dan longitude lokasi risiko harus diisi bersamaan"
+      errs.risk_longitude = errs.risk_latitude
     }
 
     if (isCoassurance && coassurances.length > 0) {
       const caProblem = validateCoassurance(coassurances.map(c => ({ share_pct: parseFloat(c.share_percent) || 0, is_leader: c.is_leader })))
-      if (caProblem) { setError({ message: caProblem }); return }
+      if (caProblem) errs.coassurance = caProblem
     }
     // FF-03: a foreign-currency policy needs a valid rate; never fall back to IDR silently.
     const exchangeRate = form.currency !== "IDR" ? parseDecimalID(form.exchange_rate) : null
     if (form.currency !== "IDR" && exchangeRate === null) {
-      setError({ message: "Kurs wajib diisi dengan angka yang benar, contoh 15.750 atau 15750,5" }); return
+      errs.exchange_rate = "Kurs wajib diisi dengan angka yang benar, contoh 15.750 atau 15750,5"
     }
     // FF-28: the discount cannot exceed what is being charged.
     if (rawIDR(form.diskon) > basePremium + rawIDR(form.materai_amount) + rawIDR(form.biaya_polis)) {
-      setError({ message: "Diskon tidak boleh lebih besar dari premi ditambah biaya" }); return
+      errs.diskon = "Diskon tidak boleh lebih besar dari premi ditambah biaya"
     }
 
     // Members of a previously selected product (other roles) are dropped, like the fields of another group.
     const allowedRoles = riskGroup === "travel" ? ["traveller"] : riskGroup === "pa" ? ["insured", "beneficiary"] : []
     const members = riskMembers.filter(m => allowedRoles.includes(m.member_role))
     const riskProblem = riskGroup ? validateRisk(riskForm, members, riskGroup) : null
-    if (riskProblem) { setError({ message: riskProblem }); return }
+    if (riskProblem) errs.risk_details = riskProblem
+
+    if (Object.keys(errs).length > 0) { setFieldErrors(errs); return }
+    setFieldErrors({})
 
     setSubmitting(true)
     setError(null)
@@ -461,7 +469,7 @@ export function usePolicyForm() {
   return {
     router, form, insurers, masterProducts, commissionSource, setCommissionSource, prefixHint, isCoassurance,
     setIsCoassurance, coassurances, setCoassurances, riskForm, setRiskForm, riskMembers, setRiskMembers,
-    localCoverages, setLocalCoverages, draftTerms, setDraftTerms, submitting, error, loadError,
+    localCoverages, setLocalCoverages, draftTerms, setDraftTerms, submitting, error, fieldErrors, loadError,
     productOptions, typeInfo, isFireProduct, riskGroup, covTotalSI, covTotalPremium, hasAutoFill, displaySI,
     displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount,
     duration, set, wilayah, handleProductChange, handleStartDate, handleEndDate, handlePolicyNumber,

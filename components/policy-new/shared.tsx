@@ -1,4 +1,4 @@
-import { Box, Flex, Text } from "@chakra-ui/react"
+import { Box, Field, Flex, Text } from "@chakra-ui/react"
 import { type ApiCoverageType } from "@/lib/api/policies"
 import { fmtNumberID } from "@/lib/format"
 
@@ -13,6 +13,9 @@ export const INPUT = {
 } as const
 
 export const INPUT_LG = { ...INPUT, fontSize: "15px" } as const
+
+/** Red border for an input that has a validation error; spread it after INPUT. */
+export const errBorder = (error?: string) => (error ? { borderColor: "#DC2626" } : {})
 
 export const LBL = { color: "#5D6D7E", fontSize: "13px", fontWeight: "semibold", letterSpacing: "0.04em" } as const
 
@@ -38,18 +41,23 @@ export function Section({ title, children }: { title: string; children: React.Re
   )
 }
 
-export function FField({ label, required, hint, children }: {
-  label: string; required?: boolean; hint?: string; children: React.ReactNode
+export function FField({ label, required, hint, error, children }: {
+  label: string; required?: boolean; hint?: string; error?: string; children: React.ReactNode
 }) {
   return (
-    <Flex flexDir="column" gap="5px">
-      <Text {...LBL}>
-        {label.toUpperCase()}
-        {required && <Text as="span" color="#DC2626"> *</Text>}
-      </Text>
-      {children}
-      {hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
-    </Flex>
+    // Field.Root is 100% wide by default; keep the field's own size so rows of fields lay out as before.
+    <Field.Root invalid={!!error} flexDir="column" w="auto">
+      <Flex flexDir="column" gap="5px">
+        <Text {...LBL}>
+          {label.toUpperCase()}
+          {required && <Text as="span" color="#DC2626"> *</Text>}
+        </Text>
+        {children}
+        {error
+          ? <Field.ErrorText fontSize="13px">{error}</Field.ErrorText>
+          : hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
+      </Flex>
+    </Field.Root>
   )
 }
 

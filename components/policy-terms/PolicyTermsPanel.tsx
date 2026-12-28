@@ -16,6 +16,7 @@ import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { ChangeKindFields } from "@/components/policy-change/ChangeKindFields"
 import { changeFields, newChange, validateChange } from "@/lib/api/policy-change"
 import { CATALOG_BY_CODE, catalogFor, deductibleText } from "./catalog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 
 export interface PolicyTermsPanelProps {
     policyId: string
@@ -72,7 +73,14 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
-    const set = (p: Partial<TermForm>) => setForm(f => ({ ...f, ...p }))
+    // Client-side validation messages: under each field, or under the change-reason block ("change").
+    const [errs, setErrs] = useState<Partial<Record<"title" | "amount" | "percent" | "change", string>>>({})
+    const set = (p: Partial<TermForm>) => {
+        setForm(f => ({ ...f, ...p }))
+        // Changing the risk type or the title/percent clears the message on the field it affects.
+        const cleared = { title: p.title !== undefined || p.pick !== undefined, amount: p.dType !== undefined || p.amount !== undefined, percent: p.percent !== undefined }
+        setErrs(e => ({ ...e, ...(cleared.title && { title: undefined }), ...(cleared.amount && { amount: undefined }), ...(cleared.percent && { percent: undefined }) }))
+    }
     const isDeductible = type === "deductible"
 
     function pickCatalog(code: string) {
@@ -88,22 +96,25 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
             coverage_id: form.coverage === WHOLE_POLICY ? null : form.coverage,
             description: form.description.trim() || null,
         }
+        const found: typeof errs = {}
         if (isDeductible) {
-            if (form.dType === "fixed" && !form.amount) { setError({ message: "Nominal risiko sendiri wajib diisi" }); return }
+            if (form.dType === "fixed" && !form.amount) found.amount = "Nominal risiko sendiri wajib diisi"
             const percent = Number(form.percent.replace(",", "."))
-            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) { setError({ message: "Persentase harus lebih dari 0 dan paling banyak 100" }); return }
+            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) found.percent = "Persentase harus lebih dari 0 dan paling banyak 100"
             body.title = form.title.trim() || null
             body.deductible_type = form.dType
             body.deductible_amount = form.amount ? Number(form.amount) : null
             body.deductible_percent = form.dType === "fixed" ? null : percent
         } else {
-            if (!form.title.trim()) { setError({ message: `Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi` }); return }
+            if (!form.title.trim()) found.title = `Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi`
             body.title = form.title.trim()
             body.clause_code = form.pick && form.pick !== FREE_TEXT ? form.pick : null
         }
+        if (Object.keys(found).length > 0) { setErrs(found); return }
         if (onDraft) { onDraft(body); return }
         const changeProblem = validateChange(change)
-        if (changeProblem) { setError({ message: changeProblem }); return }
+        if (changeProblem) { setErrs({ change: changeProblem }); return }
+        setErrs({})
         setSaving(true); setError(null)
         try {
             if (editing) await updatePolicyTerm(policyId, editing.term_id, body, changeFields(change))
@@ -129,14 +140,14 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                             options={(Object.entries(DEDUCTIBLE_TYPE_LABELS) as [DeductibleType, string][]).map(([value, label]) => ({ value, label }))} />
                     </FormField>
                     {form.dType !== "fixed" && (
-                        <FormField label="Persentase (%)">
-                            <Input {...CLAIM_INPUT} inputMode="decimal" placeholder="10" maxLength={7} value={form.percent}
+                        <CheckedField label="Persentase (%)" error={errs.percent}>
+                            <Input {...CLAIM_INPUT} {...errBorder(errs.percent)} inputMode="decimal" placeholder="10" maxLength={7} value={form.percent}
                                 onChange={(e) => set({ percent: e.target.value.replace(/[^\d.,]/g, "") })} />
-                        </FormField>
+                        </CheckedField>
                     )}
-                    <FormField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"}>
+                    <CheckedField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"} error={errs.amount}>
                         <MoneyInput value={form.amount} onChange={(v) => set({ amount: v })} />
-                    </FormField>
+                    </CheckedField>
                     <FormField label="Judul (opsional)" hint="Contoh: Risiko sendiri kendaraan, Risiko sendiri banjir. Kosong = Risiko Sendiri.">
                         <Input {...CLAIM_INPUT} maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
                     </FormField>
@@ -147,10 +158,10 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                         <SearchSelect value={form.pick} onChange={pickCatalog} placeholder="Pilih atau tulis sendiri"
                             options={[...catalogFor(type).map(e => ({ value: e.code, label: e.label })), { value: FREE_TEXT, label: "Lainnya (tulis sendiri)" }]} />
                     </FormField>
-                    <FormField label="Nama">
-                        <Input {...CLAIM_INPUT} maxLength={200} value={form.title}
+                    <CheckedField label="Nama" error={errs.title}>
+                        <Input {...CLAIM_INPUT} {...errBorder(errs.title)} maxLength={200} value={form.title}
                             onChange={(e) => set({ title: e.target.value, pick: form.pick && form.pick !== FREE_TEXT && e.target.value !== CATALOG_BY_CODE.get(form.pick)?.label ? FREE_TEXT : form.pick })} />
-                    </FormField>
+                    </CheckedField>
                 </>
             )}
             <FormField label="Keterangan / bunyi klausula (opsional)">
@@ -161,7 +172,12 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                     <SearchSelect value={form.coverage} onChange={(v) => set({ coverage: v })} options={targets} />
                 </FormField>
             )}
-            {!onDraft && <ChangeKindFields value={change} onChange={setChange} />}
+            {!onDraft && (
+                <>
+                    <ChangeKindFields value={change} onChange={(c) => { setChange(c); setErrs(e => ({ ...e, change: undefined })) }} />
+                    {errs.change && <Text fontSize="13px" color="#DC2626">{errs.change}</Text>}
+                </>
+            )}
         </FormDialog>
     )
 }
@@ -170,10 +186,12 @@ function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: st
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
+    const [changeError, setChangeError] = useState<string | null>(null)
 
     async function submit() {
         const problem = validateChange(change)
-        if (problem) { setError({ message: problem }); return }
+        if (problem) { setChangeError(problem); return }
+        setChangeError(null)
         setSaving(true); setError(null)
         try {
             await deletePolicyTerm(policyId, term.term_id, changeFields(change))
@@ -186,7 +204,7 @@ function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: st
 
     return (
         <FormDialog title={`Hapus "${term.title}"?`} saving={saving} error={error} submitLabel="Hapus" onClose={onClose} onSubmit={submit}>
-            <ChangeKindFields value={change} onChange={setChange} />
+            <ChangeKindFields value={change} onChange={(c) => { setChange(c); setChangeError(null) }} reasonError={changeError} />
         </FormDialog>
     )
 }

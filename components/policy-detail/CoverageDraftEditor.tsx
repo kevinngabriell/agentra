@@ -10,7 +10,7 @@ import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageType } from "@/lib/api/policies"
 import { fmtIDR, groupDigits } from "@/lib/format"
 import { draftTotals, isEdited, itemPremium, type DraftItem } from "./draft"
-import { INPUT, Labeled, SectionTitle } from "./fields"
+import { INPUT, Labeled, SectionTitle, errBorder } from "./fields"
 
 const HEAD = { color: "#64748B", fontSize: "13px", fontWeight: "bold", letterSpacing: "0.05em" } as const
 
@@ -126,15 +126,18 @@ function ItemDialog({ item, onSave, onClose }: { item: DraftItem | null; onSave:
         count_in_tsi: item?.count_in_tsi ?? true,
     }))
     const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages, shown under their fields.
+    const [fieldErr, setFieldErr] = useState<{ sum_insured?: string; rate_permille?: string }>({})
     const sum = Number(form.sum_insured)
     const rate = Number(form.rate_permille)
 
     function submit() {
-        if (!form.sum_insured || !form.rate_permille || isNaN(sum) || isNaN(rate) || rate < 0) {
-            setError({ message: "Kategori, Uang Pertanggungan, dan Rate wajib diisi" })
-            return
-        }
-        if (rate > 1000) { setError({ message: "Rate paling besar 1000‰" }); return }
+        const errs: typeof fieldErr = {}
+        if (!form.sum_insured || isNaN(sum)) errs.sum_insured = "Uang Pertanggungan wajib diisi"
+        if (!form.rate_permille || isNaN(rate) || rate < 0) errs.rate_permille = "Rate wajib diisi"
+        else if (rate > 1000) errs.rate_permille = "Rate paling besar 1000‰"
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         onSave({
             key: item?.key ?? `new-${crypto.randomUUID()}`,
             source: item?.source ?? null,
@@ -168,13 +171,13 @@ function ItemDialog({ item, onSave, onClose }: { item: DraftItem | null; onSave:
                                 <Input {...INPUT} aria-label="Label" placeholder="Contoh: Stok 1, Bangunan Utama" value={form.coverage_label}
                                     onChange={(e) => setForm((f) => ({ ...f, coverage_label: e.target.value }))} />
                             </Labeled>
-                            <Labeled label="Uang Pertanggungan (IDR)" required>
-                                <Input {...INPUT} aria-label="Uang Pertanggungan" inputMode="numeric" placeholder="500.000.000" value={groupDigits(form.sum_insured)}
-                                    onChange={(e) => setForm((f) => ({ ...f, sum_insured: e.target.value.replace(/\D/g, "") }))} />
+                            <Labeled label="Uang Pertanggungan (IDR)" required error={fieldErr.sum_insured}>
+                                <Input {...INPUT} {...errBorder(fieldErr.sum_insured)} aria-label="Uang Pertanggungan" inputMode="numeric" placeholder="500.000.000" value={groupDigits(form.sum_insured)}
+                                    onChange={(e) => { setFieldErr((x) => ({ ...x, sum_insured: undefined })); setForm((f) => ({ ...f, sum_insured: e.target.value.replace(/\D/g, "") })) }} />
                             </Labeled>
-                            <Labeled label="Rate (‰)" required>
-                                <Input {...INPUT} aria-label="Rate per mille" type="number" min={0} step="0.0001" placeholder="2.28" value={form.rate_permille}
-                                    onChange={(e) => setForm((f) => ({ ...f, rate_permille: e.target.value }))} />
+                            <Labeled label="Rate (‰)" required error={fieldErr.rate_permille}>
+                                <Input {...INPUT} {...errBorder(fieldErr.rate_permille)} aria-label="Rate per mille" type="number" min={0} step="0.0001" placeholder="2.28" value={form.rate_permille}
+                                    onChange={(e) => { setFieldErr((x) => ({ ...x, rate_permille: undefined })); setForm((f) => ({ ...f, rate_permille: e.target.value })) }} />
                                 {sum > 0 && rate > 0 && <Text fontSize="13px" color="#1D4ED8" fontWeight="medium">Preview Premi: {fmtIDR(itemPremium(sum, rate))}</Text>}
                             </Labeled>
                             <Flex align="center" gap="10px" px="12px" py="10px" borderRadius="8px" border="1px solid" borderColor="#E2E8F0" cursor="pointer"

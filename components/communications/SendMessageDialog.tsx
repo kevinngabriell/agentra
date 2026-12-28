@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Box, Text, Textarea } from "@chakra-ui/react"
+import { Box, Field, Text, Textarea } from "@chakra-ui/react"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import {
     TEMPLATE_TYPE_LABELS, getMessageTemplates, previewMessage, sendMessage,
     type MessageTemplate, type MessageTemplateType,
@@ -30,7 +31,9 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     const [saving, setSaving]   = useState(false)
     const [busy, setBusy]       = useState(false)
     const [error, setError]     = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const picked = useRef(false)
+    const setBodyError = (message: string) => setErrors({ body: message })
 
     useEffect(() => {
         getMessageTemplates()
@@ -59,7 +62,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     })
 
     async function doPreview() {
-        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
+        if (!body.trim()) { setBodyError("Isi pesan wajib diisi"); return }
         setBusy(true); setError(null)
         try {
             const r = await previewMessage(draft())
@@ -73,7 +76,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     }
 
     async function submit() {
-        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
+        if (!body.trim()) { setBodyError("Isi pesan wajib diisi"); return }
         setSaving(true); setError(null)
         try {
             await sendMessage(draft())
@@ -93,10 +96,14 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
                 <SearchSelect value={templateId} onChange={pickTemplate} placeholder="Pilih template (opsional)" clearable
                     options={templates.map((t) => ({ value: t.template_id, label: `${t.name} · ${TEMPLATE_TYPE_LABELS[t.template_type]}` }))} />
             </FormField>
-            <FormField label="Pesan" hint="Gunakan {customer_name}, {policy_number}, {amount_due}, {due_date} dan penanda lain; diisi otomatis saat dikirim.">
+            <Field.Root required invalid={!!errors.body}>
+                <Field.Label {...FIELD_LABEL}>Pesan <Field.RequiredIndicator /></Field.Label>
                 <Textarea fontSize="15px" rows={6} maxLength={2000} value={body}
-                    onChange={(e) => { setBody(e.target.value); setPreview(null) }} />
-            </FormField>
+                    onChange={(e) => { setBody(e.target.value); setPreview(null); if (errors.body) setErrors({}) }} />
+                {errors.body
+                    ? <Field.ErrorText fontSize="14px">{errors.body}</Field.ErrorText>
+                    : <Field.HelperText fontSize="14px" color="#475569">Gunakan {"{customer_name}"}, {"{policy_number}"}, {"{amount_due}"}, {"{due_date}"} dan penanda lain; diisi otomatis saat dikirim.</Field.HelperText>}
+            </Field.Root>
             <Box>
                 <Text as="button" fontSize="15px" color="#1D4ED8" fontWeight="semibold" onClick={() => void doPreview()} aria-busy={busy}>
                     {busy ? "Memuat pratinjau..." : "Lihat pratinjau"}

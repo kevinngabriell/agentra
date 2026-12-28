@@ -2,19 +2,19 @@
 
 import { Box, Flex, Input } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
-import { INPUT, Section, FField } from "./shared"
+import { INPUT, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 
 /** Address of the insured property (fire products). */
 export function RiskLocationSection({ m }: { m: PolicyForm }) {
-  const { form, set, wilayah } = m
+  const { form, set, wilayah, fieldErrors } = m
 
   return (
     <Section title="Lokasi Risiko">
       <Flex flexDir="column" gap="16px">
-        <FField label="Alamat Lokasi Risiko" hint="Alamat properti yang dipertanggungkan" required>
+        <FField label="Alamat Lokasi Risiko" hint="Alamat properti yang dipertanggungkan" required error={fieldErrors.risk_address}>
           <Input
-            {...INPUT}
+            {...INPUT} {...errBorder(fieldErrors.risk_address)}
             placeholder="Contoh: Jl. Industri No. 5, RT 003/RW 002"
             value={form.risk_address}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_address", e.target.value)}
@@ -23,18 +23,19 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
         <Flex gap="12px">
           <Box flex="1">
             <FField
-              label="Provinsi" required
+              label="Provinsi" required error={fieldErrors.risk_province}
               hint={wilayah.provinceManual ? "Wilayah belum tersedia — ketik manual" : undefined}
             >
               {wilayah.provinceManual ? (
                 <Input
-                  {...INPUT}
+                  {...INPUT} {...errBorder(fieldErrors.risk_province)}
                   aria-label="Provinsi"
                   value={form.risk_province}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_province", e.target.value)}
                 />
               ) : (
                 <SearchSelect
+                  invalid={!!fieldErrors.risk_province}
                   ariaLabel="Provinsi"
                   value={wilayah.provinceCode}
                   onChange={wilayah.selectProvince}
@@ -47,17 +48,18 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
           </Box>
           <Box flex="1">
             <FField
-              label="Kota/Kabupaten" required
+              label="Kota/Kabupaten" required error={fieldErrors.risk_city}
               hint={wilayah.cityManual && !wilayah.provinceManual ? "Wilayah belum tersedia — ketik manual" : undefined}
             >
               {wilayah.cityManual ? (
                 <Input
-                  {...INPUT}
+                  {...INPUT} {...errBorder(fieldErrors.risk_city)}
                   value={form.risk_city}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_city", e.target.value)}
                 />
               ) : (
                 <SearchSelect
+                  invalid={!!fieldErrors.risk_city}
                   disabled={!wilayah.provinceCode || wilayah.cityLoading}
                   loading={wilayah.cityLoading}
                   value={wilayah.cityCode}
@@ -73,17 +75,18 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
         <Flex gap="12px">
           <Box flex="1">
             <FField
-              label="Kecamatan" required
+              label="Kecamatan" required error={fieldErrors.risk_district}
               hint={wilayah.districtManual && !wilayah.cityManual ? "Wilayah belum tersedia — ketik manual" : undefined}
             >
               {wilayah.districtManual ? (
                 <Input
-                  {...INPUT}
+                  {...INPUT} {...errBorder(fieldErrors.risk_district)}
                   value={form.risk_district}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_district", e.target.value)}
                 />
               ) : (
                 <SearchSelect
+                  invalid={!!fieldErrors.risk_district}
                   disabled={!wilayah.cityCode || wilayah.districtLoading}
                   loading={wilayah.districtLoading}
                   value={wilayah.districtCode}
@@ -97,17 +100,18 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
           </Box>
           <Box flex="1">
             <FField
-              label="Kelurahan/Desa" required
+              label="Kelurahan/Desa" required error={fieldErrors.risk_village}
               hint={wilayah.villageManual && !wilayah.districtManual ? "Wilayah belum tersedia — ketik manual" : undefined}
             >
               {wilayah.villageManual ? (
                 <Input
-                  {...INPUT}
+                  {...INPUT} {...errBorder(fieldErrors.risk_village)}
                   value={form.risk_village}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_village", e.target.value)}
                 />
               ) : (
                 <SearchSelect
+                  invalid={!!fieldErrors.risk_village}
                   disabled={!wilayah.districtCode || wilayah.villageLoading}
                   loading={wilayah.villageLoading}
                   value={wilayah.villageCode}
@@ -122,9 +126,9 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
         </Flex>
         <Flex gap="12px" flexWrap="wrap">
           <Box w="120px">
-            <FField label="Kode Pos">
+            <FField label="Kode Pos" error={fieldErrors.risk_postal_code}>
               <Input
-                {...INPUT}
+                {...INPUT} {...errBorder(fieldErrors.risk_postal_code)}
                 inputMode="numeric" maxLength={5} placeholder="17530"
                 value={form.risk_postal_code}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -134,9 +138,9 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
             </FField>
           </Box>
           <Box flex="1" minW="140px">
-            <FField label="Latitude" hint="Opsional — isi bersama longitude">
+            <FField label="Latitude" hint="Opsional — isi bersama longitude" error={fieldErrors.risk_latitude}>
               <Input
-                {...INPUT}
+                {...INPUT} {...errBorder(fieldErrors.risk_latitude)}
                 type="number" step="any" placeholder="-6.481"
                 value={form.risk_latitude}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_latitude", e.target.value)}
@@ -144,9 +148,9 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
             </FField>
           </Box>
           <Box flex="1" minW="140px">
-            <FField label="Longitude" hint="Opsional — isi bersama latitude">
+            <FField label="Longitude" hint="Opsional — isi bersama latitude" error={fieldErrors.risk_longitude}>
               <Input
-                {...INPUT}
+                {...INPUT} {...errBorder(fieldErrors.risk_longitude)}
                 type="number" step="any" placeholder="106.854"
                 value={form.risk_longitude}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_longitude", e.target.value)}
