@@ -54,8 +54,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 
 export async function getDashboardActivity(
     limit = 10,
-): Promise<{ items: ActivityItem[] }> {
-    return apiFetch<{ items: ActivityItem[] }>(withQuery('/dashboard/activity', new URLSearchParams({ limit: String(limit) })))
+): Promise<{ data: ActivityItem[]; pagination: null }> {
+    return apiFetch<{ data: ActivityItem[]; pagination: null }>(withQuery('/dashboard/activity', new URLSearchParams({ limit: String(limit) })))
 }
 
 export async function getTodayActions(

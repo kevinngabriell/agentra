@@ -165,7 +165,7 @@ export interface RiskRecommendation {
 export type RecommendationPayload = Partial<Omit<RiskRecommendation, 'recommendation_id' | 'location_label' | 'is_overdue'>>
 
 export async function getRecommendations(policyId: string): Promise<RiskRecommendation[]> {
-    return (await apiFetch<{ items: RiskRecommendation[] }>(apiPath`/policies/${policyId}/recommendations`)).items
+    return (await apiFetch<{ data: RiskRecommendation[]; pagination: null }>(apiPath`/policies/${policyId}/recommendations`)).data
 }
 
 export async function saveRecommendation(policyId: string, id: string | null, data: RecommendationPayload): Promise<RiskRecommendation> {

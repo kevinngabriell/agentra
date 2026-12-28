@@ -351,7 +351,7 @@ export default function DashboardPage() {
         setData({
           stats: statsR.value,
           actions: todayR.status === "fulfilled" ? todayR.value.items : [],
-          activities: activityR.status === "fulfilled" ? activityR.value.items : [],
+          activities: activityR.status === "fulfilled" ? activityR.value.data : [],
           user: userR.status === "fulfilled" ? userR.value : null,
           failed,
         })

@@ -217,10 +217,21 @@ function announcePlanLimit(json: Record<string, unknown>) {
  * `undefined` at runtime, so declare `T` as `X | undefined` for those (FI-33).
  */
 export async function apiFetch<T>(path: string, opts: ApiRequestOptions = {}): Promise<T> {
-  const res = await apiRequest(path, opts)
+  let res: Response
+  try {
+    res = await apiRequest(path, opts)
+  } catch (err) {
+    // Lists answer 404 ERR_COMMON_020 when no row matches (API listResponse). For the caller that is an
+    // empty page, the same shape a 200 list would have had, not an error.
+    if (err instanceof ApiError && err.code === EMPTY_LIST_CODE) return { data: [], pagination: null } as T
+    throw err
+  }
   const json = safeParse(await res.text())
   return json.data as T
 }
+
+/** Error code of a list endpoint with no matching rows. Keep in step with listResponse() in agentra_api/general.php. */
+export const EMPTY_LIST_CODE = "ERR_COMMON_020"
 
 /**
  * Like apiFetch, but resolves to `notFoundValue` on 404 — several list endpoints

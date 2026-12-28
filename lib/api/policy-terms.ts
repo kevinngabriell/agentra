@@ -49,8 +49,8 @@ export interface PolicyTermPayload {
 }
 
 export async function getPolicyTerms(policyId: string): Promise<PolicyTerm[]> {
-    const res = await apiFetch<{ items: PolicyTerm[] }>(apiPath`/policies/${policyId}/terms`)
-    return res.items ?? []
+    const res = await apiFetch<{ data: PolicyTerm[]; pagination: null }>(apiPath`/policies/${policyId}/terms`)
+    return res.data ?? []
 }
 
 export async function addPolicyTerm(policyId: string, data: PolicyTermPayload, change?: Partial<ChangeInfo>): Promise<PolicyTerm> {

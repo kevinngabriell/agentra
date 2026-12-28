@@ -39,7 +39,7 @@ export interface TariffCheck {
 export async function getOccupations(search = ''): Promise<Occupation[]> {
     const qs = new URLSearchParams()
     if (search) qs.set('search', search)
-    return (await apiFetch<{ items: Occupation[] }>(withQuery('/tariffs/occupations', qs))).items
+    return (await apiFetch<{ data: Occupation[]; pagination: null }>(withQuery('/tariffs/occupations', qs))).data
 }
 
 export async function saveOccupation(id: string | null, data: Partial<Omit<Occupation, 'occupation_id'>>): Promise<Occupation> {
@@ -59,7 +59,7 @@ export async function importOccupations(rows: Partial<Omit<Occupation, 'occupati
 export async function getTariffBands(type?: TariffType): Promise<TariffBand[]> {
     const qs = new URLSearchParams()
     if (type) qs.set('tariff_type', type)
-    return (await apiFetch<{ items: TariffBand[] }>(withQuery('/tariffs/bands', qs))).items
+    return (await apiFetch<{ data: TariffBand[]; pagination: null }>(withQuery('/tariffs/bands', qs))).data
 }
 
 export async function saveTariffBand(id: string | null, data: Partial<Omit<TariffBand, 'band_id'>>): Promise<TariffBand> {
