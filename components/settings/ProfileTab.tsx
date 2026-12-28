@@ -8,6 +8,7 @@ import { updateProfile, type UserProfile } from "@/lib/api/user"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
+import { NotificationSettings } from "./NotificationsTab"
 
 export function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u: UserProfile) => void }) {
   const [editing, setEditing] = useState(false)
@@ -19,18 +20,13 @@ export function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u
 
       <SettingsCard
         title="Data Diri"
-        description="Nama ini tampil di halaman Beranda. Nomor telepon dipakai untuk WhatsApp."
+        description="Nama ini tampil di halaman Beranda. Nomor telepon dipakai untuk WhatsApp. Email dan nama pengguna dipakai untuk masuk dan tidak bisa diubah dari sini."
         actionLabel="Ubah data diri"
         onAction={() => { setNotice(null); setEditing(true) }}
       >
         <InfoList items={[
           { label: "Nama lengkap", value: user.first_name || EMPTY_VALUE },
           { label: "Nomor telepon", value: user.phone_number ? `+62 ${formatLocalPhone(user.phone_number)}` : EMPTY_VALUE },
-        ]} />
-      </SettingsCard>
-
-      <SettingsCard title="Akun Masuk" description="Email dan nama pengguna dipakai untuk masuk. Keduanya tidak bisa diubah dari sini.">
-        <InfoList items={[
           { label: "Alamat email", value: user.email },
           { label: "Nama pengguna", value: user.username },
         ]} />
@@ -43,6 +39,8 @@ export function ProfileTab({ user, onUpdate }: { user: UserProfile; onUpdate: (u
           onSaved={(updated) => { onUpdate(updated); setNotice({ type: "success", msg: "Data diri berhasil diperbarui." }) }}
         />
       )}
+
+      <NotificationSettings />
     </Flex>
   )
 }

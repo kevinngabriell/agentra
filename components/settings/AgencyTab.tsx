@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Field, Flex, Input, Skeleton } from "@chakra-ui/react"
+import { Field, Flex, Input, Skeleton, Textarea } from "@chakra-ui/react"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { getAgencyProfile, updateAgencyProfile, type AgencyProfile } from "@/lib/api/user"
@@ -9,24 +9,29 @@ import { FormDialog } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
 
-type FieldDef = { key: keyof AgencyProfile; label: string; max: number; placeholder: string }
+// required mengikuti halaman registrasi: nama bisnis, telepon, dan email wajib; alamat tidak diisi saat registrasi.
+type FieldDef = { key: keyof AgencyProfile; label: string; max: number; placeholder: string; required?: boolean; multiline?: boolean }
 
-const SECTIONS: { id: "identity" | "bank"; title: string; description: string; fields: FieldDef[] }[] = [
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// allOrNone: kalau salah satu field diisi, semua harus diisi; kalau semua kosong, boleh disimpan.
+const SECTIONS: { id: "identity" | "bank"; title: string; description: string; fields: FieldDef[]; allOrNone?: boolean }[] = [
   {
     id: "identity",
     title: "Identitas Agensi",
     description: "Nama dan alamat agensi yang tercantum di invoice untuk nasabah.",
     fields: [
-      { key: "agency_name", label: "Nama agensi", max: 150, placeholder: "Contoh: Agensi Sejahtera" },
-      { key: "address", label: "Alamat", max: 300, placeholder: "Alamat kantor" },
-      { key: "phone", label: "Telepon", max: 30, placeholder: "021-555-0100" },
-      { key: "email", label: "Email", max: 150, placeholder: "admin@agensi.co.id" },
+      { key: "agency_name", label: "Nama agensi", max: 150, placeholder: "Contoh: Agensi Sejahtera", required: true },
+      { key: "address", label: "Alamat", max: 300, placeholder: "Alamat kantor", multiline: true },
+      { key: "phone", label: "Telepon", max: 30, placeholder: "021-555-0100", required: true },
+      { key: "email", label: "Email", max: 150, placeholder: "admin@agensi.co.id", required: true },
     ],
   },
   {
     id: "bank",
     title: "Rekening untuk Pembayaran Premi",
     description: "Nasabah transfer premi ke rekening ini. Nomornya tercetak di invoice.",
+    allOrNone: true,
     fields: [
       { key: "bank_name", label: "Nama bank", max: 100, placeholder: "Contoh: BCA" },
       { key: "bank_account_number", label: "Nomor rekening", max: 40, placeholder: "1234567890" },
@@ -75,6 +80,7 @@ export function AgencyTab() {
         <AgencyDialog
           title={active.title}
           fields={active.fields}
+          allOrNone={!!active.allOrNone}
           profile={profile}
           onClose={() => setEditing(null)}
           onSaved={(p) => { setProfile(p); setNotice({ type: "success", msg: `${active.title} disimpan.` }) }}
@@ -84,9 +90,10 @@ export function AgencyTab() {
   )
 }
 
-function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
+function AgencyDialog({ title, fields, allOrNone, profile, onClose, onSaved }: {
   title: string
   fields: FieldDef[]
+  allOrNone: boolean
   profile: AgencyProfile
   onClose: () => void
   onSaved: (p: AgencyProfile) => void
@@ -97,8 +104,33 @@ function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
   const [saving, setSaving] = useState(false)
   const [error, setError]   = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed] = useState(false)
+  // Error per field: ditampilkan di bawah masing-masing field dengan border merah.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  function setValue(key: string, value: string) {
+    setForm((prev) => ({ ...prev, [key]: value }))
+    setFieldErrors((prev) => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next })
+  }
+
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {}
+    const isEmpty = (f: FieldDef) => !(form[f.key] ?? "").trim()
+    for (const f of fields) {
+      if (f.required && isEmpty(f)) errs[f.key] = "Wajib diisi"
+    }
+    if (allOrNone) {
+      const anyFilled = fields.some((f) => !isEmpty(f))
+      if (anyFilled) for (const f of fields) if (isEmpty(f)) errs[f.key] = "Wajib diisi jika rekening diisi"
+    }
+    const email = (form.email ?? "").trim()
+    if (email && !EMAIL_RE.test(email)) errs.email = "Format email tidak valid"
+    return errs
+  }
 
   async function save() {
+    const errs = validate()
+    setFieldErrors(errs)
+    if (Object.keys(errs).length > 0) return
     setSaving(true)
     setError(null)
     try {
@@ -114,10 +146,21 @@ function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
   return (
     <FormDialog title={`Ubah ${title}`} saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={save}>
       {fields.map((f) => (
-        <Field.Root key={f.key}>
-          <Field.Label {...FIELD_LABEL}>{f.label}</Field.Label>
-          <Input value={form[f.key] ?? ""} maxLength={f.max} placeholder={f.placeholder} fontSize="15px" h="44px"
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [f.key]: e.target.value })} />
+        <Field.Root key={f.key} required={f.required} invalid={!!fieldErrors[f.key]}>
+          <Field.Label {...FIELD_LABEL}>
+            {f.label}{f.required && <Field.RequiredIndicator />}
+          </Field.Label>
+          {f.multiline ? (
+            // Tinggi tumbuh mengikuti isi, berhenti di 3 baris (lineHeight 20px + padding 8px atas-bawah).
+            <Textarea value={form[f.key] ?? ""} maxLength={f.max} placeholder={f.placeholder} fontSize="15px"
+              lineHeight="20px" py="8px" minH="56px" maxH="76px" resize="none" overflowY="auto"
+              css={{ fieldSizing: "content" }}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setValue(f.key, e.target.value)} />
+          ) : (
+            <Input value={form[f.key] ?? ""} maxLength={f.max} placeholder={f.placeholder} fontSize="15px" h="44px"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setValue(f.key, e.target.value)} />
+          )}
+          {fieldErrors[f.key] && <Field.ErrorText fontSize="12px">{fieldErrors[f.key]}</Field.ErrorText>}
         </Field.Root>
       ))}
     </FormDialog>

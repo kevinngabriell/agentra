@@ -7,8 +7,11 @@ import { errorInfo } from "@/lib/api/client"
 import { getCurrentSubscription, type ApiSubscription } from "@/lib/api/subscription"
 import { getPlans, formatPlanPrice, formatBillingCycle, type Plan } from "@/lib/plans/plans"
 import { startPlanPayment } from "@/components/layout/PlanGate"
-import { TWO_COL, Toast } from "./ui"
+import { Toast } from "./ui"
 import { fmtDateID } from "@/lib/format"
+
+// Mobile: satu kolom. lg+: tiga kartu paket sejajar; kartu paket aktif mengisi satu baris penuh di atasnya.
+const PLAN_COLS = { base: "minmax(0, 1fr)", lg: "repeat(3, minmax(0, 1fr))" } as const
 
 const planTier = (p: { name: string; price_idr: number }) =>
   p.price_idr <= 0 ? 0 : /\b(tim|team)\b/i.test(p.name) ? 2 : 1
@@ -55,9 +58,9 @@ export function SubscriptionTab() {
     <Flex flexDir="column" gap="16px">
       {error && <Toast type="error" message={error.message} requestId={error.requestId} />}
 
-      <Grid templateColumns={TWO_COL} gap="16px" alignItems="start">
+      <Grid templateColumns={PLAN_COLS} gap="16px" alignItems="stretch">
       {sub && eff && (
-        <Box bg="white" border="1px solid" borderColor="#CBD5E1" borderRadius="12px" p="20px">
+        <Box gridColumn="1 / -1" bg="white" border="1px solid" borderColor="#CBD5E1" borderRadius="12px" p="20px">
           <Flex align="center" gap="8px" mb="4px">
             <LuCrown size={16} color="#1D4ED8" />
             <Text fontSize="15px" fontWeight="bold" color="#0F172A">Paket {eff.plan_name}</Text>
@@ -104,7 +107,6 @@ export function SubscriptionTab() {
         </Box>
       )}
 
-      <Flex flexDir="column" gap="16px" gridColumn={sub && eff ? undefined : { lg: "1 / -1" }}>
         {plans.map((plan) => {
           const rank = planTier(plan)
           const isCurrent = eff?.in_effect ? plan.plan_id === sub?.plan.plan_id : rank === 0
@@ -137,7 +139,6 @@ export function SubscriptionTab() {
             </Flex>
           )
         })}
-      </Flex>
       </Grid>
     </Flex>
   )

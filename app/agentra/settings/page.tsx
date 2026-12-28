@@ -3,14 +3,13 @@
 import { TariffsTab } from "@/components/tariffs/TariffsTab"
 import { Box, Button, Flex, Skeleton, Tabs, Text } from "@chakra-ui/react"
 import { Fragment, useEffect, useState } from "react"
-import { LuUser, LuLock, LuBell, LuBuilding2, LuPackage, LuLandmark, LuCrown } from "react-icons/lu"
+import { LuUser, LuLock, LuBuilding2, LuPackage, LuLandmark, LuCrown } from "react-icons/lu"
 import { errorInfo, errorStatus } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { getMyProfile, type UserProfile } from "@/lib/api/user"
 import { AgencyTab } from "@/components/settings/AgencyTab"
 import { ProfileTab } from "@/components/settings/ProfileTab"
 import { SecurityTab } from "@/components/settings/SecurityTab"
-import { NotificationsTab } from "@/components/settings/NotificationsTab"
 import { InsurersTab } from "@/components/settings/InsurersTab"
 import { MasterProductsTab } from "@/components/settings/MasterProductsTab"
 import { SubscriptionTab } from "@/components/settings/SubscriptionTab"
@@ -21,7 +20,6 @@ const SECTION_GROUPS = [
     title: "Mulai dari sini",
     items: [
       { value: "profile", label: "Data Diri", Icon: LuUser },
-      { value: "notifications", label: "Pesan WhatsApp", Icon: LuBell },
       { value: "security", label: "Kata Sandi", Icon: LuLock },
       { value: "agency", label: "Agensi & Rekening", Icon: LuLandmark },
       { value: "subscription", label: "Paket Langganan", Icon: LuCrown },
@@ -117,7 +115,6 @@ export default function SettingsPage() {
 
               <Box pt="24px" minW={0}>
                 <Tabs.Content value="profile" p={0}><ProfileTab user={user} onUpdate={setUser} /></Tabs.Content>
-                <Tabs.Content value="notifications" p={0}><NotificationsTab /></Tabs.Content>
                 <Tabs.Content value="security" p={0}><SecurityTab /></Tabs.Content>
                 <Tabs.Content value="agency" p={0}><AgencyTab /></Tabs.Content>
                 <Tabs.Content value="subscription" p={0}><SubscriptionTab /></Tabs.Content>

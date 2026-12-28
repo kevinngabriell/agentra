@@ -1,18 +1,17 @@
 "use client"
 
-import { Box, Field, Flex, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Field, Flex, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { errorInfo } from "@/lib/api/client"
-import { formatLocalPhone } from "@/lib/format"
 import { FormDialog, type FormError } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { updateNotificationSettings, getNotificationSettings } from "@/lib/api/user"
-import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
+import { InfoList, SettingsCard, Toast } from "./ui"
 
 const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
 
 type NotifState = {
-  waNumber: string // local format, without +62
+  customerEnabled: boolean // pengingat otomatis ke nasabah (pesan resmi Agentra)
   dailyEnabled: boolean
   dailyTime: string
   dailyDays: string // "1,2,3,4,5" (1 = Senin)
@@ -25,7 +24,7 @@ type NotifState = {
 }
 
 const DEFAULTS: NotifState = {
-  waNumber: "", dailyEnabled: false, dailyTime: "08:00", dailyDays: "1,2,3,4,5",
+  customerEnabled: false, dailyEnabled: false, dailyTime: "08:00", dailyDays: "1,2,3,4,5",
   monthlyEnabled: false, monthlyDay: 1, monthlyTime: "09:00",
   renewalEnabled: true, renewalDays: 30, renewalTemplate: "",
 }
@@ -33,7 +32,7 @@ const DEFAULTS: NotifState = {
 const parseDays = (s: string) => s.split(",").filter(Boolean).map(Number)
 const dayNames = (s: string) => parseDays(s).map((n) => DAY_LABELS[n - 1]).filter(Boolean).join(", ")
 
-export function NotificationsTab() {
+export function NotificationSettings() {
   const [s, setS] = useState<NotifState>(DEFAULTS)
   // "error": the current settings could not be read. Saving then would overwrite the user's real
   // settings with the defaults, so every edit is blocked until a reload works.
@@ -50,12 +49,12 @@ export function NotificationsTab() {
         setLoadState("ready")
         if (!r) return
         setS({
-          waNumber: formatLocalPhone(r.whatsapp_target_number),
+          customerEnabled: r.customer_renewal_wa_enabled ?? false,
           dailyEnabled: r.daily_digest_enabled,
           dailyTime: (r.daily_digest_time ?? "08:00").slice(0, 5),
           dailyDays: r.daily_days_of_week ?? "1,2,3,4,5",
           monthlyEnabled: r.monthly_digest_enabled,
-          monthlyDay: r.monthly_digest_day ?? 1,
+          monthlyDay: Number(r.monthly_digest_day ?? 1),
           monthlyTime: (r.monthly_digest_time ?? "09:00").slice(0, 5),
           renewalEnabled: r.renewal_reminder_enabled ?? true,
           renewalDays: r.renewal_reminder_days ?? 30,
@@ -83,6 +82,7 @@ export function NotificationsTab() {
       renewal_reminder_enabled: next.renewalEnabled,
       renewal_reminder_days: next.renewalDays,
       renewal_wa_message_template: next.renewalTemplate,
+      customer_renewal_wa_enabled: next.customerEnabled,
     })
     setS(next)
   }
@@ -100,36 +100,33 @@ export function NotificationsTab() {
       {loadState !== "loading" && (
         <>
           <SettingsCard
-            title="Nomor WhatsApp Penerima"
-            description="Ringkasan dan pengingat dikirim ke nomor WhatsApp owner, yaitu nomor di Data Diri. Nomor ini tidak bisa diubah di sini."
+            title="Notifikasi Polis"
+            description="Ringkasan polis dikirim otomatis ke WhatsApp Anda. Pengingat polis dikirim ke nasabah lewat tombol di halaman Perpanjangan Polis."
           >
-            <InfoList items={[{ label: "Nomor WhatsApp", value: s.waNumber ? `+62 ${s.waNumber}` : EMPTY_VALUE }]} />
-          </SettingsCard>
+            <Flex flexDir="column" gap="24px">
+              <NotifSection
+                title="Ringkasan Polis"
+                disabled={locked}
+                onAction={() => { setNotice(null); setEditing("digest") }}
+              >
+                <InfoList items={[
+                  { label: "Setiap hari", value: s.dailyEnabled ? `Pukul ${s.dailyTime}, hari ${dayNames(s.dailyDays) || "belum dipilih"}` : "Tidak aktif" },
+                  { label: "Setiap bulan", value: s.monthlyEnabled ? `Tanggal ${s.monthlyDay} pukul ${s.monthlyTime}` : "Tidak aktif" },
+                ]} />
+              </NotifSection>
 
-          <SettingsCard
-            title="Ringkasan Polis"
-            description="Daftar polis yang perlu diperhatikan, dikirim otomatis ke WhatsApp Anda."
-            actionLabel="Ubah"
-            disabled={locked}
-            onAction={() => { setNotice(null); setEditing("digest") }}
-          >
-            <InfoList items={[
-              { label: "Setiap hari", value: s.dailyEnabled ? `Pukul ${s.dailyTime}, hari ${dayNames(s.dailyDays) || "belum dipilih"}` : "Tidak aktif" },
-              { label: "Setiap bulan", value: s.monthlyEnabled ? `Tanggal ${s.monthlyDay} pukul ${s.monthlyTime}` : "Tidak aktif" },
-            ]} />
-          </SettingsCard>
-
-          <SettingsCard
-            title="Pengingat Polis Akan Habis"
-            description="Pesan WhatsApp ke nasabah sebelum polisnya habis. Dikirim lewat tombol di halaman Perpanjangan Polis."
-            actionLabel="Ubah"
-            disabled={locked}
-            onAction={() => { setNotice(null); setEditing("reminder") }}
-          >
-            <InfoList items={[
-              { label: "Status", value: s.renewalEnabled ? `Aktif, ${s.renewalDays} hari sebelum polis habis` : "Tidak aktif" },
-              { label: "Isi pesan", value: s.renewalTemplate.trim() ? s.renewalTemplate : "Pesan bawaan Agentra" },
-            ]} />
+              <NotifSection
+                title="Pengingat Polis Akan Habis"
+                disabled={locked}
+                onAction={() => { setNotice(null); setEditing("reminder") }}
+              >
+                <InfoList items={[
+                  { label: "Status", value: s.renewalEnabled ? `Aktif, ${s.renewalDays} hari sebelum polis habis` : "Tidak aktif" },
+                  { label: "Ke nasabah", value: s.customerEnabled ? "Aktif, memakai pesan resmi Agentra" : "Tidak aktif" },
+                  { label: "Isi pesan", value: s.renewalTemplate.trim() ? s.renewalTemplate : "Pesan bawaan Agentra" },
+                ]} />
+              </NotifSection>
+            </Flex>
           </SettingsCard>
         </>
       )}
@@ -149,6 +146,24 @@ export function NotificationsTab() {
         />
       )}
     </Flex>
+  )
+}
+
+/** One group inside the combined card: its own heading with an "Ubah" button, then its read-only rows. */
+function NotifSection({ title, disabled, onAction, children }: { title: string; disabled: boolean; onAction: () => void; children: React.ReactNode }) {
+  return (
+    <Box>
+      <Flex justify="space-between" align="center" gap="16px">
+        <Text color="#0F172A" fontSize="16px" fontWeight="bold">{title}</Text>
+        <Button
+          variant="outline" h="40px" px="16px" fontSize="14px" fontWeight="semibold" color="#0D1B3E" borderColor="#94A3B8"
+          disabled={disabled} onClick={onAction} flexShrink={0}
+        >
+          Ubah
+        </Button>
+      </Flex>
+      <Box mt="8px">{children}</Box>
+    </Box>
   )
 }
 
@@ -257,10 +272,11 @@ function ReminderDialog({ initial, onClose, onSave }: { initial: NotifState; onC
   const [enabled, setEnabled]   = useState(initial.renewalEnabled)
   const [days, setDays]         = useState(initial.renewalDays)
   const [template, setTemplate] = useState(initial.renewalTemplate)
+  const [customer, setCustomer] = useState(initial.customerEnabled)
 
   const { saving, error, closed, submit } = useSaveDialog(async () => {
     if (enabled && (!Number.isInteger(days) || days < 1 || days > 90)) throw new Error("Pengingat harus antara 1 sampai 90 hari")
-    await onSave({ renewalEnabled: enabled, renewalDays: days, renewalTemplate: template })
+    await onSave({ renewalEnabled: enabled, renewalDays: days, renewalTemplate: template, customerEnabled: customer })
   })
 
   return (
@@ -269,6 +285,18 @@ function ReminderDialog({ initial, onClose, onSave }: { initial: NotifState; onC
         <Text fontSize="15px" fontWeight="bold" color="#0F172A">Aktifkan pengingat</Text>
         <Switch.Root checked={enabled} onCheckedChange={(e) => setEnabled(e.checked)} colorPalette="blue">
           <Switch.HiddenInput aria-label="Aktifkan pengingat perpanjangan" /><Switch.Control />
+        </Switch.Root>
+      </Flex>
+
+      <Flex justify="space-between" align="center" gap="12px" mt="16px">
+        <Box>
+          <Text fontSize="15px" fontWeight="bold" color="#0F172A">Kirim juga ke nasabah</Text>
+          <Text fontSize="14px" color="#475569">
+            Pesan otomatis memakai template resmi Agentra, bukan isi pesan di bawah. Nasabah yang ditandai opt-out tidak dikirimi.
+          </Text>
+        </Box>
+        <Switch.Root checked={customer} onCheckedChange={(e) => setCustomer(e.checked)} colorPalette="blue">
+          <Switch.HiddenInput aria-label="Kirim pengingat otomatis ke nasabah" /><Switch.Control />
         </Switch.Root>
       </Flex>
 
