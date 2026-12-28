@@ -60,13 +60,10 @@ export default function SettingsPage() {
   return (
     <Box bg="#F4F6F9" minH="100vh">
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Flex p={{ base: "16px", md: "32px" }} flexDir="column" gap="20px">
-          <Flex flexDir="column" gap="4px">
-            <Text as="h1" color="#0F172A" fontSize={{ base: "22px", md: "26px" }} fontWeight="bold">Pengaturan Akun</Text>
-            <Text color="#475569" fontSize="15px">
-              Isi bagian &ldquo;Mulai dari sini&rdquo; dulu. Bagian lanjutan boleh dilewati dan diisi kapan saja.
-            </Text>
-          </Flex>
+        <Flex p={{ base: "16px", md: "22px" }} flexDir="column" gap="20px">
+          <Text color="#475569" fontSize="15px">
+            Isi bagian &ldquo;Mulai dari sini&rdquo; dulu. Bagian lanjutan boleh dilewati dan diisi kapan saja.
+          </Text>
 
           {loading ? (
             <Flex flexDir="column" gap="16px">
