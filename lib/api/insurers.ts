@@ -12,19 +12,6 @@ export interface ApiInsurer {
     assistance_phone?: string | null
 }
 
-/** A product line (GET /master-products/types). The insurer's default commission is set per line. */
-export type ApiInsurerProductType = string
-
-export interface ApiInsurerProduct {
-    /** Null until a rate was saved for this line. */
-    insurer_product_id: string | null
-    label?: string
-    insurer_id: string
-    product_type: ApiInsurerProductType
-    commission_rate: number
-    is_active: boolean
-}
-
 export interface CreateInsurerPayload {
     name: string
     short_name: string
@@ -62,16 +49,4 @@ export async function updateInsurer(
 
 export async function deleteInsurer(insurerId: string): Promise<void> {
     await apiFetch<unknown>(apiPath`/insurers/${insurerId}`, { method: 'DELETE' })
-}
-
-export async function getInsurerProducts(insurerId: string): Promise<ApiInsurerProduct[]> {
-    const res = await apiFetch<ApiInsurerProduct[] | { data?: ApiInsurerProduct[] }>(apiPath`/insurers/${insurerId}/products`)
-    return unwrapList(res)
-}
-
-export async function upsertInsurerProduct(
-    insurerId: string,
-    data: { product_type: ApiInsurerProductType; commission_rate: number; is_active: boolean },
-): Promise<void> {
-    await apiFetch<unknown>(apiPath`/insurers/${insurerId}/products`, { method: 'POST', body: data })
 }

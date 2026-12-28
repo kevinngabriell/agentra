@@ -23,6 +23,21 @@ import { useState, useEffect, useMemo } from "react"
 import { fmtNumberID } from "@/lib/format"
 import { uid, toIDR, rawIDR, LocalCoverage, LocalCoassurance, FALLBACK_PRODUCTS, EMPTY } from "./shared"
 
+/**
+ * The row a product code resolves to for an insurer: the insurer's own product first, then the legacy
+ * (insurer_id null) row, then any row with that code. Commission and tax rate come from this row.
+ */
+function pickProduct(list: ApiMasterProduct[], code: string, insurerId: string): ApiMasterProduct | undefined {
+  return list.find(p => p.product_code === code && p.insurer_id === insurerId)
+    ?? list.find(p => p.product_code === code && p.insurer_id == null)
+    ?? list.find(p => p.product_code === code)
+}
+
+/** Whether the product dropdown of an insurer offers this row: its own products, plus legacy ones. No insurer = all. */
+function offeredFor(p: ApiMasterProduct, insurerId: string): boolean {
+  return !insurerId || p.insurer_id === insurerId || p.insurer_id == null
+}
+
 /** State, prefill, derived figures and submit of the "Tambah Polis Baru" form. */
 export function usePolicyForm() {
   const router = useRouter()
@@ -81,7 +96,7 @@ export function usePolicyForm() {
           const option = quote.options.find(o => o.option_id === quote.accepted_option_id)
           if (cancelled) return
           if (quote.status === "accepted" && option && !quote.policy_id) {
-            const product = activeProducts.find(p => p.product_code === quote.product_type)
+            const product = pickProduct(activeProducts, quote.product_type, option.insurer_id)
             setQuoteId(quote.quote_id)
             setForm(f => ({
               ...f,
@@ -145,17 +160,23 @@ export function usePolicyForm() {
 
   // ── Derived ──────────────────────────────────────────────────────────────
 
+  // A product belongs to one insurer. The dropdown shows the selected insurer's products, plus legacy products (insurer_id null)
+  // whose code that insurer does not offer itself. With no insurer selected every active product is listed.
   // Master products can contain the same product twice (same code or same name); the dropdown lists each once.
+  const insurerId = form.insurer_id
   const productOptions = useMemo(() => {
     if (masterProducts.length === 0) return FALLBACK_PRODUCTS
+    const ownCodes = new Set(masterProducts.filter(p => insurerId && p.insurer_id === insurerId).map(p => p.product_code))
     const seen = new Set<string>()
     return masterProducts.filter(p => {
+      if (!offeredFor(p, insurerId)) return false
+      if (p.insurer_id == null && ownCodes.has(p.product_code)) return false
       const key = p.product_name.trim().toLowerCase()
       if (seen.has(key) || seen.has(p.product_code)) return false
       seen.add(key); seen.add(p.product_code)
       return true
     })
-  }, [masterProducts])
+  }, [masterProducts, insurerId])
 
   // The product's classified type (master product type) decides which fields apply.
   const typeInfo = productTypeInfo(form.product_type)
@@ -221,8 +242,17 @@ export function usePolicyForm() {
   }, [form.customer_id])
 
   function productTypeInfo(code: string): ApiProductTypeInfo | null {
-    const type = masterProducts.find(p => p.product_code === code)?.product_type
+    const type = pickProduct(masterProducts, code, insurerId)?.product_type
     return (type && productTypes.find(t => t.product_type === type)) || null
+  }
+
+  /** Fills commission and PPh from the product row of the selected insurer. */
+  function applyProductRates(match: ApiMasterProduct) {
+    set("commission_rate", parseFloat(match.commission_rate).toString())
+    if (match.default_tax_rate != null) {
+      set("commission_tax_rate", String(match.default_tax_rate * 100))
+    }
+    setCommissionSource({ kind: "product", name: match.product_name })
   }
 
   function handleProductChange(code: string) {
@@ -230,16 +260,31 @@ export function usePolicyForm() {
     const info = productTypeInfo(code)
     const offersClass = !!info && "construction_class" in info.options
     if (!offersClass) set("construction_class", "")
-    const match = masterProducts.find(p => p.product_code === code)
+    const match = pickProduct(masterProducts, code, insurerId)
     if (match) {
-      set("commission_rate", parseFloat(match.commission_rate).toString())
-      if (match.default_tax_rate != null) {
-        set("commission_tax_rate", String(match.default_tax_rate * 100))
-      }
-      setCommissionSource({ kind: "product", name: match.product_name })
+      applyProductRates(match)
     } else {
       setCommissionSource(null)
     }
+  }
+
+  /**
+   * Changing the insurer changes which product rows the dropdown offers and their commission. A product the new insurer
+   * does not offer is cleared; otherwise its commission is re-read from the new insurer's row (unless typed in by hand).
+   */
+  function handleInsurerChange(newInsurerId: string) {
+    set("insurer_id", newInsurerId)
+    const code = form.product_type
+    if (!code) return
+    const offered = masterProducts.some(p => p.product_code === code && offeredFor(p, newInsurerId))
+    if (!offered) {
+      set("product_type", "")
+      set("construction_class", "")
+      setCommissionSource(null)
+      return
+    }
+    const match = pickProduct(masterProducts, code, newInsurerId)
+    if (match && commissionSource?.kind === "product") applyProductRates(match)
   }
 
   function handleStartDate(value: string) {
@@ -259,9 +304,11 @@ export function usePolicyForm() {
     set("policy_number", value)
     if (value.length >= 2) {
       const prefix = value.slice(0, 2)
-      const match = masterProducts.find(p =>
-        p.policy_prefixes?.split(",").map(s => s.trim()).includes(prefix)
-      )
+      const hasPrefix = (p: ApiMasterProduct) => p.policy_prefixes?.split(",").map(s => s.trim()).includes(prefix)
+      // Only products the selected insurer offers; its own row wins over a legacy one.
+      const offered = masterProducts.filter(p => offeredFor(p, insurerId))
+      const match = offered.find(p => p.insurer_id === insurerId && hasPrefix(p))
+        ?? offered.find(hasPrefix)
       setPrefixHint(match && match.product_code !== form.product_type ? match : null)
     } else {
       setPrefixHint(null)
@@ -271,11 +318,7 @@ export function usePolicyForm() {
   function applyPrefixHint() {
     if (!prefixHint) return
     set("product_type", prefixHint.product_code)
-    set("commission_rate", parseFloat(prefixHint.commission_rate).toString())
-    if (prefixHint.default_tax_rate != null) {
-      set("commission_tax_rate", String(prefixHint.default_tax_rate * 100))
-    }
-    setCommissionSource({ kind: "product", name: prefixHint.product_name })
+    applyProductRates(pickProduct(masterProducts, prefixHint.product_code, insurerId) ?? prefixHint)
     setPrefixHint(null)
   }
 
@@ -472,7 +515,7 @@ export function usePolicyForm() {
     localCoverages, setLocalCoverages, draftTerms, setDraftTerms, submitting, error, fieldErrors, loadError,
     productOptions, typeInfo, isFireProduct, riskGroup, covTotalSI, covTotalPremium, hasAutoFill, displaySI,
     displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount,
-    duration, set, wilayah, handleProductChange, handleStartDate, handleEndDate, handlePolicyNumber,
+    duration, set, wilayah, handleProductChange, handleInsurerChange, handleStartDate, handleEndDate, handlePolicyNumber,
     applyPrefixHint, submit,
   }
 }

@@ -7,6 +7,7 @@ import { invalidateProductOptions } from "@/lib/hooks/useProductOptions"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
+import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
   getMasterProducts,
   createMasterProduct,
@@ -19,13 +20,14 @@ import {
 } from "@/lib/api/master-products"
 import { lbl, TH, TD, BTN_OUT, BTN_DEL, DataTable, Toast } from "./ui"
 
-const EMPTY_PRODUCT_FORM = { product_code: "", product_name: "", product_type: "" as ApiProductTypeCode | "", commission_rate: "", default_tax_rate: "2.5", policy_prefixes: "" }
+const EMPTY_PRODUCT_FORM = { insurer_id: "", product_code: "", product_name: "", product_type: "" as ApiProductTypeCode | "", commission_rate: "", default_tax_rate: "2.5", policy_prefixes: "" }
 
 type ProductForm = typeof EMPTY_PRODUCT_FORM
 type ProductFormErrors = Partial<Record<keyof ProductForm, string>>
 
 function validateProductForm(form: ProductForm): ProductFormErrors {
   const errors: ProductFormErrors = {}
+  if (!form.insurer_id) errors.insurer_id = "Perusahaan asuransi wajib dipilih"
   const code = form.product_code.trim()
   if (!code) errors.product_code = "Kode produk wajib diisi"
   else if (!/^[a-z0-9_-]+$/.test(code)) errors.product_code = "Hanya huruf kecil, angka, - dan _ tanpa spasi"
@@ -45,17 +47,32 @@ function ProductFormFields({
   form,
   errors,
   types,
+  insurers,
   onChange,
 }: {
   form: ProductForm
   errors: ProductFormErrors
   types: ApiProductTypeInfo[]
+  insurers: ApiInsurer[]
   onChange: (f: ProductForm) => void
 }) {
   return (
     <Flex flexDir="column" gap="16px">
-      <Field.Root invalid={!!errors.product_type}>
-        <Field.Label {...lbl}>Jenis asuransi *</Field.Label>
+      <Field.Root required invalid={!!errors.insurer_id}>
+        <Field.Label {...lbl}>Perusahaan asuransi <Field.RequiredIndicator /></Field.Label>
+        <SearchSelect
+          value={form.insurer_id}
+          onChange={(v) => onChange({ ...form, insurer_id: v })}
+          placeholder="Pilih perusahaan asuransi"
+          invalid={!!errors.insurer_id}
+          options={[...insurers].sort((a, b) => a.name.localeCompare(b.name)).map((i) => ({ value: i.insurer_id, label: i.name }))}
+        />
+        {errors.insurer_id
+          ? <Field.ErrorText fontSize="15px">{errors.insurer_id}</Field.ErrorText>
+          : <Field.HelperText fontSize="15px" color="#475569">Komisi berlaku untuk perusahaan ini</Field.HelperText>}
+      </Field.Root>
+      <Field.Root required invalid={!!errors.product_type}>
+        <Field.Label {...lbl}>Jenis asuransi <Field.RequiredIndicator /></Field.Label>
         <SearchSelect
           value={form.product_type}
           onChange={(v) => onChange({ ...form, product_type: v as ApiProductTypeCode | "" })}
@@ -68,16 +85,16 @@ function ProductFormFields({
           : <Field.HelperText fontSize="15px" color="#475569">Menentukan isian yang muncul pada polis, misalnya kelas bangunan untuk asuransi kebakaran</Field.HelperText>}
       </Field.Root>
       <Flex gap="12px">
-        <Field.Root flex="1" invalid={!!errors.product_code}>
-          <Field.Label {...lbl}>Kode produk *</Field.Label>
+        <Field.Root required flex="1" invalid={!!errors.product_code}>
+          <Field.Label {...lbl}>Kode produk <Field.RequiredIndicator /></Field.Label>
           <Input fontSize="15px" color="#1C2833" placeholder="kebakaran" value={form.product_code}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_code: e.target.value.toLowerCase() })} />
           {errors.product_code
             ? <Field.ErrorText fontSize="15px">{errors.product_code}</Field.ErrorText>
             : <Field.HelperText fontSize="15px" color="#475569">Huruf kecil, tanpa spasi. Contoh: kebakaran</Field.HelperText>}
         </Field.Root>
-        <Field.Root w="120px" invalid={!!errors.commission_rate}>
-          <Field.Label {...lbl}>Komisi % *</Field.Label>
+        <Field.Root required w="120px" invalid={!!errors.commission_rate}>
+          <Field.Label {...lbl}>Komisi % <Field.RequiredIndicator /></Field.Label>
           <Input fontSize="15px" color="#1C2833" type="number" min={0} max={100} step="0.5" placeholder="15" value={form.commission_rate}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, commission_rate: e.target.value })} />
           {errors.commission_rate && <Field.ErrorText fontSize="15px">{errors.commission_rate}</Field.ErrorText>}
@@ -91,8 +108,8 @@ function ProductFormFields({
             : <Field.HelperText fontSize="15px" color="#475569">Otomatis terisi di polis baru</Field.HelperText>}
         </Field.Root>
       </Flex>
-      <Field.Root invalid={!!errors.product_name}>
-        <Field.Label {...lbl}>Nama produk *</Field.Label>
+      <Field.Root required invalid={!!errors.product_name}>
+        <Field.Label {...lbl}>Nama produk <Field.RequiredIndicator /></Field.Label>
         <Input fontSize="15px" color="#1C2833" placeholder="Asuransi Kebakaran" value={form.product_name}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_name: e.target.value })} />
         {errors.product_name && <Field.ErrorText fontSize="15px">{errors.product_name}</Field.ErrorText>}
@@ -112,6 +129,7 @@ function ProductFormFields({
 export function MasterProductsTab() {
   const [products, setProducts]     = useState<ApiMasterProduct[]>([])
   const [productTypes, setProductTypes] = useState<ApiProductTypeInfo[]>([])
+  const [insurers, setInsurers]     = useState<ApiInsurer[]>([])
   const [loading, setLoading]       = useState(true)
   const [addOpen, setAddOpen]       = useState(false)
   const [addForm, setAddForm]       = useState(EMPTY_PRODUCT_FORM)
@@ -131,6 +149,7 @@ export function MasterProductsTab() {
 
   useEffect(() => {
     getProductTypes().then(setProductTypes).catch(() => {})
+    getInsurers().then(setInsurers).catch(() => {})
     getMasterProducts()
       .then(setProducts)
       .catch((err: unknown) => { const e = errorInfo(err, "Daftar produk belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."); setFeedback({ type: "error", msg: e.message, requestId: e.requestId }) })
@@ -147,6 +166,7 @@ export function MasterProductsTab() {
     try {
       const taxRate = parseFloat(addForm.default_tax_rate) || 0
       const { product_id } = await createMasterProduct({
+        insurer_id: addForm.insurer_id,
         product_code: addForm.product_code,
         product_name: addForm.product_name,
         product_type: addForm.product_type as ApiProductTypeCode,
@@ -156,6 +176,7 @@ export function MasterProductsTab() {
       })
       setProducts((prev) => [{
         product_id,
+        insurer_id:       addForm.insurer_id,
         product_code:     addForm.product_code,
         product_name:     addForm.product_name,
         product_type:     addForm.product_type as ApiProductTypeCode,
@@ -180,6 +201,7 @@ export function MasterProductsTab() {
     setEditErrors({})
     setEditError(null)
     setEditForm({
+      insurer_id: p.insurer_id ?? "",
       product_code: p.product_code,
       product_name: p.product_name,
       product_type: p.product_type ?? "",
@@ -199,6 +221,7 @@ export function MasterProductsTab() {
     try {
       const taxRate = parseFloat(editForm.default_tax_rate) || 0
       await updateMasterProduct(editTarget.product_id, {
+        insurer_id: editForm.insurer_id,
         product_code: editForm.product_code,
         product_name: editForm.product_name,
         product_type: editForm.product_type as ApiProductTypeCode,
@@ -210,6 +233,7 @@ export function MasterProductsTab() {
         p.product_id === editTarget.product_id
           ? {
               ...p,
+              insurer_id:       editForm.insurer_id,
               product_code:     editForm.product_code,
               product_name:     editForm.product_name,
               product_type:     editForm.product_type as ApiProductTypeCode,
@@ -287,6 +311,7 @@ export function MasterProductsTab() {
               <Table.Header>
                 <Table.Row>
                   <Table.ColumnHeader {...TH}>Nama Produk</Table.ColumnHeader>
+                  <Table.ColumnHeader {...TH}>Perusahaan Asuransi</Table.ColumnHeader>
                   <Table.ColumnHeader {...TH}>Jenis Asuransi</Table.ColumnHeader>
                   <Table.ColumnHeader {...TH} textAlign="end">Komisi</Table.ColumnHeader>
                   <Table.ColumnHeader {...TH} textAlign="end">Pajak PPh</Table.ColumnHeader>
@@ -303,6 +328,14 @@ export function MasterProductsTab() {
                       <Table.Cell {...TD}>
                         <Text fontWeight="semibold">{p.product_name}</Text>
                         <Text fontSize="13px" color="#475569">Kode: {p.product_code}</Text>
+                      </Table.Cell>
+                      <Table.Cell {...TD}>
+                        {p.insurer_id
+                          ? (() => {
+                              const ins = insurers.find((i) => i.insurer_id === p.insurer_id)
+                              return ins ? (ins.short_name || ins.name) : "—"
+                            })()
+                          : <Text as="span" color="#B91C1C" fontWeight="semibold">Belum dipilih</Text>}
                       </Table.Cell>
                       <Table.Cell {...TD}>
                         {p.product_type
@@ -366,7 +399,7 @@ export function MasterProductsTab() {
             </Dialog.Header>
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
-                <ProductFormFields form={addForm} errors={addErrors} types={productTypes} onChange={setAddForm} />
+                <ProductFormFields form={addForm} errors={addErrors} types={productTypes} insurers={insurers} onChange={setAddForm} />
                 {addError && <Toast type="error" message={addError.message} requestId={addError.requestId} />}
               </Flex>
             </Dialog.Body>
@@ -392,7 +425,7 @@ export function MasterProductsTab() {
             </Dialog.Header>
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
-                <ProductFormFields form={editForm} errors={editErrors} types={productTypes} onChange={setEditForm} />
+                <ProductFormFields form={editForm} errors={editErrors} types={productTypes} insurers={insurers} onChange={setEditForm} />
                 {editError && <Toast type="error" message={editError.message} requestId={editError.requestId} />}
               </Flex>
             </Dialog.Body>

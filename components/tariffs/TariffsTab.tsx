@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Box, Button, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
-import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { errorInfo } from "@/lib/api/client"
+import { LuDownload, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
+import { errorInfo, saveBlob } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
-    BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, getOccupations, getTariffBands, importOccupations,
+    BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, downloadOccupationTemplate, getOccupations, getTariffBands, importOccupationFile,
     saveOccupation, saveTariffBand,
     type Occupation, type TariffBand, type TariffType,
 } from "@/lib/api/tariffs"
@@ -15,7 +15,6 @@ import { FIELD_LABEL } from "@/components/ui/styles"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-import { csvRecords, readFileText } from "@/lib/csv"
 
 const TH = { px: "16px", py: "12px", fontSize: "14px", fontWeight: "bold", color: "#374151", bg: "#F1F5F9", textAlign: "start" } as const
 const TD = { px: "16px", py: "12px", fontSize: "15px", color: "#111827", borderColor: "#E2E8F0", verticalAlign: "middle" } as const
@@ -109,7 +108,7 @@ export function TariffsTab() {
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [importing, setImporting] = useState(false)
-    // Client-side checks on the chosen CSV file; shown under the import button, not in the error box.
+    // Client-side size check on the chosen file; shown under the import button, not in the error box.
     const [importError, setImportError] = useState<string | null>(null)
     const [dialog, setDialog] = useState<null | { occ: Occupation | null } | { band: TariffBand | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
@@ -121,7 +120,7 @@ export function TariffsTab() {
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load() }
 
-    async function importCsv(file: File | undefined) {
+    async function importFile(file: File | undefined) {
         if (!file) return
         setImportError(null)
         if (file.size > 5 * 1024 * 1024) { setImportError("File terlalu besar. Maksimal 5 MB."); return }
@@ -130,16 +129,17 @@ export function TariffsTab() {
     }
 
     async function doImport(file: File) {
-        const rows = csvRecords(await readFileText(file), {
-            code: ["kode", "code", "kode okupasi"], description: ["deskripsi", "description", "okupasi", "nama"],
-            tariff_class: ["kelas", "kelas tarif", "tariff_class", "class"], notes: ["catatan", "notes"],
-        }).filter((r) => r.code && r.description)
-        if (!rows.length) { setImportError("CSV tidak berisi kolom Kode dan Deskripsi"); return }
-        if (rows.length > 2000) { setImportError(`CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.`); return }
         try {
-            const res = await importOccupations(rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
+            const res = await importOccupationFile(file)
             setNotice(`${res.imported} kode okupasi diimpor.`); load()
         } catch (err) { setError(errorInfo(err, "File belum bisa dimasukkan")) }
+    }
+
+    async function getTemplate() {
+        try {
+            const { blob, filename } = await downloadOccupationTemplate("xlsx")
+            saveBlob(blob, filename)
+        } catch (err) { setError(errorInfo(err, "Gagal mengunduh template")) }
     }
 
     async function removeOcc(o: Occupation) {
@@ -164,24 +164,37 @@ export function TariffsTab() {
 
             <Box {...CARD}>
                 <Flex justify="space-between" align="center" mb="12px" gap="8px" flexWrap="wrap">
-                    <Text as="h2" fontSize="18px" fontWeight="bold" color="#0D1B3E">Daftar Jenis Usaha / Pekerjaan ({occ?.length ?? 0})</Text>
-                    <Flex gap="8px">
+                    <Text as="h2" fontSize="18px" fontWeight="bold" color="#0D1B3E">Daftar Kode Okupasi ({occ?.length ?? 0})</Text>
+                    <Flex gap="8px" flexWrap="wrap">
+                        <Button variant="outline" h="44px" px="16px" fontSize="15px" color="#111827" borderColor="#94A3B8" gap="6px" onClick={getTemplate}><LuDownload size={16} /> Unduh template Excel</Button>
                         <Button as="label" variant="outline" h="44px" px="16px" fontSize="15px" cursor="pointer" color="#111827" borderColor="#94A3B8" gap="6px">
-                            <LuUpload size={16} /> {importing ? "Mengimpor…" : "Impor dari file CSV"}
-                            <input type="file" accept=".csv,text/csv" hidden disabled={importing} onChange={(e) => { importCsv(e.target.files?.[0]); e.target.value = "" }} />
+                            <LuUpload size={16} /> {importing ? "Mengimpor…" : "Impor dari file Excel"}
+                            <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={importing} onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = "" }} />
                         </Button>
                         <Button h="44px" px="16px" fontSize="15px" bg="#0D1B3E" color="white" gap="6px" onClick={() => setDialog({ occ: null })}><LuPlus size={16} /> Tambah</Button>
                     </Flex>
                 </Flex>
                 {importError && <Field.Root invalid mb="8px"><Field.ErrorText fontSize="14px">{importError}</Field.ErrorText></Field.Root>}
                 <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => setSearch(e.target.value)} />
-                {!occ ? <Skeleton h="60px" /> : shownOcc.length === 0 ? <Text fontSize="15px" color="#475569">Belum ada data. Anda bisa mengisinya satu per satu dengan tombol Tambah, atau memasukkan banyak sekaligus dari file CSV (kolom: Kode, Deskripsi, Kelas).</Text> : (
+                {!occ ? <Skeleton h="60px" /> : shownOcc.length === 0 ? (
+                    <Box fontSize="15px" color="#475569">
+                        <Text>Belum ada data. Anda bisa mengisinya satu per satu dengan tombol Tambah, atau memasukkan banyak sekaligus dari file Excel (.xlsx).</Text>
+                        <Text mt="8px">Kolom file Excel (baris pertama harus header):</Text>
+                        <Box as="ul" pl="20px" mt="4px">
+                            <li><b>Kode</b> (wajib): kode okupasi dari surat edaran tarif.</li>
+                            <li><b>Deskripsi</b> (wajib): nama jenis usaha atau pekerjaan.</li>
+                            <li><b>Kelas</b> (opsional): kelas tarif, misalnya I, II, atau III.</li>
+                            <li><b>Catatan</b> (opsional): keterangan tambahan.</li>
+                        </Box>
+                        <Text mt="8px">Unduh template Excel di atas untuk format kolom yang benar. Impor juga menerima CSV. Baris yang Kode atau Deskripsinya kosong akan menghentikan impor dan nomor barisnya ditampilkan.</Text>
+                    </Box>
+                ) : (
                     <Box maxH="420px" overflow="auto" border="1px solid" borderColor="#CBD5E1" borderRadius="10px">
                         <Table.Root minW="640px" size="md" stickyHeader>
                             <Table.Header>
                                 <Table.Row>
                                     <Table.ColumnHeader {...TH}>Kode</Table.ColumnHeader>
-                                    <Table.ColumnHeader {...TH}>Jenis Usaha / Pekerjaan</Table.ColumnHeader>
+                                    <Table.ColumnHeader {...TH}>Okupasi</Table.ColumnHeader>
                                     <Table.ColumnHeader {...TH}>Kelas Tarif</Table.ColumnHeader>
                                     <Table.ColumnHeader {...TH} textAlign="end">Tindakan</Table.ColumnHeader>
                                 </Table.Row>

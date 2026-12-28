@@ -30,7 +30,7 @@ const SECTION_GROUPS = [
     items: [
       { value: "insurers", label: "Perusahaan Asuransi", Icon: LuBuilding2 },
       { value: "products", label: "Produk & Komisi", Icon: LuPackage },
-      { value: "tariffs", label: "Tarif & Jenis Usaha", Icon: LuPackage },
+      { value: "tariffs", label: "Tarif & Okupasi", Icon: LuPackage },
     ],
   },
 ]

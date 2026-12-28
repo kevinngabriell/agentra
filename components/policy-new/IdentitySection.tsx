@@ -10,7 +10,7 @@ import { CustomerField } from "./CustomerField"
 
 /** Customer, insurer, policy number and product. */
 export function IdentitySection({ m }: { m: PolicyForm }) {
-  const { form, insurers, prefixHint, productOptions, typeInfo, isFireProduct, set, handleProductChange, handlePolicyNumber, applyPrefixHint, fieldErrors } = m
+  const { form, insurers, prefixHint, productOptions, typeInfo, isFireProduct, set, handleProductChange, handleInsurerChange, handlePolicyNumber, applyPrefixHint, fieldErrors } = m
 
   return (
     <Section title="Identitas Polis">
@@ -26,7 +26,7 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
           <SearchSelect
             invalid={!!fieldErrors.insurer_id}
             value={form.insurer_id}
-            onChange={v => set("insurer_id", v)}
+            onChange={v => handleInsurerChange(v)}
             placeholder="Pilih insurer"
             options={insurers.map(i => ({ value: i.insurer_id, label: i.name }))}
             clearable

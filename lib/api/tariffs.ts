@@ -1,4 +1,4 @@
-import { apiFetch, apiPath, withQuery } from "./client"
+import { apiDownload, apiFetch, apiPath, withQuery } from "./client"
 
 // Occupation codes, regulator tariff bands (entered by the company) and rate checks (tariffs/index.php, v2.1.0).
 
@@ -50,6 +50,19 @@ export async function saveOccupation(id: string | null, data: Partial<Omit<Occup
 
 export async function deleteOccupation(id: string): Promise<void> {
     await apiFetch<unknown>(apiPath`/tariffs/occupations/${id}`, { method: 'DELETE' })
+}
+
+/** Uploads an .xlsx or .csv file; the server reads it with the same parser as the customer and policy imports. */
+export async function importOccupationFile(file: File): Promise<{ imported: number }> {
+    const formData = new FormData()
+    formData.append('file', file)
+    // FormData: the browser sets the multipart Content-Type itself.
+    return apiFetch<{ imported: number }>('/tariffs/occupations/import', { method: 'POST', body: formData, errorMessage: 'File belum bisa dimasukkan' })
+}
+
+export async function downloadOccupationTemplate(format: 'xlsx' | 'csv' = 'xlsx') {
+    return apiDownload(`/tariffs/occupations/import/template?format=${format}`, { errorMessage: 'Gagal mengunduh template' },
+        `template-kode-okupasi.${format}`)
 }
 
 export async function importOccupations(rows: Partial<Omit<Occupation, 'occupation_id'>>[]): Promise<{ imported: number }> {

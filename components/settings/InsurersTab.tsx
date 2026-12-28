@@ -2,7 +2,7 @@
 
 import { Box, Button, Dialog, Field, Flex, Input, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
-import { LuPercent, LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
+import { LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
@@ -14,10 +14,7 @@ import {
   createInsurer,
   updateInsurer,
   deleteInsurer,
-  getInsurerProducts,
-  upsertInsurerProduct,
   type ApiInsurer,
-  type ApiInsurerProduct,
 } from "@/lib/api/insurers"
 import { TH, TD, BTN_OUT, BTN_DEL, DataTable, Toast } from "./ui"
 
@@ -39,7 +36,6 @@ export function InsurersTab() {
   const [notice, setNotice]       = useState<Notice>(null)
   // "new" = add dialog; an insurer = edit dialog; null = closed.
   const [formFor, setFormFor]     = useState<ApiInsurer | "new" | null>(null)
-  const [commissionFor, setCommissionFor] = useState<ApiInsurer | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -142,7 +138,6 @@ export function InsurersTab() {
                   <Table.Cell {...TD}>
                     <Flex gap="8px" justify="flex-end" flexWrap="wrap">
                       <Button {...BTN_OUT} onClick={() => { setNotice(null); setFormFor(ins) }}><LuPencil size={16} /> Ubah</Button>
-                      <Button {...BTN_OUT} onClick={() => { setNotice(null); setCommissionFor(ins) }}><LuPercent size={16} /> Komisi</Button>
                       <Button {...BTN_DEL} loading={deletingId === ins.insurer_id} onClick={() => setConfirmDeleteId(ins.insurer_id)}><LuTrash2 size={16} /> Hapus</Button>
                     </Flex>
                   </Table.Cell>
@@ -165,14 +160,6 @@ export function InsurersTab() {
             })
             setNotice({ type: "success", msg: isNew ? `${saved.name} berhasil ditambahkan.` : `${saved.name} berhasil diperbarui.` })
           }}
-        />
-      )}
-
-      {commissionFor && (
-        <CommissionDialog
-          insurer={commissionFor}
-          onClose={() => setCommissionFor(null)}
-          onSaved={() => setNotice({ type: "success", msg: `Komisi ${commissionFor.name} disimpan.` })}
         />
       )}
 
@@ -280,121 +267,6 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
         </Switch.Root>
         <Text fontSize="15px" color="#374151">Perusahaan asuransi utama saya</Text>
       </Flex>
-    </FormDialog>
-  )
-}
-
-type ProductDraft = { insurer_product_id?: string | null; product_type: string; label: string; commission_rate: string; is_active: boolean }
-
-// One row per product line (GET /insurers/{id}/products answers every line of /master-products/types).
-// A row with the switch on is used for new policies of that line at this insurer, ahead of the master product's rate.
-function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; onClose: () => void; onSaved: () => void }) {
-  const [drafts, setDrafts]   = useState<ProductDraft[]>([])
-  // Saving defaults after a failed load would reset every product of this insurer to 0% / inactive, so it is blocked.
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
-  const [saving, setSaving]   = useState(false)
-  const [error, setError]     = useState<{ message: string; requestId?: string } | null>(null)
-  // Per-row validation (keyed by product_type), shown on the rate input instead of the error box.
-  const [rateErrors, setRateErrors] = useState<Record<string, string | undefined>>({})
-  const [closed, setClosed]   = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    getInsurerProducts(insurer.insurer_id)
-      .then((products: ApiInsurerProduct[]) => {
-        if (cancelled) return
-        setDrafts(products.map((p) => ({
-          insurer_product_id: p.insurer_product_id, product_type: p.product_type, label: p.label ?? p.product_type,
-          commission_rate: String(p.commission_rate ?? "0"), is_active: p.is_active,
-        })))
-        setLoadState("ready")
-      })
-      .catch(() => {
-        if (cancelled) return
-        setLoadState("error")
-        setError({ message: "Daftar komisi belum bisa dibuka. Tutup dialog ini, lalu buka lagi." })
-      })
-    return () => { cancelled = true }
-  }, [insurer.insurer_id])
-
-  function setDraft(pt: string, field: "commission_rate" | "is_active", value: string | boolean) {
-    setDrafts((prev) => prev.map((d) => d.product_type === pt ? { ...d, [field]: value } : d))
-    if (field === "commission_rate") setRateErrors((p) => ({ ...p, [pt]: undefined }))
-  }
-
-  async function save() {
-    if (loadState !== "ready") return
-    const nextErrors: Record<string, string | undefined> = {}
-    for (const d of drafts) {
-      const r = parseFloat(d.commission_rate)
-      if (d.commission_rate !== "" && (Number.isNaN(r) || r < 0 || r > 100)) {
-        nextErrors[d.product_type] = `Komisi ${d.label} harus antara 0 dan 100%`
-      }
-    }
-    setRateErrors(nextErrors)
-    if (Object.values(nextErrors).some(Boolean)) return
-    setSaving(true)
-    setError(null)
-    // Only lines that are active or already have a saved rate; untouched inactive lines are not written.
-    const lines = drafts.filter((d) => d.is_active || d.insurer_product_id)
-    const results = await Promise.allSettled(lines.map((d) => upsertInsurerProduct(insurer.insurer_id, {
-      product_type: d.product_type,
-      commission_rate: parseFloat(d.commission_rate) || 0,
-      is_active: d.is_active,
-    })))
-    const failed = lines.filter((_, i) => results[i].status === "rejected").map((d) => d.label)
-    if (failed.length > 0) {
-      setError({ message: `${failed.length} dari ${lines.length} baris belum tersimpan: ${failed.join(", ")}. Coba simpan lagi.` })
-      setSaving(false)
-      return
-    }
-    onSaved()
-    setClosed(true)
-  }
-
-  return (
-    <FormDialog title={`Komisi ${insurer.name}`} size="640px" submitLabel="Simpan Komisi" saving={saving} error={error} closed={closed}
-      onClose={onClose} onSubmit={save}>
-      <Text fontSize="15px" color="#475569">
-        Komisi yang dipakai akan otomatis terisi saat Anda mencatat polis baru jenis tersebut di {insurer.name}.
-      </Text>
-      <Box bg="#F8FAFC" borderRadius="10px" border="1px solid" borderColor="#CBD5E1" overflow="hidden">
-        <Flex px="16px" py="10px" borderBottom="1px solid" borderColor="#CBD5E1" bg="#F1F5F9" align="center">
-          <Text flex="1" color="#475569" fontSize="14px" fontWeight="bold">Jenis asuransi</Text>
-          <Text w="120px" textAlign="center" color="#475569" fontSize="14px" fontWeight="bold">Komisi (%)</Text>
-          <Text w="88px" textAlign="center" color="#475569" fontSize="14px" fontWeight="bold">Dipakai</Text>
-        </Flex>
-        {loadState === "loading"
-          ? Array.from({ length: 5 }).map((_, i) => (
-              <Flex key={i} px="16px" py="12px" borderBottom="1px solid" borderColor="#F1F5F9" gap="12px">
-                <Skeleton flex="1" h="20px" borderRadius="4px" />
-                <Skeleton w="120px" h="20px" borderRadius="4px" />
-                <Skeleton w="88px" h="20px" borderRadius="4px" />
-              </Flex>
-            ))
-          : drafts.map((d) => (
-              <Flex key={d.product_type} align="center" px="16px" py="10px" borderBottom="1px solid" borderColor="#F1F5F9" gap="12px">
-                <Text flex="1" fontSize="15px" color="#1C2833">{d.label}</Text>
-                <Input
-                  w="120px" h="44px" fontSize="15px" textAlign="center" type="number" min={0} max={100} step="0.1"
-                  bg="white" border="1px solid" borderColor="#94A3B8" borderRadius="6px" px="8px"
-                  aria-label={`Komisi default ${d.label} (%)`}
-                  aria-invalid={rateErrors[d.product_type] ? true : undefined}
-                  value={d.commission_rate}
-                  disabled={loadState !== "ready"}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDraft(d.product_type, "commission_rate", e.target.value)}
-                />
-                <Flex w="88px" justify="center">
-                  <Switch.Root checked={d.is_active} disabled={loadState !== "ready"} onCheckedChange={(e) => setDraft(d.product_type, "is_active", e.checked)} colorPalette="blue" size="lg">
-                    <Switch.HiddenInput aria-label={`${d.label} dipakai`} /><Switch.Control />
-                  </Switch.Root>
-                </Flex>
-              </Flex>
-            ))}
-      </Box>
-      {Object.values(rateErrors).filter(Boolean).map((msg) => (
-        <Text key={msg} color="#B91C1C" fontSize="14px">{msg}</Text>
-      ))}
     </FormDialog>
   )
 }

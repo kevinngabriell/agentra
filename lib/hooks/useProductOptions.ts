@@ -44,8 +44,10 @@ export function useProductOptions() {
         return () => { cancelled = true }
     }, [])
 
+    // The same product code can exist once per insurer (PAR at AIA and PAR at Generali); filter lists show it once.
     const options = products
         .filter((p) => Number(p.is_active) === 1)
+        .filter((p, i, all) => all.findIndex((x) => x.product_code === p.product_code && Number(x.is_active) === 1) === i)
         .map((p) => ({ value: p.product_code, label: p.product_name }))
 
     function label(code: string | null | undefined): string {

@@ -20,6 +20,8 @@ export interface ApiMasterProduct {
     product_id: string
     product_code: string
     product_name: string
+    /** The insurer this product (and its commission) belongs to. null = legacy product not yet assigned to an insurer. */
+    insurer_id: string | null
     /** null until the product is classified (migration_product_types.sql backfill / manual edit). */
     product_type: ApiProductTypeCode | null
     commission_rate: string
@@ -31,6 +33,8 @@ export interface ApiMasterProduct {
 }
 
 export interface CreateMasterProductPayload {
+    /** Required: the product and its commission belong to one insurer (API answers 422 otherwise). */
+    insurer_id: string
     product_code: string
     product_name: string
     product_type: ApiProductTypeCode
@@ -58,7 +62,7 @@ export async function createMasterProduct(
 
 export async function updateMasterProduct(
     productId: string,
-    data: Partial<CreateMasterProductPayload> & { is_active?: boolean },
+    data: Partial<CreateMasterProductPayload> & { is_active?: boolean; insurer_id?: string },
 ): Promise<void> {
     await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'PUT', body: data })
 }
