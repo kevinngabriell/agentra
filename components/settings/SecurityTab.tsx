@@ -2,7 +2,7 @@
 
 import { Field, Flex, Input } from "@chakra-ui/react"
 import { useState } from "react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { changePassword } from "@/lib/api/user"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
@@ -40,15 +40,15 @@ function PasswordDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
   const [newPwd, setNewPwd]         = useState("")
   const [confirmPwd, setConfirmPwd] = useState("")
   const [saving, setSaving]         = useState(false)
-  const [error, setError]           = useState<string | null>(null)
+  const [error, setError]           = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed]         = useState(false)
 
   async function handleChange() {
-    if (!currentPwd) return setError("Kata sandi saat ini belum diisi")
-    if (!newPwd || newPwd.length < 8) return setError("Kata sandi baru minimal 8 karakter")
+    if (!currentPwd) return setError({ message: "Kata sandi saat ini belum diisi" })
+    if (!newPwd || newPwd.length < 8) return setError({ message: "Kata sandi baru minimal 8 karakter" })
     // Same rule as registration and password reset.
-    if (!/[A-Za-z]/.test(newPwd) || !/[0-9]/.test(newPwd)) return setError("Kata sandi baru harus berisi huruf dan angka")
-    if (newPwd !== confirmPwd) return setError("Kata sandi baru dan ketikan ulangnya tidak sama")
+    if (!/[A-Za-z]/.test(newPwd) || !/[0-9]/.test(newPwd)) return setError({ message: "Kata sandi baru harus berisi huruf dan angka" })
+    if (newPwd !== confirmPwd) return setError({ message: "Kata sandi baru dan ketikan ulangnya tidak sama" })
 
     setSaving(true)
     setError(null)
@@ -57,7 +57,7 @@ function PasswordDialog({ onClose, onSaved }: { onClose: () => void; onSaved: ()
       onSaved()
       setClosed(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Kata sandi belum bisa diganti"))
+      setError(errorInfo(err, "Kata sandi belum bisa diganti"))
       setSaving(false)
     }
   }

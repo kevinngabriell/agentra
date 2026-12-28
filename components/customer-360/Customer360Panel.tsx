@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Badge, Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     getCustomerCrossSell, getCustomerGroups, getCustomerOverview, setCustomerGroup,
     type CrossSellSuggestion, type CustomerGroup, type CustomerOverview, type PolicyStanding,
@@ -30,7 +32,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
     const [overview, setOverview]   = useState<CustomerOverview | null>(null)
     const [suggestions, setSuggestions] = useState<CrossSellSuggestion[]>([])
     const [groups, setGroups]       = useState<CustomerGroup[]>([])
-    const [error, setError]         = useState<string | null>(null)
+    const [error, setError]         = useState<FormError | null>(null)
     const [editingGroup, setEditingGroup] = useState(false)
     const [pickedGroup, setPickedGroup]   = useState("")
     const [newGroup, setNewGroup]   = useState("")
@@ -42,7 +44,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
         let cancelled = false
         Promise.all([getCustomerOverview(customerId, scope), getCustomerCrossSell(customerId, scope)])
             .then(([o, s]) => { if (!cancelled) { setOverview(o); setSuggestions(s); setError(null) } })
-            .catch((err) => { if (!cancelled) setError(errorMessage(err, "Data ringkasan nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err) => { if (!cancelled) setError(errorInfo(err, "Data ringkasan nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [customerId, scope, reload])
 
@@ -59,7 +61,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
             setScope("customer")
             setReload((k) => k + 1)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan grup"))
+            setError(errorInfo(err, "Gagal menyimpan grup"))
         } finally {
             setSaving(false)
         }
@@ -90,7 +92,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
             </Flex>
 
             <Flex flexDir="column" gap="20px" p="20px">
-                {error && <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>}
+                {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                 {!overview && !error && <Skeleton h="120px" borderRadius="8px" />}
 
                 {/* Group */}

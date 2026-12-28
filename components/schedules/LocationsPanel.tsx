@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuMapPin, LuPencil, LuPlus, LuRadar, LuTrash2, LuTriangleAlert } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
     FLOOD_HISTORY_LABELS, FLOOD_ZONE_LABELS, HOUSEKEEPING_LABELS, OCCUPANCY_LABELS, PROTECTION_FIELDS, STOCK_OWNERSHIP_LABELS,
@@ -11,7 +12,7 @@ import {
     type LocationFields, type LocationsResponse, type NearbyLocation, type PolicyLocation, type ProtectionKey,
 } from "@/lib/api/schedules"
 import { COVERAGE_TYPE_LABELS, updateCoverage, type ApiCoverageItem, type ApiCoverageType } from "@/lib/api/policies"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { OccupationInput } from "@/components/tariffs/OccupationInput"
@@ -70,7 +71,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: string; editing: PolicyLocation | null; onClose: () => void; onSaved: () => void }) {
     const [f, setF] = useState<Form>(() => formFrom(editing))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }))
     const txt = (k: keyof LocationFields, label: string, max = 120, placeholder?: string) => (
         <FormField label={label}><Input {...CLAIM_INPUT} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></FormField>
@@ -84,11 +85,11 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
     const rebuild = Number(f.floor_area_m2) > 0 && Number(f.rebuild_cost_per_m2) > 0 ? Number(f.floor_area_m2) * Number(f.rebuild_cost_per_m2) : null
 
     async function submit() {
-        if (Boolean(String(f.latitude)) !== Boolean(String(f.longitude))) { setError("Latitude dan longitude harus diisi bersamaan"); return }
-        if (String(f.postal_code) && !/^\d{5}$/.test(String(f.postal_code))) { setError("Kode pos harus 5 digit"); return }
+        if (Boolean(String(f.latitude)) !== Boolean(String(f.longitude))) { setError({ message: "Latitude dan longitude harus diisi bersamaan" }); return }
+        if (String(f.postal_code) && !/^\d{5}$/.test(String(f.postal_code))) { setError({ message: "Kode pos harus 5 digit" }); return }
         setSaving(true); setError(null)
         try { await saveLocation(policyId, editing?.location_id ?? null, payloadFrom(f)); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan lokasi")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan lokasi")); setSaving(false) }
     }
 
     return (
@@ -158,10 +159,10 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
 function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: PolicyLocation; onClose: () => void }) {
     const [radius, setRadius] = useState("1")
     const [data, setData] = useState<{ items: NearbyLocation[]; total_sum_insured: number; has_coordinates: boolean } | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     useEffect(() => {
         const r = Math.max(0.05, Number(radius) || 1)
-        getNearbyLocations(policyId, loc.location_id, r).then(setData).catch((err) => setError(errorMessage(err, "Gagal memuat")))
+        getNearbyLocations(policyId, loc.location_id, r).then(setData).catch((err) => setError(errorInfo(err, "Gagal memuat")))
     }, [policyId, loc.location_id, radius])
     return (
         <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" onClose={onClose} onSubmit={onClose}>
@@ -195,7 +196,7 @@ function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: Polic
 /** "Lokasi Risiko": property schedule with risk engineering, item allocation, underinsurance and accumulation. */
 export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: LocationsPanelProps) {
     const [data, setData] = useState<LocationsResponse | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<{ editing: PolicyLocation | null } | null>(null)
     const [nearby, setNearby] = useState<PolicyLocation | null>(null)
     const [moving, setMoving] = useState<string | null>(null)
@@ -203,21 +204,21 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
     const covKey = coverages.map((c) => `${c.coverage_id}:${c.location_id ?? ""}:${c.sum_insured}`).join(",")
 
     const load = useCallback(() => {
-        getLocations(policyId).then(setData).catch((err) => setError(errorMessage(err, "Lokasi risiko belum bisa dimuat.")))
+        getLocations(policyId).then(setData).catch((err) => setError(errorInfo(err, "Lokasi risiko belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load, covKey])
 
     async function moveItem(coverageId: string, locationId: string) {
         setMoving(coverageId)
         try { await updateCoverage(policyId, coverageId, { location_id: locationId || null }); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal memindah item")) }
+        catch (err) { setError(errorInfo(err, "Gagal memindah item")) }
         finally { setMoving(null) }
     }
 
     async function remove(l: PolicyLocation) {
         if (!(await confirm({ title: `Hapus ${l.label ?? "lokasi"}?`, message: "Pindahkan item pertanggungannya ke lokasi lain dahulu.", danger: true, confirmLabel: "Hapus" }))) return
         try { await deleteLocation(policyId, l.location_id); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus lokasi")) }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus lokasi")) }
     }
 
     const locOptions = [{ value: "", label: "Tanpa lokasi" }, ...(data?.items ?? []).map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))]
@@ -232,7 +233,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
                 </Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Lokasi</Button>}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="14px">
                     {data.items.length > 0 && (

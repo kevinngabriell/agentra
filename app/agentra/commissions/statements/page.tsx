@@ -12,7 +12,8 @@ import {
   type ApiCommission, type ApiCommissionStatement, type ApiCommissionStatementDetail,
 } from "@/lib/api/commissions"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, localISODate, fmtDateID, groupDigits } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -27,18 +28,18 @@ export default function CommissionStatements() {
   const [insurers, setInsurers]     = useState<ApiInsurer[]>([])
   const [insurerFilter, setInsurerFilter] = useState("")
   const [reloadKey, setReloadKey]   = useState(0)
-  const [result, setResult] = useState<{ key: string; rows: ApiCommissionStatement[]; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; rows: ApiCommissionStatement[]; error: { message: string; requestId?: string } | null } | null>(null)
 
   // create dialog
   const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState({ insurer_id: "", statement_date: localISODate(), amount: "", reference_number: "", notes: "" })
   const [creating, setCreating]     = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<{ message: string; requestId?: string } | null>(null)
 
   // detail / match dialog
   const [detail, setDetail]         = useState<ApiCommissionStatementDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState<string | null>(null)
+  const [detailError, setDetailError] = useState<{ message: string; requestId?: string } | null>(null)
   const [candidates, setCandidates] = useState<ApiCommission[] | null>(null)
   const [picked, setPicked]         = useState<Record<string, string>>({}) // commission_id -> allocated amount (digits)
   const [busy, setBusy]             = useState(false)
@@ -55,7 +56,7 @@ export default function CommissionStatements() {
     getCommissionStatements({ ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
       .then((res) => { if (!cancelled) setResult({ key, rows: res.data, error: null }) })
       .catch((err: unknown) => {
-        if (!cancelled && errorStatus(err) !== 401) setResult({ key, rows: [], error: errorMessage(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        if (!cancelled && errorStatus(err) !== 401) setResult({ key, rows: [], error: errorInfo(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => { cancelled = true }
   }, [insurerFilter, reloadKey, router])
@@ -68,9 +69,9 @@ export default function CommissionStatements() {
 
   async function submitCreate() {
     const amount = Number(form.amount.replace(/\D/g, ""))
-    if (!form.insurer_id) { setCreateError("Penanggung wajib dipilih"); return }
-    if (!form.statement_date) { setCreateError("Tanggal wajib diisi"); return }
-    if (!amount) { setCreateError("Jumlah wajib diisi"); return }
+    if (!form.insurer_id) { setCreateError({ message: "Penanggung wajib dipilih" }); return }
+    if (!form.statement_date) { setCreateError({ message: "Tanggal wajib diisi" }); return }
+    if (!amount) { setCreateError({ message: "Jumlah wajib diisi" }); return }
     setCreating(true)
     setCreateError(null)
     try {
@@ -86,7 +87,7 @@ export default function CommissionStatements() {
       setReloadKey((k) => k + 1)
       void openDetail(created.statement_id)
     } catch (err: unknown) {
-      setCreateError(errorMessage(err, "Gagal menyimpan statement"))
+      setCreateError(errorInfo(err, "Gagal menyimpan statement"))
     } finally {
       setCreating(false)
     }
@@ -97,7 +98,7 @@ export default function CommissionStatements() {
       const res = await getCommissions({ insurer_id: insurerId, unmatched: true, limit: 100 })
       setCandidates(res.data.filter((c) => c.status !== "cancelled"))
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
+      setDetailError(errorInfo(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
     }
   }
 
@@ -112,7 +113,7 @@ export default function CommissionStatements() {
       setDetail(d)
       await loadCandidates(d.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
+      setDetailError(errorInfo(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
     } finally {
       setDetailLoading(false)
     }
@@ -147,7 +148,7 @@ export default function CommissionStatements() {
       setReloadKey((k) => k + 1)
       await loadCandidates(updated.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal mencocokkan komisi"))
+      setDetailError(errorInfo(err, "Gagal mencocokkan komisi"))
     } finally {
       setBusy(false)
     }
@@ -163,7 +164,7 @@ export default function CommissionStatements() {
       setReloadKey((k) => k + 1)
       await loadCandidates(updated.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal membatalkan pencocokan"))
+      setDetailError(errorInfo(err, "Gagal membatalkan pencocokan"))
     } finally {
       setBusy(false)
     }
@@ -178,7 +179,7 @@ export default function CommissionStatements() {
       closeDetail()
       setReloadKey((k) => k + 1)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal menghapus statement"))
+      setDetailError(errorInfo(err, "Gagal menghapus statement"))
     } finally {
       setBusy(false)
     }
@@ -216,11 +217,7 @@ export default function CommissionStatements() {
           </Box>
 
           {rows.length >= 100 && <Text color="#92400E" fontSize="14px" role="status">Hanya 100 statement terbaru yang ditampilkan. Pilih penanggung untuk mempersempit.</Text>}
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
-          )}
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
           <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
             {loading ? (
@@ -317,9 +314,7 @@ export default function CommissionStatements() {
                     onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                 </Field.Root>
                 {createError && (
-                  <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" p="10px">
-                    <Text color="#DC2626" fontSize="15px" role="alert">{createError}</Text>
-                  </Box>
+                  <ErrorAlert status="error" message={createError.message} requestId={createError.requestId} />
                 )}
               </Flex>
             </Dialog.Body>
@@ -363,9 +358,7 @@ export default function CommissionStatements() {
             <Dialog.Body px="24px" py="20px">
               {detailLoading && <Skeleton h="120px" borderRadius="8px" />}
               {detailError && (
-                <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" p="10px" mb="16px">
-                  <Text color="#DC2626" fontSize="15px" role="alert">{detailError}</Text>
-                </Box>
+                <ErrorAlert status="error" message={detailError.message} requestId={detailError.requestId} />
               )}
               {detail && (
                 <Flex flexDir="column" gap="20px">

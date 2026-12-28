@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Text } from "@chakra-ui/react"
 import { LuClock, LuHandCoins, LuPencil, LuPlus, LuRecycle, LuScale, LuTrash2, LuTrendingDown } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, localISODate, fmtNumberID, fmtDateID } from "@/lib/format"
 import {
     REPAIR_STATUS_LABELS, RESERVE_SOURCE_LABELS, addClaimPayment, addClaimRecovery, addClaimReserve, deleteClaimPayment,
@@ -61,11 +63,11 @@ export function ClaimDeadlinesCard({ claim }: { claim: ApiClaimDetail }) {
 export function SettlementCard({ claim, onChanged }: { claim: ApiClaimDetail; onChanged: () => void }) {
     const s = claim.settlement
     const [busy, setBusy] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function useSuggested() {
         setBusy(true); setError(null)
         try { await updateClaim(claim.claim_id, { deductible: s.deductible_suggested }); onChanged() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")) } finally { setBusy(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")) } finally { setBusy(false) }
     }
     return (
         <Box {...CARD}>
@@ -91,7 +93,7 @@ export function SettlementCard({ claim, onChanged }: { claim: ApiClaimDetail; on
                     <Button size="2xs" variant="outline" loading={busy} onClick={useSuggested}>Pakai dari polis</Button>
                 </Flex>
             )}
-            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
         </Box>
     )
 }
@@ -120,12 +122,12 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [date, setDate] = useState(localISODate())
     const [note, setNote] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function submit() {
-        if (!amount) { setError("Isi nilai estimasi"); return }
+        if (!amount) { setError({ message: "Isi nilai estimasi" }); return }
         setSaving(true); setError(null)
         try { await addClaimReserve(claim.claim_id, { amount: Number(amount), source, reserve_date: date, note: note.trim() || undefined }); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Perbarui estimasi kerugian" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -145,19 +147,19 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
 /** Pembayaran klaim (interim / akhir) and the co-insurance split. */
 export function PaymentsCard({ claim, onChanged }: { claim: ApiClaimDetail; onChanged: () => void }) {
     const [open, setOpen] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const { confirm, dialog } = useConfirm()
     const canPay = claim.status === "approved" || claim.status === "partially_paid"
     async function remove(id: string) {
         if (!(await confirm({ title: "Hapus pembayaran?", message: "Status klaim ikut disesuaikan.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteClaimPayment(claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { await deleteClaimPayment(claim.claim_id, id); onChanged() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     return (
         <Box {...CARD}>
             <Title icon={<LuHandCoins size={15} />} action={canPay && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setOpen(true)}><LuPlus size={12} /> Catat pembayaran</Button>}>
                 Pembayaran Klaim
             </Title>
-            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {claim.payments.length === 0
                 ? <Text fontSize="13px" color="#64748B">{canPay ? "Belum ada pembayaran. Klaim besar sering dibayar bertahap (uang muka klaim) — catat tiap pembayaran." : "Pembayaran dicatat setelah klaim disetujui."}</Text>
                 : claim.payments.map((p) => (
@@ -197,12 +199,12 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
     const [payer, setPayer] = useState(claim.coinsurance_split.find((c) => c.is_leader)?.co_insurer_name ?? claim.insurer_name ?? "")
     const [ref, setRef] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function submit() {
-        if (!Number(amount)) { setError("Isi jumlah pembayaran"); return }
+        if (!Number(amount)) { setError({ message: "Isi jumlah pembayaran" }); return }
         setSaving(true); setError(null)
         try { await addClaimPayment(claim.claim_id, { payment_date: date, amount: Number(amount), payment_type: type, payer_name: payer.trim() || undefined, reference: ref.trim() || undefined }); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan pembayaran")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan pembayaran")); setSaving(false) }
     }
     const payerOptions = [...new Set([...claim.coinsurance_split.map((c) => c.co_insurer_name), claim.insurer_name ?? ""].filter(Boolean))]
     return (
@@ -228,12 +230,12 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
 
 export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; onChanged: () => void }) {
     const [open, setOpen] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const labels = { salvage: "Salvage", subrogation: "Subrogasi", other: "Lainnya" } as const
     const { confirm, dialog } = useConfirm()
     async function remove(id: string) {
         if (!(await confirm({ title: "Hapus pemulihan?", message: "Data salvage/subrogasi ini dihapus permanen.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteClaimRecovery(claim.claim_id, id); onChanged() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { await deleteClaimRecovery(claim.claim_id, id); onChanged() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     if (!["approved", "partially_paid", "paid"].includes(claim.status) && claim.recoveries.length === 0) return null
     return (
@@ -242,7 +244,7 @@ export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; on
             <Title icon={<LuRecycle size={15} />} action={<Button size="xs" variant="outline" fontSize="13px" onClick={() => setOpen(true)}><LuPlus size={12} /> Catat</Button>}>
                 Salvage & Subrogasi
             </Title>
-            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {claim.recoveries.length === 0 ? <Text fontSize="13px" color="#64748B">Belum ada pemulihan. Catat penjualan sisa barang (salvage) atau tuntutan ke pihak penyebab (subrogasi).</Text>
                 : claim.recoveries.map((r) => (
                     <Flex key={r.recovery_id} justify="space-between" align="center" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
@@ -264,12 +266,12 @@ function RecoveryDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; on
     const [returned, setReturned] = useState("")
     const [date, setDate] = useState(localISODate())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function submit() {
-        if (!amount) { setError("Isi nilai pemulihan"); return }
+        if (!amount) { setError({ message: "Isi nilai pemulihan" }); return }
         setSaving(true); setError(null)
         try { await addClaimRecovery(claim.claim_id, { recovery_type: type, party: party.trim() || undefined, amount: Number(amount), recovery_date: date, returned_to_insured: Number(returned || 0) }); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Catat salvage / subrogasi" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -327,7 +329,7 @@ function LargeLossDialog({ claim, motor, onClose, onSaved }: { claim: ApiClaimDe
         currency: claim.currency || "IDR", exchange_rate: claim.currency !== "IDR" ? s(claim.exchange_rate) : "", estimated_loss_fc: s(claim.estimated_loss_fc),
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     const date = (k: keyof typeof f, label: string) => <FormField label={label}><Input {...CLAIM_INPUT} type="date" value={f[k]} onChange={(e) => set({ [k]: e.target.value })} /></FormField>
     const plusDays = (base: string, n: number) => { const d = new Date((base || localISODate()) + "T00:00:00"); d.setDate(d.getDate() + n); return localISODate(d) }
@@ -346,7 +348,7 @@ function LargeLossDialog({ claim, motor, onClose, onSaved }: { claim: ApiClaimDe
         }
         setSaving(true); setError(null)
         try { await updateClaim(claim.claim_id, body); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
 
     return (

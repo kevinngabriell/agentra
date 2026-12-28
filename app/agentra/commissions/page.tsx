@@ -13,7 +13,8 @@ import {
   getCommissions, getCommissionSummary, markCommissionReceived,
   type ApiCommission, type CommissionStatus, type CommissionSummaryResponse,
 } from "@/lib/api/commissions"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
+import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { exportReport } from "@/lib/api/reports"
 import { localISODate, localMonth, fmtDateID, groupDigits, fmtIDR } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
@@ -84,15 +85,15 @@ export default function Commissions() {
   const [products, setProducts]   = useState<ApiMasterProduct[]>([])
   const [reloadKey, setReloadKey] = useState(0)
   const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<{ message: string; requestId?: string } | null>(null)
   // Tagged with the request it answers so `loading` is derived and stale months are ignored.
-  const [result, setResult] = useState<{ key: string; commissions: ApiCommission[]; summary: CommissionSummaryResponse | null; total: number; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; commissions: ApiCommission[]; summary: CommissionSummaryResponse | null; total: number; error: { message: string; requestId?: string } | null } | null>(null)
 
   const [markDialog, setMarkDialog]   = useState(false)
   const [selected, setSelected]       = useState<ApiCommission | null>(null)
   const [markForm, setMarkForm]       = useState<MarkFormState>(emptyMarkForm())
   const [submitting, setSubmitting]   = useState(false)
-  const [markError, setMarkError]     = useState<string | null>(null)
+  const [markError, setMarkError]     = useState<{ message: string; requestId?: string } | null>(null)
 
   // ── load data ──────────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ export default function Commissions() {
       })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
-          setResult({ key, commissions: [], summary: null, total: 0, error: errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+          setResult({ key, commissions: [], summary: null, total: 0, error: errorInfo(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
         }
       })
     return () => { cancelled = true }
@@ -158,7 +159,7 @@ export default function Commissions() {
       })
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setExportError(errorMessage(err, "Gagal mengekspor komisi"))
+      setExportError(errorInfo(err, "Gagal mengekspor komisi"))
     } finally {
       setExporting(false)
     }
@@ -174,7 +175,7 @@ export default function Commissions() {
   async function submitMark() {
     if (!selected) return
     const rawAmt = markForm.received_amount.replace(/\D/g, "")
-    if (!rawAmt) { setMarkError("Jumlah yang diterima wajib diisi"); return }
+    if (!rawAmt) { setMarkError({ message: "Jumlah yang diterima wajib diisi" }); return }
 
 
     setSubmitting(true)
@@ -189,7 +190,7 @@ export default function Commissions() {
       setMarkDialog(false)
       setReloadKey((k) => k + 1)
     } catch (err: unknown) {
-      setMarkError(errorMessage(err, "Gagal menyimpan. Coba lagi."))
+      setMarkError(errorInfo(err, "Gagal menyimpan. Coba lagi."))
     } finally {
       setSubmitting(false)
     }
@@ -306,7 +307,7 @@ export default function Commissions() {
             </Button>
           </Flex>
 
-          {exportError && <Text color="#DC2626" fontSize="15px" role="alert">{exportError}</Text>}
+          {exportError && <ErrorAlert status="error" message={exportError.message} requestId={exportError.requestId} />}
 
           {/* Status tabs */}
           <Flex gap="8px" flexWrap="wrap">
@@ -335,11 +336,7 @@ export default function Commissions() {
           </Flex>
 
           {/* Error */}
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
-          )}
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
           {/* The list holds at most 100 rows while the summary cards cover everything; say so instead of hiding it (FF-14). */}
           {!loading && total > commissions.length && (
@@ -574,9 +571,7 @@ export default function Commissions() {
                 </Field.Root>
 
                 {markError && (
-                  <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" p="10px">
-                    <Text color="#DC2626" fontSize="14px">{markError}</Text>
-                  </Box>
+                  <ErrorAlert status="error" message={markError.message} requestId={markError.requestId} />
                 )}
 
               </Flex>

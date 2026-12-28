@@ -1,11 +1,13 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Alert, Box, Button, Card, Field, Flex, Input, Text } from "@chakra-ui/react"
+import { Box, Button, Card, Field, Flex, Input, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { FiLock, FiMessageCircle } from "react-icons/fi"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { PasswordInput, PasswordStrengthMeter } from "@/components/ui/password-input"
+import { errorInfo } from "@/lib/api/client"
 import { ForgotPassword, ResetPassword } from "@/lib/auth/auth"
 import { Header } from "@/components/Header"
 import { OtpPinInput } from "@/components/auth/OtpPinInput"
@@ -68,7 +70,7 @@ export default function ForgotPasswordPage() {
     const [loading, setLoading] = useState(false)
     const [countdown, setCountdown] = useState(0)
     const [canResend, setCanResend] = useState(false)
-    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string } | null>(null)
+    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
     const [otpAttempts, setOtpAttempts] = useState(0)
 
@@ -121,7 +123,7 @@ export default function ForgotPasswordPage() {
             setAlert({ status: "success", message: "Jika akun terdaftar, kode reset telah dikirim via WhatsApp." })
             setTimeout(focusCode, 120)
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim kode reset." })
+            setAlert({ status: "error", ...errorInfo(err, "Gagal mengirim kode reset.") })
         } finally {
             setLoading(false)
         }
@@ -137,7 +139,7 @@ export default function ForgotPasswordPage() {
             startCountdown()
             setTimeout(focusCode, 120)
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim ulang kode reset." })
+            setAlert({ status: "error", ...errorInfo(err, "Gagal mengirim ulang kode reset.") })
         } finally {
             setLoading(false)
         }
@@ -187,7 +189,7 @@ export default function ForgotPasswordPage() {
             setTimeout(() => router.replace("/login"), 2000)
         } catch (err: unknown) {
             const status = (err as { status?: number })?.status
-            const message = err instanceof Error && err.message ? err.message : "Gagal mengatur ulang password."
+            const info = errorInfo(err, "Gagal mengatur ulang password.")
             // 4xx (other than rate limiting) means the code was rejected: send the user back to re-enter it.
             if (status && status >= 400 && status < 500 && status !== 429) {
                 const attempts = otpAttempts + 1
@@ -198,11 +200,11 @@ export default function ForgotPasswordPage() {
                     setAlert({ status: "error", message: "Terlalu banyak kode salah. Silakan minta kode reset baru." })
                 } else {
                     setStep(2)
-                    setAlert({ status: "error", message })
+                    setAlert({ status: "error", ...info })
                     setTimeout(focusCode, 120)
                 }
             } else {
-                setAlert({ status: "error", message })
+                setAlert({ status: "error", ...info })
             }
         } finally {
             setLoading(false)
@@ -245,10 +247,7 @@ export default function ForgotPasswordPage() {
                             </Flex>
 
                             {alert && (
-                                <Alert.Root status={alert.status} mb="16px" borderRadius="8px" w="100%">
-                                    <Alert.Indicator />
-                                    <Alert.Description fontSize="13px">{alert.message}</Alert.Description>
-                                </Alert.Root>
+                                <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                             )}
 
                             <Flex flexDir="column" gap="16px" w="100%">
@@ -318,10 +317,7 @@ export default function ForgotPasswordPage() {
                             </Flex>
 
                             {alert && (
-                                <Alert.Root status={alert.status} mb="16px" borderRadius="8px" w="100%">
-                                    <Alert.Indicator />
-                                    <Alert.Description fontSize="13px">{alert.message}</Alert.Description>
-                                </Alert.Root>
+                                <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                             )}
 
                             <Box ref={codeRef} mb="12px">
@@ -403,10 +399,7 @@ export default function ForgotPasswordPage() {
                             </Flex>
 
                             {alert && (
-                                <Alert.Root status={alert.status} mb="16px" borderRadius="8px" w="100%">
-                                    <Alert.Indicator />
-                                    <Alert.Description fontSize="13px">{alert.message}</Alert.Description>
-                                </Alert.Root>
+                                <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                             )}
 
                             <Flex flexDir="column" gap="16px" w="100%">

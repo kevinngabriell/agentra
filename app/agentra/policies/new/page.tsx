@@ -13,6 +13,7 @@ import { PremiumSection } from "@/components/policy-new/PremiumSection"
 import { ExtraSections } from "@/components/policy-new/ExtraSections"
 import { usePolicyForm } from "@/components/policy-new/usePolicyForm"
 import { Section } from "@/components/policy-new/shared"
+import { ErrorAlert } from "@/components/ui/error-alert"
 
 export default function NewPolicy() {
   const m = usePolicyForm()
@@ -43,11 +44,7 @@ export default function NewPolicy() {
             </Flex>
           </Flex>
 
-          {loadError && (
-            <Box px="14px" py="10px" borderRadius="8px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA" role="alert">
-              <Text fontSize="14px" color="#DC2626">{loadError}</Text>
-            </Box>
-          )}
+          {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
 
           <form onSubmit={submit}>
             <Flex flexDir="column" gap="16px">
@@ -95,11 +92,7 @@ export default function NewPolicy() {
 
               </Flex>
 
-              {error && (
-                <Box px="14px" py="10px" borderRadius="8px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA" role="alert">
-                  <Text fontSize="14px" color="#DC2626">{error}</Text>
-                </Box>
-              )}
+              {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
               <Flex gap="12px" justify="flex-end" pb="16px">
                 <Button

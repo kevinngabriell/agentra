@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Box, Button, Dialog, Flex, IconButton, Input, Switch, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
   addCoassuranceParticipant, getCoassurance, removeCoassuranceParticipant, updateCoassuranceParticipant, type ApiCoassurance,
 } from "@/lib/api/policies"
@@ -20,11 +22,11 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
     sum_insured_share: '', premium_share: '', commission_rate: '',
   })
   const [editingCaItem, setEditingCaItem]   = useState<ApiCoassurance | null>(null)
-  const [caEditError, setCaEditError]       = useState<string | null>(null)
+  const [caEditError, setCaEditError]       = useState<FormError | null>(null)
   const [caEditSaving, setCaEditSaving]     = useState(false)
   const [caToDelete, setCaToDelete]         = useState<ApiCoassurance | null>(null)
   const [caDeleting, setCaDeleting]         = useState(false)
-  const [caDeleteError, setCaDeleteError]   = useState<string | null>(null)
+  const [caDeleteError, setCaDeleteError]   = useState<FormError | null>(null)
 
   const caRequest = useRef(0)
   const loadCoassurance = useCallback(async () => {
@@ -69,7 +71,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
 
   async function handleSaveCoassurance() {
     if (!caEditForm.co_insurer_name.trim() || !caEditForm.share_percent) {
-      setCaEditError('Nama ko-insurer dan share % wajib diisi')
+      setCaEditError({ message: 'Nama ko-insurer dan share % wajib diisi' })
       return
     }
     // Participants are saved one at a time, so the total can only be capped here (it reaches 100% as the last one is added).
@@ -77,9 +79,9 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
     const others = coassurances.filter((c) => c.coassurance_id !== editingCaItem?.coassurance_id)
     const leaders = others.filter((c) => Boolean(c.is_leader)).length + (caEditForm.is_leader ? 1 : 0)
     const total = sumPct([share, ...others.map((c) => parseFloat(c.share_percent))])
-    if (!(share > 0 && share <= 100)) { setCaEditError('Share harus lebih dari 0% dan paling besar 100%'); return }
-    if (total > 100) { setCaEditError(`Total share menjadi ${total}%, tidak boleh lebih dari 100%`); return }
-    if (leaders > 1) { setCaEditError('Hanya boleh satu leader'); return }
+    if (!(share > 0 && share <= 100)) { setCaEditError({ message: 'Share harus lebih dari 0% dan paling besar 100%' }); return }
+    if (total > 100) { setCaEditError({ message: `Total share menjadi ${total}%, tidak boleh lebih dari 100%` }); return }
+    if (leaders > 1) { setCaEditError({ message: 'Hanya boleh satu leader' }); return }
     setCaEditSaving(true)
     setCaEditError(null)
     try {
@@ -99,7 +101,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
       await loadCoassurance()
       setCaEditDialog(false)
     } catch (err: unknown) {
-      setCaEditError(errorMessage(err, 'Gagal menyimpan'))
+      setCaEditError(errorInfo(err, 'Gagal menyimpan'))
     } finally {
       setCaEditSaving(false)
     }
@@ -114,7 +116,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
       await loadCoassurance()
       setCaToDelete(null)
     } catch (err: unknown) {
-      setCaDeleteError(errorMessage(err, 'Gagal menghapus koassurance'))
+      setCaDeleteError(errorInfo(err, 'Gagal menghapus koassurance'))
     }
     finally { setCaDeleting(false) }
   }
@@ -296,7 +298,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                   </Flex>
                 </Flex>
 
-                {caEditError && <Text fontSize="13px" color="#DC2626">{caEditError}</Text>}
+                {caEditError && <ErrorAlert status="error" message={caEditError.message} requestId={caEditError.requestId} />}
               </Flex>
             </Dialog.Body>
             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -340,7 +342,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
                 </Text>{" "}
                 ({caToDelete ? parseFloat(caToDelete.share_percent).toFixed(1) : 0}%) dari ko-asuransi polis ini?
               </Text>
-              {caDeleteError && <Text mt="12px" fontSize="15px" color="#DC2626">{caDeleteError}</Text>}
+              {caDeleteError && <ErrorAlert status="error" message={caDeleteError.message} requestId={caDeleteError.requestId} />}
             </Dialog.Body>
             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
               <Button

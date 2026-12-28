@@ -1,9 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Button, Dialog, Flex, Spinner, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Spinner, Text } from "@chakra-ui/react"
 import { LuDownload, LuExternalLink, LuX } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { DOCUMENT_TYPE_LABELS, getDocumentUrl, type ApiDocument } from "@/lib/api/documents"
 
 /** "Login modal popup.png" -> "Login_modal_popup_20261022-145501.png": no spaces, unique per download. */
@@ -50,7 +52,7 @@ export async function downloadDocument(doc: ApiDocument) {
 /** In-browser preview: PDFs in an iframe, images inline. Links are signed for 5 minutes. */
 export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | null; onClose: () => void }) {
     // Tagged with the document it answers so a slow response for a previous document is ignored.
-    const [state, setState] = useState<{ id: string; url: string | null; error: string | null } | null>(null)
+    const [state, setState] = useState<{ id: string; url: string | null; error: FormError | null } | null>(null)
     const [downloading, setDownloading] = useState(false)
 
     useEffect(() => {
@@ -58,7 +60,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
         let cancelled = false
         getDocumentUrl(doc.document_id, "inline")
             .then((res) => { if (!cancelled) setState({ id: doc.document_id, url: res.url, error: null }) })
-            .catch((err: unknown) => { if (!cancelled) setState({ id: doc.document_id, url: null, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!cancelled) setState({ id: doc.document_id, url: null, error: errorInfo(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
     }, [doc])
 
@@ -70,7 +72,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
         if (!doc) return
         setDownloading(true)
         try { await downloadDocument(doc) }
-        catch (err) { setState({ id: doc.document_id, url: current?.url ?? null, error: errorMessage(err, "Gagal mengunduh dokumen") }) }
+        catch (err) { setState({ id: doc.document_id, url: current?.url ?? null, error: errorInfo(err, "Gagal mengunduh dokumen") }) }
         finally { setDownloading(false) }
     }
 
@@ -113,7 +115,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
                     <Dialog.Body p="0" bg="#F1F5F9" borderBottomRadius="12px">
                         <Flex h="min(75vh, 820px)" align="center" justify="center">
                             {!current && <Spinner color="#0D1B3E" />}
-                            {current?.error && <Text color="#DC2626" fontSize="14px" px="24px" textAlign="center">{current.error}</Text>}
+                            {current?.error && <Box px="24px"><ErrorAlert status="error" message={current.error.message} requestId={current.error.requestId} /></Box>}
                             {current?.url && isPdf && (
                                 <iframe src={current.url} title={doc?.file_name}
                                     style={{ width: "100%", height: "100%", border: 0, borderRadius: "0 0 12px 12px" }} />

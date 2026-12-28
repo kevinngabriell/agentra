@@ -3,7 +3,9 @@
 import { use, useEffect, useState } from "react"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuPrinter } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { getPolicyDetail, type ApiPolicyDetail } from "@/lib/api/policies"
 import { getAgencyProfile, type AgencyProfile } from "@/lib/api/user"
 import { getPolicyPayments, type PolicyPayments } from "@/lib/api/payments"
@@ -55,7 +57,7 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
     const { id } = use(params)
     const productCatalog = useProductOptions()
     const [state, setState] = useState<{ policy: ApiPolicyDetail; payments: PolicyPayments; note: PolicyEndorsement | null; agency: AgencyProfile } | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     useEffect(() => {
         // ?note=<endorsement_id> prints that endorsement's debit / credit note instead of the policy's.
@@ -64,13 +66,13 @@ export default function InvoicePage({ params }: { params: Promise<{ id: string }
             .then(([policy, payments, ends, agency]) => {
                 const note = ends?.items.find((e) => e.endorsement_id === noteId) ?? null
                 // A ?note= that cannot be found must not silently print the policy's own note instead (FF-10).
-                if (noteId && !note) { setError("Nota tidak ditemukan. Buka lagi dari daftar tagihan polis."); return }
+                if (noteId && !note) { setError({ message: "Nota tidak ditemukan. Buka lagi dari daftar tagihan polis." }); return }
                 setState({ policy, payments, note, agency })
             })
-            .catch((err: unknown) => setError(errorMessage(err, "Invoice belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+            .catch((err: unknown) => setError(errorInfo(err, "Invoice belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [id])
 
-    if (error) return <Text p="24px" color="#DC2626">{error}</Text>
+    if (error) return <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
     if (!state) return <Box p="24px"><Skeleton h="400px" maxW="720px" mx="auto" /></Box>
 
     const { policy: p, payments, note, agency } = state

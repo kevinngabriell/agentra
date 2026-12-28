@@ -9,7 +9,8 @@ import {
   type ApiProductType,
 } from "@/lib/api/policies"
 import { getCustomerDetail } from "@/lib/api/customers"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
 import { addToISODate, parseDecimalID } from "@/lib/format"
 import { validateCoassurance } from "@/lib/coassurance"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
@@ -47,8 +48,8 @@ export function usePolicyForm() {
   const [localCoverages, setLocalCoverages] = useState<LocalCoverage[]>([])
   const [draftTerms, setDraftTerms]         = useState<DraftTerm[]>([])
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError]           = useState<string | null>(null)
-  const [loadError, setLoadError]   = useState<string | null>(null)
+  const [error, setError]           = useState<FormError | null>(null)
+  const [loadError, setLoadError]   = useState<FormError | null>(null)
   // Set when this policy is being issued from an accepted quote ("Buat polis" on the quote page).
   const [quoteId, setQuoteId]       = useState<string | null>(null)
 
@@ -62,7 +63,7 @@ export function usePolicyForm() {
     const fromQuoteId = query.get("quote_id")
     // Product types drive the risk form and construction class.
     getProductTypes().then(t => { if (!cancelled) setProductTypes(t) })
-      .catch(() => { if (!cancelled) setLoadError("Jenis produk belum bisa dimuat, sehingga kolom khusus produk (mis. kelas konstruksi) tidak tampil. Muat ulang halaman.") })
+      .catch(() => { if (!cancelled) setLoadError({ message: "Jenis produk belum bisa dimuat, sehingga kolom khusus produk (mis. kelas konstruksi) tidak tampil. Muat ulang halaman." }) })
     Promise.all([
       getInsurers(true),
       getMasterProducts(),
@@ -135,7 +136,7 @@ export function usePolicyForm() {
         if (!cancelled) setForm(f => f.customer_id ? f : { ...f, customer_id: preselectId })
       }
     }).catch((err: unknown) => {
-      if (!cancelled) setLoadError(errorMessage(err, "Gagal memuat data insurer atau produk. Muat ulang halaman."))
+      if (!cancelled) setLoadError(errorInfo(err, "Gagal memuat data insurer atau produk. Muat ulang halaman."))
     })
     return () => { cancelled = true }
   }, [router])
@@ -276,57 +277,57 @@ export function usePolicyForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!form.customer_id || !form.insurer_id || !form.product_type) {
-      setError("Nasabah, insurer, dan jenis produk wajib diisi"); return
+      setError({ message: "Nasabah, insurer, dan jenis produk wajib diisi" }); return
     }
     if (!form.policy_number.trim()) {
-      setError("Nomor polis wajib diisi"); return
+      setError({ message: "Nomor polis wajib diisi" }); return
     }
     // Must be one of the product codes offered in the dropdown (the agency's master
     // products, or the built-in fallback list) — not a hard-coded enum, since master
     // product codes are defined per agency.
     if (!productOptions.some(p => p.product_code === form.product_type)) {
-      setError("Jenis produk tidak valid"); return
+      setError({ message: "Jenis produk tidak valid" }); return
     }
     if (!form.coverage_start || !form.coverage_end) {
-      setError("Tanggal coverage wajib diisi"); return
+      setError({ message: "Tanggal coverage wajib diisi" }); return
     }
     if (form.coverage_end <= form.coverage_start) {
-      setError("Tanggal akhir coverage harus setelah tanggal mulai"); return
+      setError({ message: "Tanggal akhir coverage harus setelah tanggal mulai" }); return
     }
     if (isFireProduct) {
-      if (!form.risk_address.trim()) { setError("Alamat lokasi risiko wajib diisi"); return }
+      if (!form.risk_address.trim()) { setError({ message: "Alamat lokasi risiko wajib diisi" }); return }
       const missing = ([
         [form.risk_province, "Provinsi"], [form.risk_city, "Kota/Kabupaten"],
         [form.risk_district, "Kecamatan"], [form.risk_village, "Kelurahan/Desa"],
       ] as const).find(([v]) => !v.trim())
-      if (missing) { setError(`${missing[1]} lokasi risiko wajib diisi`); return }
+      if (missing) { setError({ message: `${missing[1]} lokasi risiko wajib diisi` }); return }
     }
     if (form.risk_postal_code && !/^\d{5}$/.test(form.risk_postal_code)) {
-      setError("Kode pos lokasi risiko harus 5 digit angka"); return
+      setError({ message: "Kode pos lokasi risiko harus 5 digit angka" }); return
     }
     if (Boolean(form.risk_latitude) !== Boolean(form.risk_longitude)) {
-      setError("Latitude dan longitude lokasi risiko harus diisi bersamaan"); return
+      setError({ message: "Latitude dan longitude lokasi risiko harus diisi bersamaan" }); return
     }
 
     if (isCoassurance && coassurances.length > 0) {
       const caProblem = validateCoassurance(coassurances.map(c => ({ share_pct: parseFloat(c.share_percent) || 0, is_leader: c.is_leader })))
-      if (caProblem) { setError(caProblem); return }
+      if (caProblem) { setError({ message: caProblem }); return }
     }
     // FF-03: a foreign-currency policy needs a valid rate; never fall back to IDR silently.
     const exchangeRate = form.currency !== "IDR" ? parseDecimalID(form.exchange_rate) : null
     if (form.currency !== "IDR" && exchangeRate === null) {
-      setError("Kurs wajib diisi dengan angka yang benar, contoh 15.750 atau 15750,5"); return
+      setError({ message: "Kurs wajib diisi dengan angka yang benar, contoh 15.750 atau 15750,5" }); return
     }
     // FF-28: the discount cannot exceed what is being charged.
     if (rawIDR(form.diskon) > basePremium + rawIDR(form.materai_amount) + rawIDR(form.biaya_polis)) {
-      setError("Diskon tidak boleh lebih besar dari premi ditambah biaya"); return
+      setError({ message: "Diskon tidak boleh lebih besar dari premi ditambah biaya" }); return
     }
 
     // Members of a previously selected product (other roles) are dropped, like the fields of another group.
     const allowedRoles = riskGroup === "travel" ? ["traveller"] : riskGroup === "pa" ? ["insured", "beneficiary"] : []
     const members = riskMembers.filter(m => allowedRoles.includes(m.member_role))
     const riskProblem = riskGroup ? validateRisk(riskForm, members, riskGroup) : null
-    if (riskProblem) { setError(riskProblem); return }
+    if (riskProblem) { setError({ message: riskProblem }); return }
 
     setSubmitting(true)
     setError(null)
@@ -438,7 +439,7 @@ export function usePolicyForm() {
       }
 
       if (caFailed > 0) {
-        setError(`Polis berhasil dibuat, tetapi ${caFailed} peserta ko-asuransi gagal disimpan. Lengkapi di halaman detail polis — mengalihkan…`)
+        setError({ message: `Polis berhasil dibuat, tetapi ${caFailed} peserta ko-asuransi gagal disimpan. Lengkapi di halaman detail polis — mengalihkan…` })
         setTimeout(() => router.push(`/agentra/policies/${encodeURIComponent(policy_id)}`), 3000)
         return
       }
@@ -446,12 +447,12 @@ export function usePolicyForm() {
     } catch (err: unknown) {
       // The API reports a bad coverage item as `coverages[<index>]: <reason>` (0-based,
       // in the order sent), so point at the row number the user sees in the table.
-      const message = errorMessage(err, "Gagal membuat polis")
-      const covErr = /^coverages\[(\d+)\]:\s*(.*)$/.exec(message)
+      const info = errorInfo(err, "Gagal membuat polis")
+      const covErr = /^coverages\[(\d+)\]:\s*(.*)$/.exec(info.message)
       setError(
         covErr
-          ? `Item pertanggungan baris ${Number(covErr[1]) + 1}: ${covErr[2]}`
-          : message,
+          ? { message: `Item pertanggungan baris ${Number(covErr[1]) + 1}: ${covErr[2]}`, requestId: info.requestId }
+          : info,
       )
       setSubmitting(false)
     }

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import { Button, Dialog, Flex, IconButton, Input, Text, Textarea } from "@chakra-ui/react"
 import { LuPlus, LuTrash2 } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { createSubAgent, updateSubAgent, type ApiSubAgentDetail, type SubAgentStatus } from "@/lib/api/sub-agents"
 import { CLAIM_INPUT, CLAIM_LABEL, Required } from "@/components/claims/fields"
@@ -59,7 +60,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     )
     const [insurers, setInsurers]   = useState<ApiInsurer[]>([])
     const [saving, setSaving]       = useState(false)
-    const [error, setError]         = useState<string | null>(null)
+    const [error, setError]         = useState<{ message: string; requestId?: string } | null>(null)
 
     useEffect(() => {
         let cancelled = false
@@ -76,9 +77,9 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
     const setRate = (idx: number, patch: Partial<RateRow>) => setRates((rs) => rs.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
 
     async function submit() {
-        if (!fullName.trim() || !code.trim()) { setError("Nama dan kode agen wajib diisi."); return }
-        if (split !== "" && !validRate(split)) { setError("Bagi hasil default harus antara 0 dan 100."); return }
-        if (rates.some((r) => !r.insurer_id || !validRate(r.split_rate))) { setError("Lengkapi asuransi dan persentase (0–100) pada setiap bagi hasil khusus."); return }
+        if (!fullName.trim() || !code.trim()) { setError({ message: "Nama dan kode agen wajib diisi." }); return }
+        if (split !== "" && !validRate(split)) { setError({ message: "Bagi hasil default harus antara 0 dan 100." }); return }
+        if (rates.some((r) => !r.insurer_id || !validRate(r.split_rate))) { setError({ message: "Lengkapi asuransi dan persentase (0–100) pada setiap bagi hasil khusus." }); return }
 
         setSaving(true); setError(null)
         try {
@@ -98,7 +99,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
             const saved = agent ? await updateSubAgent(agent.sub_agent_id, payload) : await createSubAgent(payload)
             onSaved(saved)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan sub-agen"))
+            setError(errorInfo(err, "Gagal menyimpan sub-agen"))
             setSaving(false)
         }
     }
@@ -193,7 +194,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                                 <Text {...CLAIM_LABEL}>Catatan</Text>
                                 <Textarea {...CLAIM_INPUT} rows={2} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} />
                             </Flex>
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

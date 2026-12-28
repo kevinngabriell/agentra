@@ -4,7 +4,8 @@ import { TariffsTab } from "@/components/tariffs/TariffsTab"
 import { Box, Button, Flex, Skeleton, Tabs, Text } from "@chakra-ui/react"
 import { Fragment, useEffect, useState } from "react"
 import { LuUser, LuLock, LuBell, LuBuilding2, LuPackage, LuLandmark, LuCrown } from "react-icons/lu"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getMyProfile, type UserProfile } from "@/lib/api/user"
 import { AgencyTab } from "@/components/settings/AgencyTab"
 import { ProfileTab } from "@/components/settings/ProfileTab"
@@ -40,7 +41,7 @@ const ALL_SECTIONS = SECTION_GROUPS.flatMap((g) => g.items)
 export default function SettingsPage() {
   const [user, setUser]       = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
   // ?tab=subscription (from the plan bar / upgrade dialog) opens that tab directly.
   const [tab, setTab] = useState(() => {
     const t = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab")
@@ -52,7 +53,7 @@ export default function SettingsPage() {
     // here instead of logging the user out over e.g. a 500.
     getMyProfile()
       .then(setUser)
-      .catch((err: unknown) => { if (errorStatus(err) !== 401) setLoadError(errorMessage(err, "Data profil belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+      .catch((err: unknown) => { if (errorStatus(err) !== 401) setLoadError(errorInfo(err, "Data profil belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
       .finally(() => setLoading(false))
   }, [])
 
@@ -130,7 +131,7 @@ export default function SettingsPage() {
             </Tabs.Root>
           ) : loadError ? (
             <Flex flexDir="column" gap="12px" align="flex-start">
-              <Text color="#DC2626" fontSize="15px">{loadError}</Text>
+              <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />
               <Button variant="outline" borderColor="#CBD5E1" onClick={() => window.location.reload()}>
                 Coba Lagi
               </Button>

@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation"
 import { FaWhatsapp } from "react-icons/fa"
 import { LuCalendar, LuCircleCheck, LuClipboard, LuCreditCard, LuMessageSquare, LuPencil, LuTrash2, LuUser } from "react-icons/lu"
 import type { ApiPolicyDetail } from "@/lib/api/policies"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { daysUntilLocal, fmtDateID, getInitials, whatsappUrl } from "@/lib/format"
 
 /** Expiry countdown with the policy actions, the customer's contact and the internal notes. */
 export function PolicySidebar({ policy, renewing, actionError, onMarkRenewed, onEndorse, onFollowUp, onCorrect, onDelete }: {
   policy: ApiPolicyDetail
   renewing: boolean
-  actionError: string | null
+  actionError: FormError | null
   onMarkRenewed: () => void
   onEndorse: () => void
   onFollowUp: () => void
@@ -70,9 +72,7 @@ export function PolicySidebar({ policy, renewing, actionError, onMarkRenewed, on
 
           <Box h="1px" bg="#E2E8F0" my="4px" />
 
-          {actionError && (
-            <Text fontSize="15px" color="#DC2626" mb="4px">{actionError}</Text>
-          )}
+          {actionError && <ErrorAlert status="error" message={actionError.message} requestId={actionError.requestId} />}
 
           <Button
             w="100%" variant="outline" borderColor="#93C5FD" color="#1D4ED8" fontSize="14px" gap="6px"

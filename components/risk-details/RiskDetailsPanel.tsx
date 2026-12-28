@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { Badge, Box, Button, Dialog, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     RISK_GROUP_LABELS, addDeclaration, deleteDeclaration, getDeclarations, getRiskDetails, saveRiskDetails, updateDeclaration,
     type CargoDeclaration, type CargoDeclarations, type PolicyRiskDetails, type RiskDetails, type RiskGroup, type RiskMember,
@@ -27,7 +28,7 @@ export interface RiskDetailsPanelProps {
 }
 
 function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, children }: {
-    title: string; wide?: boolean; saving: boolean; error: string | null; submitLabel: string
+    title: string; wide?: boolean; saving: boolean; error: { message: string; requestId?: string } | null; submitLabel: string
     onClose: () => void; onSubmit: () => void; children: ReactNode
 }) {
     const { open: shown } = useOpenOnMount()
@@ -43,7 +44,7 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
                             {children}
-                            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -221,12 +222,12 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
         sum_insured: String(editing.sum_insured), premium_amount: String(editing.premium_amount), notes: editing.notes ?? "",
     } : EMPTY_DECLARATION())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const set = (p: Partial<DeclarationForm>) => setForm(f => ({ ...f, ...p }))
 
     async function submit() {
-        if (!form.declaration_date) { setError("Tanggal deklarasi wajib diisi"); return }
-        if (!form.sum_insured) { setError("Nilai pertanggungan wajib diisi"); return }
+        if (!form.declaration_date) { setError({ message: "Tanggal deklarasi wajib diisi" }); return }
+        if (!form.sum_insured) { setError({ message: "Nilai pertanggungan wajib diisi" }); return }
         setSaving(true); setError(null)
         const text = (v: string) => (v.trim() === "" ? null : v.trim())
         const body = {
@@ -241,7 +242,7 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
             else await addDeclaration(policyId, body)
             onSaved()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan deklarasi"))
+            setError(errorInfo(err, "Gagal menyimpan deklarasi"))
             setSaving(false)
         }
     }
@@ -269,11 +270,11 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
 function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChanged?: () => void }) {
     const { confirm, dialog: confirmDialog } = useConfirm()
     const [data, setData] = useState<CargoDeclarations | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [dialog, setDialog] = useState<{ editing: CargoDeclaration | null } | null>(null)
 
     const load = useCallback(() => {
-        getDeclarations(policyId).then(setData).catch((err) => setError(errorMessage(err, "Deklarasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getDeclarations(policyId).then(setData).catch((err) => setError(errorInfo(err, "Deklarasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policyId])
 
     useEffect(() => { load() }, [load])
@@ -281,7 +282,7 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
     async function remove(d: CargoDeclaration) {
         if (!(await confirm({ title: `Hapus deklarasi ${d.bl_awb_number ?? (d.declaration_date ? fmtDateID(d.declaration_date) : "")}?`, confirmLabel: "Hapus", danger: true }))) return
         try { await deleteDeclaration(policyId, d.declaration_id); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus deklarasi")) }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus deklarasi")) }
     }
 
     return (
@@ -298,7 +299,7 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
                 </Box>
                 <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Deklarasi</Button>
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="48px" /> : data.items.length === 0 ? (
                 <Text color="#64748B" fontSize="14px">Belum ada deklarasi pengiriman</Text>
             ) : (
@@ -336,16 +337,16 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
 /** "Detail Risiko" card: product-specific data (vehicle, shipment, travellers, insured people, property). Hidden for products without any. */
 export function RiskDetailsPanel({ policy, onChanged }: RiskDetailsPanelProps) {
     const [data, setData] = useState<PolicyRiskDetails | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [editing, setEditing] = useState(false)
 
     const load = useCallback(() => {
-        getRiskDetails(policy.id).then(setData).catch((err) => setError(errorMessage(err, "Detail risiko belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getRiskDetails(policy.id).then(setData).catch((err) => setError(errorInfo(err, "Detail risiko belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policy.id])
 
     useEffect(() => { load() }, [load])
 
-    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px"><Text color="#DC2626" fontSize="14px" role="alert">{error}</Text></Box>
+    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
     if (!data) return <Skeleton h="120px" borderRadius="12px" />
     const group = data.risk_group
     if (!group) return null
@@ -400,11 +401,11 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
     const [form, setForm] = useState<RiskForm>(() => riskFormFrom(current.details))
     const [members, setMembers] = useState<MemberForm[]>(() => membersFormFrom(current.members))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
 
     async function submit() {
         const problem = validateRisk(form, members, group)
-        if (problem) { setError(problem); return }
+        if (problem) { setError({ message: problem }); return }
         setSaving(true); setError(null)
         try {
             const hasMembers = group === "travel" || group === "pa"
@@ -414,7 +415,7 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
             })
             onSaved(next)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan detail risiko"))
+            setError(errorInfo(err, "Gagal menyimpan detail risiko"))
             setSaving(false)
         }
     }

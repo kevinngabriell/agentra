@@ -3,7 +3,7 @@
 import { Box, Button, Flex, Grid, Skeleton, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuCheck, LuCrown } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { getCurrentSubscription, type ApiSubscription } from "@/lib/api/subscription"
 import { getPlans, formatPlanPrice, formatBillingCycle, type Plan } from "@/lib/plans/plans"
 import { startPlanPayment } from "@/components/layout/PlanGate"
@@ -17,17 +17,17 @@ export function SubscriptionTab() {
   const [sub, setSub] = useState<ApiSubscription | null>(null)
   const [plans, setPlans] = useState<Plan[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
   const [payingId, setPayingId] = useState<string | null>(null)
 
   const refresh = () => {
-    return getCurrentSubscription().then(setSub).catch((err: unknown) => setError(errorMessage(err, "Data langganan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+    return getCurrentSubscription().then(setSub).catch((err: unknown) => setError(errorInfo(err, "Data langganan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
   }
 
   useEffect(() => {
     Promise.all([
       refresh(),
-      getPlans().then(setPlans).catch(() => setError((e) => e ?? "Daftar paket belum bisa dimuat. Muat ulang halaman untuk mencoba lagi.")),
+      getPlans().then(setPlans).catch(() => setError((e) => e ?? { message: "Daftar paket belum bisa dimuat. Muat ulang halaman untuk mencoba lagi." })),
     ]).finally(() => setLoading(false))
   }, [])
 
@@ -39,7 +39,7 @@ export function SubscriptionTab() {
       await refresh()
       setPayingId(null)
     } catch (err) {
-      setError(errorMessage(err, "Pembayaran belum bisa dibuat"))
+      setError(errorInfo(err, "Pembayaran belum bisa dibuat"))
       setPayingId(null)
     }
   }
@@ -53,7 +53,7 @@ export function SubscriptionTab() {
 
   return (
     <Flex flexDir="column" gap="16px">
-      {error && <Toast type="error" message={error} />}
+      {error && <Toast type="error" message={error.message} requestId={error.requestId} />}
 
       <Grid templateColumns={TWO_COL} gap="16px" alignItems="start">
       {sub && eff && (

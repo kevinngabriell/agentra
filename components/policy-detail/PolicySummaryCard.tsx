@@ -1,6 +1,8 @@
 import { Badge, Box, Flex, Text } from "@chakra-ui/react"
 import { LuMapPin } from "react-icons/lu"
 import { PolicySubAgent } from "@/components/sub-agents"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageItem, type ApiPolicyDetail } from "@/lib/api/policies"
 import { daysUntilLocal, fmtDateID, fmtIDR } from "@/lib/format"
 import type { ApiProductTypeInfo } from "@/lib/api/master-products"
@@ -12,7 +14,7 @@ export function PolicySummaryCard({ policy, productLabel, productTypeInfo: polic
   policy: ApiPolicyDetail
   productLabel: string
   productTypeInfo: ApiProductTypeInfo | null
-  catalogError: string | null
+  catalogError: FormError | null
   coverages: ApiCoverageItem[]
   coverageTotals: { total_sum_insured: number; total_premium: number }
   coverageLoading: boolean
@@ -84,7 +86,9 @@ export function PolicySummaryCard({ policy, productLabel, productTypeInfo: polic
           />
         </Flex>
         {catalogError && (
-          <Text w="100%" fontSize="13px" color="#DC2626">{catalogError}</Text>
+          <Box w="100%">
+            <ErrorAlert status="error" message={catalogError.message} requestId={catalogError.requestId} />
+          </Box>
         )}
         {policy.construction_class && (
           <Flex flexDir="column" gap="4px" flex="1" minW="160px">

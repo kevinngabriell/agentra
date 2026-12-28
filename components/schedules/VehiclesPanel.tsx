@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
     addVehicle, deleteVehicle, getVehicles, importVehicles, updateVehicle,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/api/schedules"
 import { changeFields, newChange, validateChange, type ChangeInfo } from "@/lib/api/policy-change"
 import { ChangeKindFields } from "@/components/policy-change/ChangeKindFields"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { TariffBadge } from "@/components/tariffs/TariffBadge"
@@ -55,15 +56,15 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
     const [f, setF] = useState<VForm>(() => formFrom(editing))
     const [change, setChange] = useState<ChangeInfo>(() => newChange("endorsement"))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<VForm>) => setF((x) => ({ ...x, ...p }))
     const rate = Number(f.rate_percent.replace(",", ".")) || 0
     const premium = Math.round((Number(f.sum_insured) || 0) * rate / 100)
     const moneyChanged = !editing || Number(f.sum_insured) !== editing.sum_insured || Math.abs(rate - editing.rate_percent) > 0.00001
 
     async function submit() {
-        if (!f.sum_insured || !(rate > 0)) { setError("Isi nilai pertanggungan dan rate"); return }
-        if (moneyChanged) { const p = validateChange(change); if (p) { setError(p); return } }
+        if (!f.sum_insured || !(rate > 0)) { setError({ message: "Isi nilai pertanggungan dan rate" }); return }
+        if (moneyChanged) { const p = validateChange(change); if (p) { setError({ message: p }); return } }
         setSaving(true); setError(null)
         try {
             const body = payloadFrom(f)
@@ -71,7 +72,7 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
             if (editing) await updateVehicle(policyId, editing.vehicle_id, body, ch)
             else await addVehicle(policyId, body, ch)
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan kendaraan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan kendaraan")); setSaving(false) }
     }
 
     const txt = (k: keyof VForm, label: string, max: number, upper = false) => (
@@ -118,7 +119,7 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
     const [skipped, setSkipped] = useState(0)
     const [change, setChange] = useState<ChangeInfo>(() => newChange("correction"))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function pick(file: File | undefined) {
         if (!file) return
@@ -139,12 +140,12 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
     }
 
     async function submit() {
-        if (!rows.length) { setError("Pilih file CSV berisi kendaraan"); return }
-        if (rows.some((r) => !(Number(r.rate_percent) > 0))) { setError("Setiap baris perlu kolom Rate (%)"); return }
-        const p = validateChange(change); if (p) { setError(p); return }
+        if (!rows.length) { setError({ message: "Pilih file CSV berisi kendaraan" }); return }
+        if (rows.some((r) => !(Number(r.rate_percent) > 0))) { setError({ message: "Setiap baris perlu kolom Rate (%)" }); return }
+        const p = validateChange(change); if (p) { setError({ message: p }); return }
         setSaving(true); setError(null)
         try { const res = await importVehicles(policyId, rows, changeFields(change)); onSaved(res.imported) }
-        catch (err) { setError(errorMessage(err, "Impor gagal; tidak ada kendaraan yang disimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Impor gagal; tidak ada kendaraan yang disimpan")); setSaving(false) }
     }
 
     return (
@@ -169,12 +170,12 @@ function ImportDialog({ policyId, onClose, onSaved }: { policyId: string; onClos
 function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: string; vehicle: FleetVehicle; onClose: () => void; onSaved: () => void }) {
     const [change, setChange] = useState<ChangeInfo>(() => newChange("endorsement"))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function submit() {
-        const p = validateChange(change); if (p) { setError(p); return }
+        const p = validateChange(change); if (p) { setError({ message: p }); return }
         setSaving(true); setError(null)
         try { await deleteVehicle(policyId, vehicle.vehicle_id, changeFields(change)); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus kendaraan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus kendaraan")); setSaving(false) }
     }
     return (
         <FormDialog title={`Keluarkan ${vehicle.plate_number ?? "kendaraan"} dari armada?`} saving={saving} error={error} submitLabel="Keluarkan" onClose={onClose} onSubmit={submit}>
@@ -187,7 +188,7 @@ function RemoveDialog({ policyId, vehicle, onClose, onSaved }: { policyId: strin
 /** "Jadwal Armada": the vehicles of a fleet policy. Each is a coverage item, so totals and deductibles per vehicle work as usual. */
 export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: string; cancelled: boolean; onChanged?: () => void }) {
     const [data, setData] = useState<VehiclesResponse | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [query, setQuery] = useState("")
     // Fleet policies can hold hundreds of vehicles: render 50 at a time (FF-46).
@@ -195,7 +196,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
     const [dialog, setDialog] = useState<null | { edit: FleetVehicle | null } | { remove: FleetVehicle } | "import">(null)
 
     const load = useCallback(() => {
-        getVehicles(policyId).then(setData).catch((err) => setError(errorMessage(err, "Jadwal armada belum bisa dimuat.")))
+        getVehicles(policyId).then(setData).catch((err) => setError(errorInfo(err, "Jadwal armada belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load])
     const saved = (msg?: string) => { setDialog(null); setNotice(msg ?? null); load(); onChanged?.() }
@@ -218,7 +219,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
                     </Flex>
                 )}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {notice && <Text color="#16A34A" fontSize="13px" mb="8px">{notice}</Text>}
             {!data ? <Skeleton h="60px" /> : data.items.length === 0 ? (
                 <Text color="#64748B" fontSize="14px">Belum ada kendaraan. Untuk polis armada, tambahkan tiap kendaraan atau impor dari Excel (simpan sebagai CSV).</Text>

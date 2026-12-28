@@ -1,12 +1,13 @@
 "use client"
 
 import { Box, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { LuTrendingUp, LuUsers, LuFileText } from "react-icons/lu"
 import { getRevenueSummary, type RevenueSummaryResponse } from "@/lib/api/revenue"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
 import { localMonth, fmtIDR, fmtDayMonthID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { REPORT_DEFS, ReportView } from "@/components/reports/ReportView"
@@ -20,7 +21,7 @@ export default function Reports() {
   const [tab, setTab]         = useState(PRODUCTION_TAB)
   const [month, setMonth]     = useState(() => localMonth())
   // Tagged with the month it answers so `loading` is derived and stale months are ignored.
-  const [result, setResult]   = useState<{ month: string; data: RevenueSummaryResponse | null; error: string | null } | null>(null)
+  const [result, setResult]   = useState<{ month: string; data: RevenueSummaryResponse | null; error: { message: string; requestId?: string } | null } | null>(null)
 
   useEffect(() => {
     if (tab !== PRODUCTION_TAB) return
@@ -30,7 +31,7 @@ export default function Reports() {
       .then((data) => { if (!cancelled) setResult({ month, data, error: null }) })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
-          setResult({ month, data: null, error: errorMessage(err, "Data laporan produksi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+          setResult({ month, data: null, error: errorInfo(err, "Data laporan produksi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
         }
       })
     return () => { cancelled = true }
@@ -90,9 +91,7 @@ export default function Reports() {
           })()}
 
           {tab === PRODUCTION_TAB && error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
+            <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
           )}
 
           {tab !== PRODUCTION_TAB ? null : loading ? (

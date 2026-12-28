@@ -4,7 +4,9 @@ import { useEffect, useState } from "react"
 import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { CAUSE_SUGGESTIONS_BY_GROUP, claimProductGroup, createClaim, getDeductiblePreview, type ApiClaim, type DeductiblePreview } from "@/lib/api/claims"
 import { getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers"
 import { COVERAGE_TYPE_LABELS, getCoverages, getPolicyDetail, type ApiCoverageItem, type ApiCoverageType } from "@/lib/api/policies"
@@ -54,7 +56,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     const [dedPreview, setDedPreview] = useState<DeductiblePreview | null>(null)
     const { typeInfoOf } = useProductCatalog()
     const [saving, setSaving]       = useState(false)
-    const [error, setError]         = useState<string | null>(null)
+    const [error, setError]         = useState<FormError | null>(null)
 
     const customerId = pickedCustomer?.id
     useEffect(() => {
@@ -101,14 +103,14 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
     }))
 
     async function handleSubmit() {
-        if (!chosen) { setError("Pilih polis yang diklaim."); return }
-        if (!dateOfLoss) { setError("Tanggal kejadian wajib diisi."); return }
+        if (!chosen) { setError({ message: "Pilih polis yang diklaim." }); return }
+        if (!dateOfLoss) { setError({ message: "Tanggal kejadian wajib diisi." }); return }
         if (dateOfLoss < chosen.coverage_start || dateOfLoss > chosen.coverage_end) {
-            setError(`Tanggal kejadian harus dalam masa pertanggungan (${chosen.coverage_start} s/d ${chosen.coverage_end}).`); return
+            setError({ message: `Tanggal kejadian harus dalam masa pertanggungan (${chosen.coverage_start} s/d ${chosen.coverage_end}).` }); return
         }
-        if (dateOfLoss > today) { setError("Tanggal kejadian tidak boleh di masa depan."); return }
-        if (!cause.trim()) { setError("Penyebab kerugian wajib diisi."); return }
-        if (reportedDate < dateOfLoss) { setError("Tanggal lapor tidak boleh sebelum tanggal kejadian."); return }
+        if (dateOfLoss > today) { setError({ message: "Tanggal kejadian tidak boleh di masa depan." }); return }
+        if (!cause.trim()) { setError({ message: "Penyebab kerugian wajib diisi." }); return }
+        if (reportedDate < dateOfLoss) { setError({ message: "Tanggal lapor tidak boleh sebelum tanggal kejadian." }); return }
         setSaving(true)
         setError(null)
         try {
@@ -130,7 +132,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
             onRegistered(claim)
             onClose()
         } catch (err) {
-            setError(errorMessage(err, "Gagal mendaftarkan klaim"))
+            setError(errorInfo(err, "Gagal mendaftarkan klaim"))
         } finally {
             setSaving(false)
         }
@@ -263,7 +265,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                                 <Input {...CLAIM_INPUT} maxLength={100} value={insurerRef} onChange={(e) => setInsurerRef(e.target.value)} />
                             </Flex>
 
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

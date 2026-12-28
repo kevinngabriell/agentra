@@ -5,6 +5,8 @@ import { LuPlus, LuPencil, LuTrash2 } from "react-icons/lu"
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { sumPct } from "@/lib/format"
 import { uid, INPUT, toIDR, FField, LocalCoassurance, EMPTY_CA } from "./shared"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 
 /** Co-insurers drafted with the new policy; added one by one after the policy is created. */
 export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChange: setIsCoassurance, items: coassurances, onChange }: {
@@ -16,7 +18,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
   const [caDialog, setCaDialog]             = useState(false)
   const [editingCa, setEditingCa]           = useState<LocalCoassurance | null>(null)
   const [caForm, setCaForm]                 = useState<LocalCoassurance>({ ...EMPTY_CA, _id: "" })
-  const [caError, setCaError]               = useState<string | null>(null)
+  const [caError, setCaError]               = useState<FormError | null>(null)
 
   // ── Co-assurance handlers ─────────────────────────────────────────────────
 
@@ -36,14 +38,14 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
 
   function saveCa() {
     if (!caForm.co_insurer_name.trim() || !caForm.share_percent) {
-      setCaError("Nama ko-insurer dan share % wajib diisi")
+      setCaError({ message: "Nama ko-insurer dan share % wajib diisi" })
       return
     }
     const share = parseFloat(caForm.share_percent)
-    if (!(share > 0 && share <= 100)) { setCaError("Share harus lebih dari 0% dan paling besar 100%"); return }
+    if (!(share > 0 && share <= 100)) { setCaError({ message: "Share harus lebih dari 0% dan paling besar 100%" }); return }
     const others = coassurances.filter(c => c._id !== editingCa?._id)
-    if (sumPct([share, ...others.map(c => parseFloat(c.share_percent) || 0)]) > 100) { setCaError("Total share semua peserta tidak boleh lebih dari 100%"); return }
-    if (caForm.is_leader && others.some(c => c.is_leader)) { setCaError("Hanya boleh satu leader"); return }
+    if (sumPct([share, ...others.map(c => parseFloat(c.share_percent) || 0)]) > 100) { setCaError({ message: "Total share semua peserta tidak boleh lebih dari 100%" }); return }
+    if (caForm.is_leader && others.some(c => c.is_leader)) { setCaError({ message: "Hanya boleh satu leader" }); return }
     if (editingCa) {
       onChange(prev => prev.map(c => c._id === editingCa._id ? { ...caForm } : c))
     } else {
@@ -246,7 +248,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                   </Flex>
                 </Flex>
 
-                {caError && <Text fontSize="13px" color="#DC2626">{caError}</Text>}
+                {caError && <ErrorAlert status="error" message={caError.message} requestId={caError.requestId} />}
 
               </Flex>
             </Dialog.Body>

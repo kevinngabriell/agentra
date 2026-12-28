@@ -5,7 +5,9 @@ import { Box, Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/rea
 import { LuMail, LuMessageSquare, LuPhone } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { addPolicyFollowUp, type ApiFollowUp } from "@/lib/api/policies"
 import { fmtDateID, fmtDateTimeID, localISODate } from "@/lib/format"
 
@@ -27,7 +29,7 @@ function ActionIcon({ type }: { type?: string }) {
 export function FollowUpDialog({ policyId, onClose, onSaved }: { policyId: string; onClose: () => void; onSaved: (f: ApiFollowUp) => void }) {
   const { open, close } = useOpenOnMount()
   const [fuForm, setFuForm] = useState({ action_type: "whatsapp", notes: "", outcome: "" })
-  const [fuError, setFuError] = useState<string | null>(null)
+  const [fuError, setFuError] = useState<FormError | null>(null)
   const [saving, setSaving] = useState(false)
 
   async function submit() {
@@ -51,7 +53,7 @@ export function FollowUpDialog({ policyId, onClose, onSaved }: { policyId: strin
       })
       close()
     } catch (err: unknown) {
-      setFuError(errorMessage(err, "Gagal mencatat follow-up"))
+      setFuError(errorInfo(err, "Gagal mencatat follow-up"))
     }
     setSaving(false)
   }
@@ -96,7 +98,7 @@ export function FollowUpDialog({ policyId, onClose, onSaved }: { policyId: strin
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFuForm((f) => ({ ...f, outcome: e.target.value }))}
                 />
               </Flex>
-              {fuError && <Text fontSize="15px" color="#DC2626">{fuError}</Text>}
+              {fuError && <ErrorAlert status="error" message={fuError.message} requestId={fuError.requestId} />}
             </Flex>
           </Dialog.Body>
           <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

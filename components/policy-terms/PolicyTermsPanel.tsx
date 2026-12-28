@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSearch, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     DEDUCTIBLE_TYPE_LABELS, TERM_TYPE_LABELS, addPolicyTerm, deletePolicyTerm, getPolicyTerms, updatePolicyTerm,
     type DeductibleType, type PolicyTerm, type PolicyTermPayload, type TermType,
 } from "@/lib/api/policy-terms"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageItem } from "@/lib/api/policies"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { ChangeKindFields } from "@/components/policy-change/ChangeKindFields"
 import { changeFields, newChange, validateChange } from "@/lib/api/policy-change"
@@ -70,7 +71,7 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
     const [form, setForm] = useState<TermForm>(() => formFrom(type, editing))
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<TermForm>) => setForm(f => ({ ...f, ...p }))
     const isDeductible = type === "deductible"
 
@@ -88,28 +89,28 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
             description: form.description.trim() || null,
         }
         if (isDeductible) {
-            if (form.dType === "fixed" && !form.amount) { setError("Nominal risiko sendiri wajib diisi"); return }
+            if (form.dType === "fixed" && !form.amount) { setError({ message: "Nominal risiko sendiri wajib diisi" }); return }
             const percent = Number(form.percent.replace(",", "."))
-            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) { setError("Persentase harus lebih dari 0 dan paling banyak 100"); return }
+            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) { setError({ message: "Persentase harus lebih dari 0 dan paling banyak 100" }); return }
             body.title = form.title.trim() || null
             body.deductible_type = form.dType
             body.deductible_amount = form.amount ? Number(form.amount) : null
             body.deductible_percent = form.dType === "fixed" ? null : percent
         } else {
-            if (!form.title.trim()) { setError(`Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi`); return }
+            if (!form.title.trim()) { setError({ message: `Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi` }); return }
             body.title = form.title.trim()
             body.clause_code = form.pick && form.pick !== FREE_TEXT ? form.pick : null
         }
         if (onDraft) { onDraft(body); return }
         const changeProblem = validateChange(change)
-        if (changeProblem) { setError(changeProblem); return }
+        if (changeProblem) { setError({ message: changeProblem }); return }
         setSaving(true); setError(null)
         try {
             if (editing) await updatePolicyTerm(policyId, editing.term_id, body, changeFields(change))
             else await addPolicyTerm(policyId, body, changeFields(change))
             onSaved()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             setSaving(false)
         }
     }
@@ -168,17 +169,17 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
 function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: string; term: PolicyTerm; onClose: () => void; onDeleted: () => void }) {
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
         const problem = validateChange(change)
-        if (problem) { setError(problem); return }
+        if (problem) { setError({ message: problem }); return }
         setSaving(true); setError(null)
         try {
             await deletePolicyTerm(policyId, term.term_id, changeFields(change))
             onDeleted()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menghapus"))
+            setError(errorInfo(err, "Gagal menghapus"))
             setSaving(false)
         }
     }
@@ -227,7 +228,7 @@ function TermRow({ term, onEdit, onDelete }: { term: PolicyTerm; onEdit: () => v
 /** "Risiko Sendiri, Klausula & Perluasan" card: what the policy covers beyond the sum insured, searchable for "am I covered for X?". */
 export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTermsPanelProps) {
     const [terms, setTerms] = useState<PolicyTerm[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [query, setQuery] = useState("")
     const [dialog, setDialog] = useState<{ type: TermType; editing: PolicyTerm | null } | null>(null)
     const [deleting, setDeleting] = useState<PolicyTerm | null>(null)
@@ -236,7 +237,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
     const coverageKey = coverages.map(c => c.coverage_id).join(",")
 
     const load = useCallback(() => {
-        getPolicyTerms(policyId).then(setTerms).catch((err) => setError(errorMessage(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getPolicyTerms(policyId).then(setTerms).catch((err) => setError(errorInfo(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policyId])
 
     useEffect(() => { load() }, [load, coverageKey])
@@ -265,7 +266,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
                 )}
             </Flex>
 
-            {error && <Text color="#DC2626" fontSize="13px" role="alert" mb="8px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!terms ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="18px">
                     {terms.length === 0 && (

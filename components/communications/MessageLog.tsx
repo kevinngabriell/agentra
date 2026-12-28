@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { MESSAGE_TYPE_LABELS, getMessageLog, type MessageLogEntry, type MessageLogParams } from "@/lib/api/communications"
 import { fmtDateTimeID } from "@/lib/format"
 
@@ -16,7 +18,7 @@ export function MessageLog({ filter, refreshKey = 0, showCustomer = false }: { f
     const [pageState, setPageState] = useState({ filterKey, page: 1 })
     const page = pageState.filterKey === filterKey ? pageState.page : 1
     const setPage = (update: (p: number) => number) => setPageState({ filterKey, page: update(page) })
-    const [state, setState] = useState<{ key: string; rows: MessageLogEntry[]; total: number; error: string | null } | null>(null)
+    const [state, setState] = useState<{ key: string; rows: MessageLogEntry[]; total: number; error: FormError | null } | null>(null)
     const [open, setOpen] = useState<string | null>(null)
     const key = `${filterKey}|${page}|${refreshKey}`
 
@@ -24,7 +26,7 @@ export function MessageLog({ filter, refreshKey = 0, showCustomer = false }: { f
         let cancelled = false
         getMessageLog({ ...(JSON.parse(filterKey) as object), page, limit: PAGE_SIZE })
             .then((r) => { if (!cancelled) setState({ key, rows: r.data, total: r.pagination.total, error: null }) })
-            .catch((err) => { if (!cancelled) setState({ key, rows: [], total: 0, error: errorMessage(err, "Data riwayat pesan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err) => { if (!cancelled) setState({ key, rows: [], total: 0, error: errorInfo(err, "Data riwayat pesan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
     }, [filterKey, page, refreshKey, key])
 
@@ -33,7 +35,7 @@ export function MessageLog({ filter, refreshKey = 0, showCustomer = false }: { f
     const totalPages = Math.max(1, Math.ceil((state?.total ?? 0) / PAGE_SIZE))
 
     if (loading && !state) return <Skeleton h="80px" borderRadius="8px" />
-    if (state?.error) return <Text color="#DC2626" fontSize="15px">{state.error}</Text>
+    if (state?.error) return <ErrorAlert status="error" message={state.error.message} requestId={state.error.requestId} />
     if (!loading && rows.length === 0) return <Text color="#64748B" fontSize="15px">Belum ada pesan yang dikirim.</Text>
 
     return (

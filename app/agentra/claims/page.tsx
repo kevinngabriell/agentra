@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation"
 import { PageSkeleton } from "@/components/layout"
 import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuPlus, LuSearch, LuShieldAlert, LuWallet, LuX } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     CLAIM_STATUS_LABELS, CLAIM_STATUSES, getClaimSummary, getClaims,
@@ -69,7 +71,7 @@ export default function ClaimsPage() {
     const [checked, setChecked]     = useState(false)
     const [insurers, setInsurers]   = useState<ApiInsurer[]>([])
     const [summary, setSummary]     = useState<ClaimSummary | null>(null)
-    const [summaryError, setSummaryError] = useState<string | null>(null)
+    const [summaryError, setSummaryError] = useState<FormError | null>(null)
     const reloadKey = 0
     const [registerOpen, setRegisterOpen] = useState(false)
 
@@ -95,12 +97,12 @@ export default function ClaimsPage() {
         let cancelled = false
         getClaimSummary()
             .then((s) => { if (!cancelled) { setSummary(s); setSummaryError(null) } })
-            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorMessage(err, "Data ringkasan klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorInfo(err, "Data ringkasan klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [reloadKey])
 
     const queryKey = [search, status, insurerId, product, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; total: number; error: FormError | null } | null>(null)
 
     useEffect(() => {
         const key = [search, status, insurerId, product, page, reloadKey].join("|")
@@ -110,7 +112,7 @@ export default function ClaimsPage() {
             product_type: product || undefined, page, limit: PAGE_SIZE, signal: controller.signal,
         })
             .then((res) => setResult({ key, claims: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, claims: [], total: 0, error: errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, claims: [], total: 0, error: errorInfo(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [search, status, insurerId, product, page, reloadKey])
 
@@ -159,7 +161,7 @@ export default function ClaimsPage() {
                             sub={summary ? `${summary.by_status.paid} klaim` : undefined}
                             tone={{ bg: "#E0E7FF", color: "#4338CA" }} onClick={() => { setStatus("paid"); setPage(1) }} />
                     </Flex>
-                    {summaryError && <Text fontSize="14px" color="#DC2626">{summaryError}</Text>}
+                    {summaryError && <ErrorAlert status="error" message={summaryError.message} requestId={summaryError.requestId} />}
 
                     <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
                         <Flex px="20px" py="14px" gap="10px" flexWrap="wrap" align="center" borderBottom="1px solid" borderColor="#E2E8F0">
@@ -185,7 +187,7 @@ export default function ClaimsPage() {
                             </Box>
                         </Flex>
 
-                        {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
                         {!error && loading && (
                             <Flex flexDir="column" gap="8px" p="20px">

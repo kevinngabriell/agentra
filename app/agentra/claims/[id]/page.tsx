@@ -8,7 +8,9 @@ import {
     LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCircleDashed, LuFileText, LuMessageSquare, LuPencil,
     LuRefreshCw, LuShieldAlert, LuTrash2, LuUpload,
 } from "react-icons/lu"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     CLAIM_CHANNEL_LABELS, CLAIM_TRANSITIONS, deleteClaim, getClaimDetail,
     type ApiClaimChecklistItem, type ApiClaimDetail, type ApiClaimEvent,
@@ -46,13 +48,13 @@ export default function ClaimDetailPage() {
     const router = useRouter()
     const { id } = useParams<{ id: string }>()
     const [claim, setClaim]     = useState<ApiClaimDetail | null>(null)
-    const [loadedFor, setLoadedFor] = useState<{ id: string; error: string | null } | null>(null)
+    const [loadedFor, setLoadedFor] = useState<{ id: string; error: FormError | null } | null>(null)
     const [docs, setDocs]       = useState<ApiDocument[]>([])
     const [reloadKey, setReload] = useState(0)
     const [dialog, setDialog]   = useState<"status" | "followup" | "edit" | "delete" | null>(null)
     const [upload, setUpload]   = useState<{ requirement?: ApiClaimChecklistItem } | null>(null)
     const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState<string | null>(null)
+    const [deleteError, setDeleteError] = useState<FormError | null>(null)
 
     const loading = loadedFor?.id !== id
     const error   = loading ? null : loadedFor?.error ?? null
@@ -72,7 +74,7 @@ export default function ClaimDetailPage() {
             })
             .catch((err: unknown) => {
                 if (cancelled) return
-                setLoadedFor({ id, error: errorStatus(err) === 404 ? "Klaim tidak ditemukan." : errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                setLoadedFor({ id, error: errorStatus(err) === 404 ? { message: "Klaim tidak ditemukan." } : errorInfo(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
     }, [id, reloadKey, router])
@@ -84,7 +86,7 @@ export default function ClaimDetailPage() {
             await deleteClaim(id)
             router.replace("/agentra/claims")
         } catch (err) {
-            setDeleteError(errorMessage(err, "Gagal menghapus klaim"))
+            setDeleteError(errorInfo(err, "Gagal menghapus klaim"))
             setDeleting(false)
         }
     }
@@ -107,7 +109,7 @@ export default function ClaimDetailPage() {
                     {error && (
                         <Flex {...CARD} p="32px" direction="column" align="center" gap="8px">
                             <LuShieldAlert size={36} color="#CBD5E1" />
-                            <Text color="#64748B" fontSize="15px">{error}</Text>
+                            <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
                         </Flex>
                     )}
 
@@ -301,7 +303,7 @@ export default function ClaimDetailPage() {
                                         </Dialog.Header>
                                         <Dialog.Body px="24px" py="16px">
                                             <Text color="#475569" fontSize="15px">Klaim {c.claim_number} akan dihapus. Hanya klaim yang baru dilaporkan dan belum memiliki dokumen yang dapat dihapus.</Text>
-                                            {deleteError && <Text mt="8px" fontSize="15px" color="#DC2626">{deleteError}</Text>}
+                                            {deleteError && <Box mt="8px"><ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} /></Box>}
                                         </Dialog.Body>
                                         <Dialog.Footer px="24px" pb="24px" gap="8px">
                                             <Button flex="1" variant="outline" bg="white" borderColor="#E2E8F0" color="#374151" disabled={deleting} onClick={() => setDialog(null)}>Batal</Button>

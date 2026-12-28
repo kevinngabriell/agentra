@@ -27,7 +27,9 @@ import { VehiclesPanel } from "@/components/schedules/VehiclesPanel"
 import { TasksPanel } from "@/components/tasks"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { LazyPanel } from "@/components/ui/LazyPanel"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
   getCoverages, getPolicyDetail, getPolicyLogs, updateRenewalStatus,
   type ApiCoverageItem, type ApiPolicyDetail, type ApiPolicyLog,
@@ -61,7 +63,7 @@ export default function PolicyDetail() {
     })),
   ]
   // Which policy id the detail request finished for; `loading` is derived from it.
-  const [loadedFor, setLoadedFor] = useState<{ id: string; error: string | null } | null>(null)
+  const [loadedFor, setLoadedFor] = useState<{ id: string; error: FormError | null } | null>(null)
   const loading = loadedFor?.id !== id
   const error   = loading ? null : loadedFor?.error ?? null
   const [coverages, setCoverages] = useState<ApiCoverageItem[]>([])
@@ -73,7 +75,7 @@ export default function PolicyDetail() {
   const [logsLoading, setLogsLoading] = useState(true)
   // Sections that failed to load, shown as a banner so an empty list is never mistaken for "no data" (FF-17).
   const [loadIssues, setLoadIssues] = useState<string[]>([])
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<FormError | null>(null)
   const [renewing, setRenewing] = useState(false)
   const [changeKind, setChangeKind] = useState<ChangeKind | null>(null)
   const [followUpOpen, setFollowUpOpen] = useState(false)
@@ -128,7 +130,7 @@ export default function PolicyDetail() {
       })
       .catch((err: unknown) => {
         if (cancelled || errorStatus(err) === 401) return
-        setLoadedFor({ id, error: errorMessage(err, "Detail polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setLoadedFor({ id, error: errorInfo(err, "Detail polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
 
     getCoverages(id)
@@ -155,7 +157,7 @@ export default function PolicyDetail() {
       setPolicy((p) => p ? { ...p, renewal_status: "renewed" } : p)
       loadLogs()
     } catch (err: unknown) {
-      setActionError(errorMessage(err, "Gagal menandai polis sebagai diperbarui"))
+      setActionError(errorInfo(err, "Gagal menandai polis sebagai diperbarui"))
     }
     setRenewing(false)
   }
@@ -191,7 +193,7 @@ export default function PolicyDetail() {
   if (error || !policy) {
     return shell(
       <Flex p="32px" flexDir="column" gap="16px">
-        <Text color="#DC2626" fontSize="15px">{error ?? "Data polis tidak ditemukan"}</Text>
+        {error ? <ErrorAlert status="error" message={error.message} requestId={error.requestId} /> : <Text color="#DC2626" fontSize="15px">Data polis tidak ditemukan</Text>}
         <Button w="max-content" variant="outline" gap="8px" onClick={() => router.push("/agentra/policies")}>
           <LuArrowLeft size={12} /> Kembali ke Daftar Polis
         </Button>

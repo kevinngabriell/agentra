@@ -11,7 +11,9 @@ import {
   LuChevronLeft, LuChevronRight, LuFileStack, LuTrendingUp, LuTriangleAlert, LuSearch, LuX,
   LuShip, LuPlane, LuDownload, LuUpload,
 } from "react-icons/lu"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
+import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { daysUntilLocal, fmtDateID, getInitials, fmtIDR, fmtNumberID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import {
@@ -120,14 +122,14 @@ export default function Policies() {
   const [statusFilter, setStatusFilter]     = useState<ApiRenewalStatus | "">("")
 
   // Tagged with the query it answers: `loading` is derived and stale responses are ignored.
-  const [result, setResult]     = useState<{ key: string; policies: ApiPolicy[]; total: number; error: string | null } | null>(null)
+  const [result, setResult]     = useState<{ key: string; policies: ApiPolicy[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey] = useState(0)
 
   const [exportOpen, setExportOpen]           = useState(false)
   const [exportMonth, setExportMonth]         = useState("")
   const [exportApplyFilters, setExportApplyFilters] = useState(true)
   const [exporting, setExporting]             = useState(false)
-  const [exportError, setExportError]         = useState<string | null>(null)
+  const [exportError, setExportError]         = useState<FormError | null>(null)
 
   async function handleExport() {
     setExporting(true)
@@ -142,7 +144,8 @@ export default function Policies() {
       saveBlob(blob, filename)
       setExportOpen(false)
     } catch (err: unknown) {
-      setExportError(errorStatus(err) === 404 ? "Tidak ada polis yang cocok untuk diekspor" : errorMessage(err, "Data belum bisa diunduh. Silakan coba lagi, atau hubungi kami lewat tombol Butuh Bantuan."))
+      const info = errorInfo(err, "Data belum bisa diunduh. Silakan coba lagi, atau hubungi kami lewat tombol Butuh Bantuan.")
+      setExportError(errorStatus(err) === 404 ? { message: "Tidak ada polis yang cocok untuk diekspor", requestId: info.requestId } : info)
     } finally {
       setExporting(false)
     }
@@ -176,7 +179,7 @@ export default function Policies() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key, policies: [], total: 0, error: errorMessage(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key, policies: [], total: 0, error: errorInfo(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => controller.abort()
   }, [page, debouncedSearch, productFilter, statusFilter, retryKey, router])
@@ -320,7 +323,7 @@ export default function Policies() {
                     <Table.Row>
                       <Table.Cell colSpan={7} px="20px" py="40px" textAlign="center">
                         <Flex flexDir="column" align="center" gap="10px">
-                          <Text color="#DC2626" fontSize="15px">{error}</Text>
+                          <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
                           <Button size="sm" variant="outline" borderColor="#E2E8F0" onClick={() => setRetryKey((k) => k + 1)}>
                             Coba Lagi
                           </Button>
@@ -513,9 +516,7 @@ export default function Policies() {
                   </Checkbox.Root>
                 </Flex>
 
-                {exportError && (
-                  <Text fontSize="14px" color="#DC2626">{exportError}</Text>
-                )}
+                {exportError && <ErrorAlert status="error" message={exportError.message} requestId={exportError.requestId} />}
               </Flex>
             </Dialog.Body>
 

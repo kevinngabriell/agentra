@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { createCustomer } from "@/lib/api/customers"
 import { convertProspect, type ApiProspect } from "@/lib/api/prospects"
 import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
@@ -33,7 +33,7 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
     const [picPhone, setPicPhone] = useState(formatLocalPhone(prospect.phone ?? prospect.whatsapp))
     const [picWhatsapp, setPicWhatsapp] = useState(formatLocalPhone(prospect.whatsapp ?? prospect.phone))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
         const phone = prospect.phone ?? prospect.whatsapp ?? ""
@@ -41,14 +41,14 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
         let customerId = existing?.customer_id ?? ""
 
         if (mode === "existing") {
-            if (!customerId) { setError("Pilih nasabah"); return }
+            if (!customerId) { setError({ message: "Pilih nasabah" }); return }
         } else if (mode === "individual") {
-            if (!/^\d{16}$/.test(nik)) { setError("NIK harus 16 digit"); return }
+            if (!/^\d{16}$/.test(nik)) { setError({ message: "NIK harus 16 digit" }); return }
         } else {
-            if (!npwp.trim()) { setError("NPWP perusahaan wajib diisi"); return }
-            if (!picName.trim()) { setError("Nama PIC wajib diisi"); return }
-            if (!toApiPhone(picPhone)) { setError("Telepon PIC wajib diisi"); return }
-            if (!toApiPhone(picWhatsapp)) { setError("WhatsApp PIC wajib diisi"); return }
+            if (!npwp.trim()) { setError({ message: "NPWP perusahaan wajib diisi" }); return }
+            if (!picName.trim()) { setError({ message: "Nama PIC wajib diisi" }); return }
+            if (!toApiPhone(picPhone)) { setError({ message: "Telepon PIC wajib diisi" }); return }
+            if (!toApiPhone(picWhatsapp)) { setError({ message: "WhatsApp PIC wajib diisi" }); return }
         }
 
         setSaving(true); setError(null)
@@ -69,7 +69,7 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
             }
             onConverted(await convertProspect(prospect.prospect_id, customerId))
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengonversi prospek"))
+            setError(errorInfo(err, "Gagal mengonversi prospek"))
             setSaving(false)
         }
     }

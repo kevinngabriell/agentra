@@ -3,7 +3,9 @@
 import { useState } from "react"
 import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Table, Text } from "@chakra-ui/react"
 import { LuArchive, LuArchiveRestore, LuDownload, LuEye, LuFileText, LuImage, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     DOCUMENT_TYPE_LABELS, archiveDocument, deleteDocument, unarchiveDocument,
     type ApiDocument,
@@ -40,7 +42,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
     const [pending, setPending]   = useState<Pending>(null)
     const [reason, setReason]     = useState("")
     const [busy, setBusy]         = useState(false)
-    const [rowError, setRowError] = useState<string | null>(null)
+    const [rowError, setRowError] = useState<FormError | null>(null)
 
     async function run(action: () => Promise<unknown>) {
         setBusy(true)
@@ -50,7 +52,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
             setPending(null)
             onChanged()
         } catch (err) {
-            setRowError(errorMessage(err, "Aksi gagal. Coba lagi."))
+            setRowError(errorInfo(err, "Aksi gagal. Coba lagi."))
         } finally {
             setBusy(false)
         }
@@ -73,8 +75,8 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
     return (
         <>
             {rowError && !pending && (
-                <Box px="20px" py="10px" bg="#FEF2F2" borderBottom="1px solid" borderColor="#FECACA">
-                    <Text color="#DC2626" fontSize="13px">{rowError}</Text>
+                <Box px="20px" py="10px">
+                    <ErrorAlert status="error" message={rowError.message} requestId={rowError.requestId} />
                 </Box>
             )}
             <Table.ScrollArea>
@@ -149,7 +151,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                             <LuEye size={14} />
                                         </IconButton>
                                         <IconButton size="xs" variant="ghost" color="#64748B" aria-label="Unduh dokumen" title="Unduh"
-                                            onClick={() => downloadDocument(d).catch((err) => setRowError(errorMessage(err, "Gagal mengunduh dokumen")))}>
+                                            onClick={() => downloadDocument(d).catch((err) => setRowError(errorInfo(err, "Gagal mengunduh dokumen")))}>
                                             <LuDownload size={14} />
                                         </IconButton>
                                         {archived ? (
@@ -198,7 +200,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder="Alasan (opsional)"
                                         maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
                                 )}
-                                {rowError && <Text color="#DC2626" fontSize="13px">{rowError}</Text>}
+                                {rowError && <ErrorAlert status="error" message={rowError.message} requestId={rowError.requestId} />}
                             </Flex>
                         </Dialog.Body>
                         <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

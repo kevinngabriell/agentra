@@ -5,7 +5,8 @@ import { useEffect, useState } from "react"
 import { LuDownload, LuPrinter } from "react-icons/lu"
 import { exportReport, getReport, type Report, type ReportColumn, type ReportKey } from "@/lib/api/reports"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
+import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, fmtNumberID, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
@@ -67,7 +68,7 @@ export function ReportView({ def }: { def: ReportDef }) {
   const [groupBy, setGroupBy] = useState(def.groupBy?.[0]?.value ?? "")
   const [insurers, setInsurers] = useState<ApiInsurer[]>([])
   const [exporting, setExporting] = useState(false)
-  const [result, setResult]   = useState<{ id: string; report: Report | null; error: string | null } | null>(null)
+  const [result, setResult]   = useState<{ id: string; report: Report | null; error: { message: string; requestId?: string } | null } | null>(null)
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null)
   const [group, setGroup] = useState<{ customerId: string; id: string | null; name: string | null } | null>(null)
   const [wholeGroup, setWholeGroup] = useState(false)
@@ -104,7 +105,7 @@ export function ReportView({ def }: { def: ReportDef }) {
       .then((report) => setResult({ id: requestId, report, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
-        setResult({ id: requestId, report: null, error: errorMessage(err, "Data laporan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ id: requestId, report: null, error: errorInfo(err, "Data laporan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => ctrl.abort()
   }, [def.key, requestId, needsCustomer])
@@ -119,7 +120,7 @@ export function ReportView({ def }: { def: ReportDef }) {
       const { blob, filename } = await exportReport(def.key, params)
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setResult((p) => ({ id: requestId, report: p?.report ?? null, error: errorMessage(err, "Gagal mengekspor laporan") }))
+      setResult((p) => ({ id: requestId, report: p?.report ?? null, error: errorInfo(err, "Gagal mengekspor laporan") }))
     } finally {
       setExporting(false)
     }
@@ -191,11 +192,7 @@ export function ReportView({ def }: { def: ReportDef }) {
         </Flex>
       </Flex>
 
-      {error && (
-        <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-          <Text color="#DC2626" fontSize="15px">{error}</Text>
-        </Box>
-      )}
+      {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
       {needsCustomer ? <Text color="#64748B" fontSize="15px">Pilih nasabah untuk melihat rekening korannya.</Text>
         : loading ? <Skeleton h="240px" borderRadius="12px" /> : report && (

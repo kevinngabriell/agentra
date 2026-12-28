@@ -1,7 +1,9 @@
 "use client"
 
 import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type ApiCustomerStatus, type ApiCustomerType } from "@/lib/api/customers";
-import { ApiError, errorMessage, errorStatus, saveBlob } from "@/lib/api/client";
+import { ApiError, errorInfo, errorStatus, saveBlob } from "@/lib/api/client";
+import type { FormError } from "@/components/ui/form-dialog";
+import { ErrorAlert } from "@/components/ui/error-alert";
 import { getInitials, maskId, maskPhone, maskEmail } from "@/lib/format";
 import {
   Avatar,
@@ -117,13 +119,13 @@ export default function Customer() {
 
   // Result of the last list request, tagged with the query it answered: `loading` is
   // derived from it, so a slow response for an old query can never overwrite a newer one.
-  const [result, setResult] = useState<{ key: string; customers: ApiCustomer[]; total: number; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; customers: ApiCustomer[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey]           = useState(0)
   const [customerToDelete, setCustomerToDelete] = useState<ApiCustomer | null>(null)
   const [deleting, setDeleting]                 = useState(false)
-  const [deleteErrorMsg, setDeleteErrorMsg]     = useState<string>("")
+  const [deleteErrorMsg, setDeleteErrorMsg]     = useState<FormError | null>(null)
   const [exporting, setExporting]               = useState(false)
-  const [exportErrorMsg, setExportErrorMsg]     = useState<string>("")
+  const [exportErrorMsg, setExportErrorMsg]     = useState<FormError | null>(null)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -156,7 +158,7 @@ export default function Customer() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key, customers: [], total: 0, error: errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key, customers: [], total: 0, error: errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => controller.abort()
   }, [debouncedQuery, filterType, filterStatus, page, retryKey, router])
@@ -169,7 +171,7 @@ export default function Customer() {
   async function handleDelete() {
     if (!customerToDelete) return
     setDeleting(true)
-    setDeleteErrorMsg("")
+    setDeleteErrorMsg(null)
     try {
       await deleteCustomer(customerToDelete.customer_id)
       setCustomerToDelete(null)
@@ -178,14 +180,15 @@ export default function Customer() {
       else setRetryKey((k) => k + 1)
     } catch (err: unknown) {
       // Decide by status, not by matching backend text (FF-41): 409 / a constraint error means the customer is still in use.
-      const raw: string = (err instanceof ApiError ? err.detail : undefined) ?? errorMessage(err, "")
+      const info = errorInfo(err, "")
+      const raw: string = (err instanceof ApiError ? err.detail : undefined) ?? info.message
       const inUse = errorStatus(err) === 409 || /foreign key|constraint|referenced/i.test(raw)
       const friendly = inUse
         ? "Nasabah tidak dapat dihapus karena masih memiliki polis atau data terkait. Hapus polis nasabah terlebih dahulu."
         : errorStatus(err) !== undefined && errorStatus(err)! >= 500 || /sql|mysqli/i.test(raw)
           ? "Gagal menghapus nasabah. Coba lagi nanti."
           : raw || "Gagal menghapus nasabah. Coba lagi."
-      setDeleteErrorMsg(friendly)
+      setDeleteErrorMsg({ message: friendly, requestId: info.requestId })
     } finally {
       setDeleting(false)
     }
@@ -193,7 +196,7 @@ export default function Customer() {
 
   async function handleExport() {
     setExporting(true)
-    setExportErrorMsg("")
+    setExportErrorMsg(null)
     try {
       const { blob, filename } = await exportCustomers({
         params: debouncedQuery || undefined,
@@ -202,7 +205,7 @@ export default function Customer() {
       })
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setExportErrorMsg(errorStatus(err) === 404 ? "Tidak ada nasabah yang cocok untuk diekspor" : errorMessage(err, "Gagal mengekspor data nasabah"))
+      setExportErrorMsg(errorStatus(err) === 404 ? { message: "Tidak ada nasabah yang cocok untuk diekspor" } : errorInfo(err, "Gagal mengekspor data nasabah"))
     } finally {
       setExporting(false)
     }
@@ -389,9 +392,9 @@ export default function Customer() {
             </Flex>
 
             {exportErrorMsg && (
-              <Flex px="20px" py="10px" bg="#FEF2F2" borderBottom="1px solid" borderColor="#FECACA">
-                <Text fontSize="14px" color="#DC2626">{exportErrorMsg}</Text>
-              </Flex>
+              <Box px="20px" py="10px">
+                <ErrorAlert status="error" message={exportErrorMsg.message} requestId={exportErrorMsg.requestId} />
+              </Box>
             )}
 
             {/* Empty state — inside the card, no table rendered */}
@@ -437,7 +440,7 @@ export default function Customer() {
                   <Table.Row>
                     <Table.Cell colSpan={5} px="20px" py="40px" textAlign="center">
                       <Flex flexDir="column" align="center" gap="10px">
-                        <Text color="#DC2626" fontSize="15px">{error}</Text>
+                        <Box maxW="520px" w="100%"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
                         <Button size="sm" variant="outline" borderColor="#E2E8F0" onClick={() => setRetryKey((k) => k + 1)}>
                           Coba Lagi
                         </Button>
@@ -503,7 +506,7 @@ export default function Customer() {
                         <IconButton
                           size="sm" variant="ghost" aria-label="Hapus nasabah"
                           color="#64748B" _hover={{ bg: "#FEF2F2", color: "#DC2626" }}
-                          onClick={() => { setDeleteErrorMsg(""); setCustomerToDelete(c) }}
+                          onClick={() => { setDeleteErrorMsg(null); setCustomerToDelete(c) }}
                         >
                           <LuTrash2 size={14} />
                         </IconButton>
@@ -563,7 +566,7 @@ export default function Customer() {
       {/* Delete confirmation dialog */}
       <Dialog.Root
         open={customerToDelete !== null}
-        onOpenChange={(d) => { if (!d.open && !deleting) { setCustomerToDelete(null); setDeleteErrorMsg("") } }}
+        onOpenChange={(d) => { if (!d.open && !deleting) { setCustomerToDelete(null); setDeleteErrorMsg(null) } }}
       >
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
@@ -584,14 +587,9 @@ export default function Customer() {
               </Text>
 
               {deleteErrorMsg && (
-                <Flex
-                  mt="14px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA"
-                  borderRadius="8px" px="12px" py="10px"
-                >
-                  <Text fontSize="14px" color="#DC2626" lineHeight="1.5">
-                    {deleteErrorMsg}
-                  </Text>
-                </Flex>
+                <Box mt="14px">
+                  <ErrorAlert status="error" message={deleteErrorMsg.message} requestId={deleteErrorMsg.requestId} />
+                </Box>
               )}
             </Dialog.Body>
 
@@ -601,7 +599,7 @@ export default function Customer() {
                 fontSize="15px" borderRadius="8px"
                 _hover={{ bg: "#F1F5F9" }}
                 disabled={deleting}
-                onClick={() => { setCustomerToDelete(null); setDeleteErrorMsg("") }}
+                onClick={() => { setCustomerToDelete(null); setDeleteErrorMsg(null) }}
               >
                 Batal
               </Button>

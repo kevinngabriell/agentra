@@ -4,7 +4,9 @@ import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuCheck, LuFileCheck, LuPencil, LuPrinter, LuSend, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
     PLACEMENT_STATUS_COLORS, PLACEMENT_STATUS_LABELS, QUOTE_TRANSITIONS, acceptQuote, changeQuoteStatus, deleteQuote, getQuote, updateOptionPlacement,
     type ApiQuoteDetail, type PlacementStatus, type QuoteOption,
@@ -46,7 +48,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
     const router = useRouter()
     const [quote, setQuote] = useState<ApiQuoteDetail | null>(null)
     const [prospect, setProspect] = useState<ApiProspect | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [busy, setBusy] = useState(false)
     const [dialog, setDialog] = useState<"edit" | "convert" | null>(null)
 
@@ -59,7 +61,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                 setQuote(q)
                 setProspect(p)
             })
-            .catch((err: unknown) => { if (!cancelled) setError(errorMessage(err, "Data penawaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (!cancelled) setError(errorInfo(err, "Data penawaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [id, router])
 
@@ -69,14 +71,14 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
             const next = await action()
             if (next) setQuote(next)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
         } finally { setBusy(false) }
     }
 
     function sendWhatsApp() {
         if (!quote) return
         const base = quote.prospect_whatsapp ? whatsappUrl(quote.prospect_whatsapp) : null
-        if (!base) { setError("Prospek belum punya nomor WhatsApp"); return }
+        if (!base) { setError({ message: "Prospek belum punya nomor WhatsApp" }); return }
         // Opened synchronously so the browser does not block it as a popup.
         window.open(`${base}?text=${encodeURIComponent(quoteMessageText(quote, productCatalog.label(quote.product_type)))}`, "_blank", "noopener,noreferrer")
         if (quote.status === "draft") run(() => changeQuoteStatus(id, "sent"))
@@ -86,7 +88,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
         if (!quote) return
         if (!(await confirm({ title: `Hapus penawaran ${quote.quote_number}?`, confirmLabel: "Hapus", danger: true }))) return
         try { await deleteQuote(id); router.replace(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`) }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     function startPolicy() {
@@ -95,7 +97,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
         router.push(`/agentra/policies/new?customer_id=${encodeURIComponent(prospect.customer_id)}&quote_id=${encodeURIComponent(quote.quote_id)}`)
     }
 
-    if (error && !quote) return <Text p="24px" color="#DC2626">{error}</Text>
+    if (error && !quote) return <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
     if (!quote) return <Box p="24px"><Skeleton h="400px" maxW="960px" mx="auto" /></Box>
 
     const editable = quote.status === "draft" || quote.status === "sent"
@@ -131,7 +133,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                     {quote.status !== "accepted" && <Button size="sm" variant="ghost" color="#DC2626" aria-label="Hapus penawaran" onClick={remove}><LuTrash2 size={14} /></Button>}
                 </Flex>
             </Flex>
-            {error && <Text maxW="960px" mx="auto" mb="8px" color="#DC2626" fontSize="14px" role="alert" css={{ "@media print": { display: "none" } }}>{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
             <Box maxW="960px" mx="auto" bg="white" p={{ base: "20px", md: "40px" }} borderRadius="8px" border="1px solid" borderColor="#E2E8F0" color="#1C2833">
                 <Flex justify="space-between" align="flex-start" mb="24px" gap="12px" flexWrap="wrap">

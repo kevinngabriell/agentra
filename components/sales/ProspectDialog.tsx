@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react"
 import { Input, Textarea } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import {
     PROSPECT_SOURCE_LABELS, PROSPECT_TYPE_LABELS, createProspect, updateProspect,
     type ApiProspect, type ProspectPayload, type ProspectSource, type ProspectType,
 } from "@/lib/api/prospects"
 import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
@@ -42,7 +42,7 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
     const [form, setForm] = useState<Form>(() => initial(type, editing))
     const [agents, setAgents] = useState<ApiSubAgent[]>([])
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<Form>) => setForm(f => ({ ...f, ...p }))
     const isCompetitor = form.type === "competitor_policy"
 
@@ -51,8 +51,8 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
     }, [])
 
     async function submit() {
-        if (!form.name.trim()) { setError("Nama wajib diisi"); return }
-        if (isCompetitor && !form.c_expiry) { setError("Tanggal berakhir polis wajib diisi"); return }
+        if (!form.name.trim()) { setError({ message: "Nama wajib diisi" }); return }
+        if (isCompetitor && !form.c_expiry) { setError({ message: "Tanggal berakhir polis wajib diisi" }); return }
         const text = (v: string) => v.trim() || null
         const body: ProspectPayload = {
             name: form.name.trim(), contact_name: text(form.contact_name), phone: text(toApiPhone(form.phone)), whatsapp: text(toApiPhone(form.whatsapp)),
@@ -71,7 +71,7 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
                 : await createProspect({ ...body, prospect_type: form.type })
             onSaved(saved)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             setSaving(false)
         }
     }

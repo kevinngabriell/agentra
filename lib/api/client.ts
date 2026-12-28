@@ -25,6 +25,11 @@ export function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback
 }
 
+/** Message plus the API `request_id` (when there is one), for error surfaces that show an ID to quote to support. */
+export function errorInfo(err: unknown, fallback: string): { message: string; requestId?: string } {
+  return { message: errorMessage(err, fallback), requestId: err instanceof ApiError ? err.requestId : undefined }
+}
+
 const SESSION_EXPIRED = "Sesi berakhir. Silakan login kembali."
 
 /**

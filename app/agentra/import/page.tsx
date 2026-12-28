@@ -8,7 +8,9 @@ import {
   downloadImportTemplate, getPolicyImportJob, previewImport, runImport, startPolicyImportJob,
   type ImportKind, type ImportPreviewResult, type ImportResult, type PolicyImportJob,
 } from "@/lib/api/imports"
-import { errorMessage, saveBlob } from "@/lib/api/client"
+import { errorInfo, saveBlob } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtFileSize, fmtIDR } from "@/lib/format"
 
 const KINDS: { key: ImportKind; label: string; hint: string; next: string; nextLabel: string }[] = [
@@ -40,7 +42,7 @@ function ImportData() {
   const [preview, setPreview]   = useState<ImportPreviewResult | null>(null)
   const [result, setResult]     = useState<ImportResult | null>(null)
   const [busy, setBusy]         = useState<"preview" | "import" | "template" | null>(null)
-  const [error, setError]       = useState<string | null>(null)
+  const [error, setError]       = useState<FormError | null>(null)
   // Policy import runs as a background job: jobId is polled until the job is done or failed.
   const [jobId, setJobId]       = useState<string | null>(null)
   const [job, setJob]           = useState<PolicyImportJob | null>(null)
@@ -66,7 +68,7 @@ function ImportData() {
       const { blob, filename } = await downloadImportTemplate(kind, format)
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Gagal mengunduh template"))
+      setError(errorInfo(err, "Gagal mengunduh template"))
     } finally {
       setBusy(null)
     }
@@ -81,8 +83,8 @@ function ImportData() {
     setResult(null)
     setError(null)
     setJob(null)
-    if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setError("Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)."); return }
-    if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError("File terlalu besar. Maksimal 10 MB."); return }
+    if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setError({ message: "Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)." }); return }
+    if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError({ message: "File terlalu besar. Maksimal 10 MB." }); return }
     setFile(f)
     if (!f) return
     setBusy("preview")
@@ -90,7 +92,7 @@ function ImportData() {
       const p = await previewImport(kind, f)
       if (pickId.current === id) setPreview(p)
     } catch (err: unknown) {
-      if (pickId.current === id) setError(errorMessage(err, "Gagal memeriksa file"))
+      if (pickId.current === id) setError(errorInfo(err, "Gagal memeriksa file"))
     } finally {
       if (pickId.current === id) setBusy(null)
     }
@@ -121,7 +123,7 @@ function ImportData() {
         timer = setTimeout(poll, JOB_POLL_MS)
       } catch (err: unknown) {
         if (cancelled) return
-        setError(errorMessage(err, "Gagal mengambil status import"))
+        setError(errorInfo(err, "Gagal mengambil status import"))
         setJob(null)
         setJobId(null)
       }
@@ -148,7 +150,7 @@ function ImportData() {
         })
         setJobId(started.job_id)
       } catch (err: unknown) {
-        setError(errorMessage(err, "Gagal memulai import"))
+        setError(errorInfo(err, "Gagal memulai import"))
       } finally {
         setBusy(null)
       }
@@ -158,7 +160,7 @@ function ImportData() {
       setResult(await runImport(kind, file))
       setPreview(null)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Pemindahan data gagal"))
+      setError(errorInfo(err, "Pemindahan data gagal"))
     } finally {
       setBusy(null)
     }
@@ -228,11 +230,7 @@ function ImportData() {
             </Flex>
           </Box>
 
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>
-            </Box>
-          )}
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
           {/* Step 3: preview */}
           {preview && (

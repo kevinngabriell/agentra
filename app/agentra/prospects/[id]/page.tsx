@@ -4,7 +4,9 @@ import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Grid, Skeleton, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuFileText, LuPencil, LuPlus, LuTrash2, LuUserCheck } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
     LOST_REASON_LABELS, PROSPECT_SOURCE_LABELS, PROSPECT_STAGE_LABELS, PROSPECT_TYPE_LABELS, changeProspectStage, deleteProspect, getProspect,
     type ApiProspect, type ProspectStage,
@@ -38,7 +40,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
     const router = useRouter()
     const [prospect, setProspect] = useState<ApiProspect | null>(null)
     const [quotes, setQuotes] = useState<ApiQuote[]>([])
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<"edit" | "quote" | "lost" | "convert" | null>(null)
     const [busy, setBusy] = useState(false)
 
@@ -50,7 +52,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
                 setProspect(p)
                 setQuotes(q.data ?? [])
             })
-            .catch((err: unknown) => { if (!cancelled) setError(errorMessage(err, "Data prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (!cancelled) setError(errorInfo(err, "Data prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [id, router])
 
@@ -58,7 +60,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
         if (!prospect || stage === prospect.stage) return
         setBusy(true)
         try { setProspect(await changeProspectStage(id, { stage })) }
-        catch (err) { setError(errorMessage(err, "Gagal mengubah tahap")) }
+        catch (err) { setError(errorInfo(err, "Gagal mengubah tahap")) }
         finally { setBusy(false) }
     }
 
@@ -66,7 +68,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
         if (!prospect) return
         if (!(await confirm({ title: `Hapus ${prospect.name}?`, confirmLabel: "Hapus", message: "Semua penawaran prospek ini ikut terhapus.", danger: true }))) return
         try { await deleteProspect(id); router.replace("/agentra/prospects") }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     const closed = prospect?.stage === "won" || prospect?.stage === "lost"
@@ -82,7 +84,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
                         <LuArrowLeft size={14} /> Semua prospek
                     </Button>
 
-                    {error && <Text color="#DC2626" fontSize="14px" role="alert">{error}</Text>}
+                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                     {!prospect && !error && <Skeleton h="200px" borderRadius="12px" />}
 
                     {prospect && (

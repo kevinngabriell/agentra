@@ -5,7 +5,9 @@ import Link from "next/link"
 import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { updatePaymentStatus } from "@/lib/api/policies"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getPolicyPayments, payInstallment, savePolicyPayments,
@@ -24,7 +26,7 @@ export interface PaymentsPanelProps {
 }
 
 function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children }: {
-    title: string; saving: boolean; error: string | null; submitLabel: string
+    title: string; saving: boolean; error: FormError | null; submitLabel: string
     onClose: () => void; onSubmit: () => void; children: ReactNode
 }) {
     const { open: shown } = useOpenOnMount()
@@ -40,7 +42,7 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
                             {children}
-                            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -71,7 +73,7 @@ type DialogState =
 /** "Pembayaran Premi" card: due date, payment record (date + transfer reference), instalment schedule, invoice and reminder. */
 export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProps) {
     const [data, setData] = useState<PolicyPayments | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<DialogState>(null)
 
     // Only the latest request may set state, so a slow answer for a previous policy can't overwrite this one (FF-16).
@@ -80,7 +82,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
         const reqId = ++latest.current
         getPolicyPayments(policy.id)
             .then((d) => { if (latest.current === reqId) { setData(d); setError(null) } })
-            .catch((err: unknown) => { if (latest.current === reqId) setError(errorMessage(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (latest.current === reqId) setError(errorInfo(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
     }, [policy.id])
 
     useEffect(() => { load() }, [load])
@@ -134,7 +136,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                 </Flex>
             </Flex>
 
-            {error && <Text px="24px" pb="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="24px" pb="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
             {!error && !data && <Box px="24px" pb="20px"><Skeleton h="56px" borderRadius="8px" /></Box>}
 
             {data && (
@@ -238,7 +240,7 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
     const [date, setDate] = useState(localISODate())
     const [reference, setReference] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
         setSaving(true)
@@ -249,7 +251,7 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
             else await updatePaymentStatus(policyId, "paid", details)
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal mencatat pembayaran"))
+            setError(errorInfo(err, "Gagal mencatat pembayaran"))
             setSaving(false)
         }
     }
@@ -270,7 +272,7 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
 function DueDateDialog({ policyId, current, onClose, onDone }: { policyId: string; current: string; onClose: () => void; onDone: () => void }) {
     const [date, setDate] = useState(current)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit(value: string | null) {
         setSaving(true)
@@ -279,7 +281,7 @@ function DueDateDialog({ policyId, current, onClose, onDone }: { policyId: strin
             await savePolicyPayments(policyId, { payment_due_date: value })
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal menyimpan jatuh tempo"))
+            setError(errorInfo(err, "Gagal menyimpan jatuh tempo"))
             setSaving(false)
         }
     }
@@ -304,7 +306,7 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         existing.length ? existing : [{ due_date: firstDue, amount: "" }, { due_date: "", amount: "" }],
     )
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const sum = rows.reduce((acc, r) => acc + (Number(r.amount) || 0), 0)
 
     function splitEvenly() {
@@ -318,11 +320,11 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
 
     async function submit(clear: boolean) {
         if (!clear) {
-            if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError("Isi tanggal dan jumlah setiap cicilan"); return }
+            if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError({ message: "Isi tanggal dan jumlah setiap cicilan" }); return }
             // Whole rupiah: compare rounded amounts, so a share like 1.000.000 / 3 does not fail on a rounding unit (FF-44).
-            if (Math.round(sum) !== Math.round(total)) { setError(`Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`); return }
+            if (Math.round(sum) !== Math.round(total)) { setError({ message: `Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}` }); return }
             for (let i = 1; i < rows.length; i++) {
-                if (rows[i].due_date < rows[i - 1].due_date) { setError(`Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}`); return }
+                if (rows[i].due_date < rows[i - 1].due_date) { setError({ message: `Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}` }); return }
             }
         }
         setSaving(true)
@@ -333,7 +335,7 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
             })
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal menyimpan jadwal cicilan"))
+            setError(errorInfo(err, "Gagal menyimpan jadwal cicilan"))
             setSaving(false)
         }
     }

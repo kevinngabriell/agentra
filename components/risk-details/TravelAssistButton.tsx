@@ -5,6 +5,8 @@ import { Button, Text } from "@chakra-ui/react"
 import { FaWhatsapp } from "react-icons/fa"
 import { getRiskDetails, type PolicyRiskDetails } from "@/lib/api/risk-details"
 import { whatsappUrl, fmtNumberID } from "@/lib/format"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 
 /**
  * Travel: sends the traveller(s) the insurer's 24-hour assistance number, certificate numbers and cover
@@ -16,7 +18,7 @@ export function TravelAssistButton({ policyNumber, policyId, insurerName, assist
     whatsapp: string | null | undefined; coverageStart: string; coverageEnd: string
 }) {
     const [risk, setRisk] = useState<PolicyRiskDetails | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const base = whatsapp ? whatsappUrl(whatsapp) : null
 
     useEffect(() => {
@@ -27,7 +29,7 @@ export function TravelAssistButton({ policyNumber, policyId, insurerName, assist
 
     function send() {
         setError(null)
-        if (!base) { setError("Nasabah belum punya nomor WhatsApp"); return }
+        if (!base) { setError({ message: "Nasabah belum punya nomor WhatsApp" }); return }
         const travellers = (risk?.members ?? []).filter((m) => m.member_role === "traveller")
             .map((m) => `- ${m.full_name}${m.certificate_number ? ` (sertifikat ${m.certificate_number})` : ""}`)
         const d = risk?.details
@@ -45,7 +47,7 @@ export function TravelAssistButton({ policyNumber, policyId, insurerName, assist
                 <FaWhatsapp color="#25D366" size={14} /> Kirim info darurat sebelum berangkat
             </Button>
             {!assistancePhone && <Text fontSize="13px" color="#B45309">Nomor darurat 24 jam penanggung belum diisi (Pengaturan → Asuransi).</Text>}
-            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} />}
         </>
     )
 }

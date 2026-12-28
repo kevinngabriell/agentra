@@ -1,6 +1,6 @@
 "use client"
 
-import { Alert, Box, Button, Card, Field, Flex, Input, Text, chakra } from "@chakra-ui/react"
+import { Box, Button, Card, Field, Flex, Input, Text, chakra } from "@chakra-ui/react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import NextLink from "next/link"
 import { useRouter } from "next/navigation"
@@ -8,6 +8,8 @@ import { FiCheck, FiCheckCircle, FiCopy, FiMessageCircle } from "react-icons/fi"
 import { Header } from "@/components/Header"
 import { OtpPinInput } from "@/components/auth/OtpPinInput"
 import { RegistrationStepper } from "@/components/auth/RegistrationStepper"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { errorInfo } from "@/lib/api/client"
 import { ResendVerification, VerifyAccount } from "@/lib/auth/auth"
 import type { ApiBankTransfer } from "@/lib/api/subscription"
 import { formatPlanPrice } from "@/lib/plans/plans"
@@ -38,7 +40,7 @@ export default function VerifyAccountPage() {
     const [loading, setLoading] = useState(false)
     const [resending, setResending] = useState(false)
     const [cooldown, setCooldown] = useState(0)
-    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string } | null>(null)
+    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
     const [emailError, setEmailError] = useState<string | undefined>()
     const [otpError, setOtpError] = useState<string | undefined>()
     // Kode ditolak server: kotak OTP ditandai merah sampai pengguna mengubah isinya.
@@ -97,7 +99,7 @@ export default function VerifyAccountPage() {
             setLoading(false)
         } catch (err: unknown) {
             setCodeRejected(true)
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Verifikasi gagal. Silakan coba lagi." })
+            setAlert({ status: "error", ...errorInfo(err, "Verifikasi gagal. Silakan coba lagi.") })
             setLoading(false)
         }
     }
@@ -115,7 +117,7 @@ export default function VerifyAccountPage() {
             setAlert({ status: "success", message: "Jika akun ini menunggu verifikasi, kode baru telah dikirim ke WhatsApp Anda." })
             setCooldown(RESEND_COOLDOWN_SECONDS)
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim ulang kode." })
+            setAlert({ status: "error", ...errorInfo(err, "Gagal mengirim ulang kode.") })
         } finally {
             setResending(false)
         }
@@ -131,12 +133,7 @@ export default function VerifyAccountPage() {
                     <RegistrationStepper currentStep={isPaymentStep ? STEP_PAYMENT : STEP_VERIFY} />
 
                     {alert && (
-                        <Alert.Root status={alert.status} mb="20px" borderRadius="8px" w="100%"
-                            backgroundColor={alert.status === "error" ? "#FEE2E2" : "#DCFCE7"}
-                            color={alert.status === "error" ? "#991B1B" : "#166534"}>
-                            <Alert.Indicator />
-                            <Alert.Description fontSize="14px">{alert.message}</Alert.Description>
-                        </Alert.Root>
+                        <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                     )}
 
                     <Card.Root boxShadow="sm" border="1px solid" borderColor="#E5E7EB">

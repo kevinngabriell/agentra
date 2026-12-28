@@ -5,7 +5,9 @@ import { Box, Button, Dialog, Flex, Input, Text } from "@chakra-ui/react"
 import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { directUpdatePolicy, updatePolicy, type ApiCoverageItem, type ApiPolicyDetail } from "@/lib/api/policies"
 import { CALC_METHOD_LABELS, changeFields, newChange, validateChange, type ChangeKind, type EndorsementCalcMethod } from "@/lib/api/policy-change"
 import { groupDigits } from "@/lib/format"
@@ -77,7 +79,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
     // Untouched until the first item edit, so items that finish loading after the dialog opened still show.
     const [draft, setDraft] = useState<DraftItem[] | null>(null)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     const items = draft ?? coverages.map(toDraft)
     const ops = draftOps(items)
@@ -102,7 +104,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
             : form.risk_postal_code && !/^\d{5}$/.test(form.risk_postal_code) ? "Kode pos lokasi risiko harus 5 digit angka"
             : Boolean(form.risk_latitude) !== Boolean(form.risk_longitude) ? "Latitude dan longitude lokasi risiko harus diisi bersamaan"
             : validateChange(change)
-        if (problem) { setError(problem); return }
+        if (problem) { setError({ message: problem }); return }
 
         const data = {
             // Only sent when it changed: the backend never re-derives commission_rate from a new prefix.
@@ -141,8 +143,8 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
         } catch (err: unknown) {
             setError(
                 correction && errorStatus(err) === 409
-                    ? "Nomor polis sudah digunakan polis lain di perusahaan ini"
-                    : errorMessage(err, correction ? "Gagal menyimpan koreksi" : "Gagal menyimpan endosemen"),
+                    ? { ...errorInfo(err, ""), message: "Nomor polis sudah digunakan polis lain di perusahaan ini" }
+                    : errorInfo(err, correction ? "Gagal menyimpan koreksi" : "Gagal menyimpan endosemen"),
             )
         } finally {
             setSaving(false)
@@ -320,7 +322,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                                 </Flex>
                             </Box>
 
-                            {error && <Text fontSize="15px" color="#DC2626" role="alert">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
 

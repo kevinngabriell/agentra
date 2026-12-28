@@ -2,7 +2,7 @@
 
 import { Field, Flex, Input, InputGroup } from "@chakra-ui/react"
 import { useState } from "react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { formatLocalPhone, localPhoneDigits, toApiPhone } from "@/lib/format"
 import { updateProfile, type UserProfile } from "@/lib/api/user"
 import { FormDialog } from "@/components/ui/form-dialog"
@@ -54,7 +54,7 @@ function ProfileDialog({ user, onClose, onSaved }: { user: UserProfile; onClose:
   const [currentPassword, setCurrentPassword] = useState("")
   const [errors, setErrors]         = useState<{ name?: string; phone?: string; password?: string }>({})
   const [saving, setSaving]         = useState(false)
-  const [error, setError]           = useState<string | null>(null)
+  const [error, setError]           = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed]         = useState(false)
   // Changing the phone number (the reset-password channel) requires the current password (AC-09).
   const phoneChanged = localPhoneDigits(phone) !== localPhoneDigits(formatLocalPhone(user.phone_number))
@@ -87,7 +87,7 @@ function ProfileDialog({ user, onClose, onSaved }: { user: UserProfile; onClose:
       onSaved(updated ?? { ...user, first_name: name, phone_number: apiPhone })
       setClosed(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Profil belum bisa disimpan"))
+      setError(errorInfo(err, "Profil belum bisa disimpan"))
       setSaving(false)
     }
   }

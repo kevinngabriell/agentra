@@ -5,7 +5,8 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Box, Button, Checkbox, Dialog, Flex, Input, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuFileUp } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     RENEWAL_LOST_REASON_LABELS, RENEWAL_STAGE_FLOW, RENEWAL_STAGE_LABELS, changeRenewalStage, getRenewalWorkflow, updateRenewalWorkflow,
     type RenewalStage, type RenewalWorkflow,
@@ -68,9 +69,9 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     const router = useRouter()
     const [data, setData]       = useState<RenewalWorkflow | null>(null)
     const [form, setForm]       = useState<Form | null>(null)
-    const [loadError, setLoadError] = useState<string | null>(null)
+    const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
     const [busy, setBusy]       = useState(false)
-    const [error, setError]     = useState<string | null>(null)
+    const [error, setError]     = useState<{ message: string; requestId?: string } | null>(null)
     const [declining, setDeclining] = useState(false)
     const [issuing, setIssuing] = useState(false)
     const [issued, setIssued]   = useState<RenewPolicyResult | null>(null)
@@ -88,7 +89,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
         let cancelled = false
         getRenewalWorkflow(policyId)
             .then((d) => { if (!cancelled) { setData(d); setForm(toForm(d)) } })
-            .catch((err) => { if (!cancelled) setLoadError(errorMessage(err, "Data alur perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err) => { if (!cancelled) setLoadError(errorInfo(err, "Data alur perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [policyId])
 
@@ -102,7 +103,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
         if (!form) return null
         const digits = (s: string) => (s === "" ? null : Number(s))
         const rate = form.rate.trim() === "" ? null : Number(form.rate.replace(",", "."))
-        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setError("Komisi harus antara 0 dan 100"); return null }
+        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setError({ message: "Komisi harus antara 0 dan 100" }); return null }
         setBusy(true); setError(null)
         try {
             const d = await updateRenewalWorkflow(policyId, {
@@ -117,7 +118,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
             apply(d)
             return d
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             return null
         } finally {
             setBusy(false)
@@ -131,7 +132,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
         try {
             apply(await changeRenewalStage(policyId, { stage }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengubah tahap"))
+            setError(errorInfo(err, "Gagal mengubah tahap"))
         } finally {
             setBusy(false)
         }
@@ -169,7 +170,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                         </Dialog.Header>
 
                         <Dialog.Body px="24px" py="16px">
-                            {loadError && <Text color="#DC2626" fontSize="15px">{loadError}</Text>}
+                            {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
                             {!data && !loadError && <Flex flexDir="column" gap="10px"><Skeleton h="32px" /><Skeleton h="160px" /></Flex>}
 
                             {data && form && p && (
@@ -307,7 +308,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                                             value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
                                     </Flex>
 
-                                    {error && <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>}
+                                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
                                     {/* Actions */}
                                     {(editable || reopenable) && (

@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuBuilding2, LuCalendarRange, LuCheck, LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     PARTY_TYPE_LABELS, clearYears, deleteParty, generateYears, getParties, getYears, saveParty, updateYear,
     type PartyType, type PolicyParty, type PolicyYear, type YearsResponse,
 } from "@/lib/api/schedules"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -21,10 +22,10 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
         qq: editing?.qq_in_name ?? true, notify: editing?.notify_renewal ?? true, proof: editing?.proof_sent_date ?? "", notes: editing?.notes ?? "",
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.name.trim()) { setError("Isi nama bank / leasing"); return }
+        if (!f.name.trim()) { setError({ message: "Isi nama bank / leasing" }); return }
         setSaving(true); setError(null)
         try {
             await saveParty(policyId, editing?.party_id ?? null, {
@@ -33,7 +34,7 @@ function PartyDialog({ policyId, editing, onClose, onSaved }: { policyId: string
                 proof_sent_date: f.proof || null, notes: f.notes.trim() || null,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? `Ubah ${editing.name}` : "Tambah bank / leasing / loss payee"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -66,7 +67,7 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
     const [years, setYears] = useState("3")
     const [dep, setDep] = useState("10")
     const [busy, setBusy] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const { confirm, dialog } = useConfirm()
     const load = useCallback(() => {
         getYears(policyId).then(setData).catch(() => setData({ items: [], total_premium: 0, unpaid_premium: 0 }))
@@ -76,20 +77,20 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
     async function generate() {
         setBusy(true); setError(null)
         try { setData(await generateYears(policyId, Number(years) || 2, Number(dep.replace(",", ".")) || 0)) }
-        catch (err) { setError(errorMessage(err, "Gagal membuat jadwal")) } finally { setBusy(false) }
+        catch (err) { setError(errorInfo(err, "Gagal membuat jadwal")) } finally { setBusy(false) }
     }
     async function pay(y: PolicyYear) {
-        try { setData(await updateYear(policyId, y.year_id, { paid_date: y.is_paid ? null : localISODate() })) } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        try { setData(await updateYear(policyId, y.year_id, { paid_date: y.is_paid ? null : localISODate() })) } catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function clear() {
         if (!(await confirm({ title: "Hapus jadwal multi-tahun?", message: "Tahun yang sudah dibayar tetap tersimpan.", danger: true, confirmLabel: "Hapus" }))) return
-        try { setData(await clearYears(policyId)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { setData(await clearYears(policyId)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     return (
         <Box mt="18px" pt="16px" borderTop="1px solid" borderColor="#E2E8F0">
             <Flex align="center" gap="8px" mb="8px"><LuCalendarRange size={15} color="#0D1B3E" /><Text fontSize="14px" fontWeight="semibold" color="#1C2833">Jadwal Multi-Tahun</Text></Flex>
-            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="40px" /> : data.items.length === 0 ? (
                 <Flex flexDir="column" gap="8px">
                     <Text fontSize="13px" color="#64748B">Untuk polis jangka panjang (KPR / leasing 2–5 tahun): premi per tahun dengan nilai pertanggungan yang menyusut.</Text>
@@ -129,21 +130,21 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
 /** "Bank, Leasing & Multi-Tahun": interested parties (printed as QQ, renewal proof tracking) and the long-term schedule. */
 export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: string; cancelled: boolean; onChanged?: () => void }) {
     const [data, setData] = useState<{ items: PolicyParty[]; qq_name: string } | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<{ editing: PolicyParty | null } | null>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
     const load = useCallback(() => {
-        getParties(policyId).then(setData).catch((err) => setError(errorMessage(err, "Data bank / leasing belum bisa dimuat.")))
+        getParties(policyId).then(setData).catch((err) => setError(errorInfo(err, "Data bank / leasing belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load(); onChanged?.() }
 
     async function markSent(p: PolicyParty) {
-        try { await saveParty(policyId, p.party_id, { proof_sent_date: localISODate() }); saved() } catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        try { await saveParty(policyId, p.party_id, { proof_sent_date: localISODate() }); saved() } catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function remove(p: PolicyParty) {
         if (!(await confirm({ title: `Hapus ${p.name}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteParty(policyId, p.party_id); saved() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { await deleteParty(policyId, p.party_id); saved() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     return (
@@ -152,7 +153,7 @@ export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: str
                 <Flex align="center" gap="8px"><LuBuilding2 size={16} color="#0D1B3E" /><Text color="#1C2833" fontSize="15px" fontWeight="semibold">Bank, Leasing & Multi-Tahun</Text></Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Pihak</Button>}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="40px" /> : (
                 <>
                     {data.items.length === 0

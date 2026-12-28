@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react"
 import { Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     CLAIM_CHANNEL_LABELS, CLAIM_STATUS_LABELS, CLAIM_TRANSITIONS, addClaimEvent, changeClaimStatus, updateClaim,
     type ApiClaim, type ApiClaimFollowUpChannel, type ApiClaimStatus, type ChangeClaimStatusPayload, type UpdateClaimPayload,
@@ -13,7 +15,7 @@ import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput, Required } from "./fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
 function Shell({ title, subtitle, saving, error, submitLabel, onClose, onSubmit, children }: {
-    title: string; subtitle?: string; saving: boolean; error: string | null; submitLabel: string
+    title: string; subtitle?: string; saving: boolean; error: FormError | null; submitLabel: string
     onClose: () => void; onSubmit: () => void; children: ReactNode
 }) {
     const { open: shown } = useOpenOnMount()
@@ -32,7 +34,7 @@ function Shell({ title, subtitle, saving, error, submitLabel, onClose, onSubmit,
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="14px">
                             {children}
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -59,7 +61,7 @@ function Field({ label, required, children }: { label: string; required?: boolea
 /** Runs `action`, then closes; shared save/err handling for the three dialogs. */
 function useSubmit(onClose: () => void) {
     const [saving, setSaving] = useState(false)
-    const [error, setError]   = useState<string | null>(null)
+    const [error, setError]   = useState<FormError | null>(null)
     async function run(fallback: string, action: () => Promise<unknown>) {
         setSaving(true)
         setError(null)
@@ -67,7 +69,7 @@ function useSubmit(onClose: () => void) {
             await action()
             onClose()
         } catch (err) {
-            setError(errorMessage(err, fallback))
+            setError(errorInfo(err, fallback))
         } finally {
             setSaving(false)
         }
@@ -101,20 +103,20 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
             payload.surveyor_name = surveyor.trim() || undefined
             payload.survey_date = surveyDate || undefined
         } else if (target === "approved") {
-            if (!Number(approved)) { setError("Jumlah disetujui wajib diisi."); return }
+            if (!Number(approved)) { setError({ message: "Jumlah disetujui wajib diisi." }); return }
             payload.approved_amount = Number(approved)
             payload.deductible = deductible ? Number(deductible) : 0
         } else if (target === "rejected") {
-            if (!reason.trim()) { setError("Alasan penolakan wajib diisi."); return }
+            if (!reason.trim()) { setError({ message: "Alasan penolakan wajib diisi." }); return }
             payload.rejection_reason = reason.trim()
         } else if (target === "withdrawn" || target === "appeal") {
-            if (!note.trim()) { setError(target === "withdrawn" ? "Alasan pencabutan wajib diisi." : "Dasar banding wajib diisi."); return }
+            if (!note.trim()) { setError({ message: target === "withdrawn" ? "Alasan pencabutan wajib diisi." : "Dasar banding wajib diisi." }); return }
         } else if (target === "paid") {
-            if (!settlement) { setError("Jumlah dibayar wajib diisi."); return }
+            if (!settlement) { setError({ message: "Jumlah dibayar wajib diisi." }); return }
             if (claim.approved_amount !== null && Number(settlement) > claim.approved_amount) {
-                setError(`Jumlah dibayar tidak boleh melebihi jumlah disetujui (${fmtIDR(claim.approved_amount)}).`); return
+                setError({ message: `Jumlah dibayar tidak boleh melebihi jumlah disetujui (${fmtIDR(claim.approved_amount)}).` }); return
             }
-            if (!paymentDate) { setError("Tanggal pembayaran wajib diisi."); return }
+            if (!paymentDate) { setError({ message: "Tanggal pembayaran wajib diisi." }); return }
             payload.settlement_amount = Number(settlement)
             payload.payment_date = paymentDate
         }
@@ -206,7 +208,7 @@ export function ClaimFollowUpDialog({ claim, onClose, onChanged }: { claim: ApiC
     const { saving, error, setError, run } = useSubmit(onClose)
 
     function submit() {
-        if (!text.trim()) { setError("Isi catatan wajib diisi."); return }
+        if (!text.trim()) { setError({ message: "Isi catatan wajib diisi." }); return }
         run("Gagal menyimpan follow-up", async () => {
             await addClaimEvent(claim.claim_id, {
                 event_type: kind, description: text.trim(),
@@ -255,9 +257,9 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
     const { saving, error, setError, run } = useSubmit(onClose)
 
     function submit() {
-        if (!cause.trim()) { setError("Penyebab kerugian wajib diisi."); return }
+        if (!cause.trim()) { setError({ message: "Penyebab kerugian wajib diisi." }); return }
         if (dateOfLoss < claim.coverage_start || dateOfLoss > claim.coverage_end) {
-            setError(`Tanggal kejadian harus dalam masa pertanggungan (${claim.coverage_start} s/d ${claim.coverage_end}).`); return
+            setError({ message: `Tanggal kejadian harus dalam masa pertanggungan (${claim.coverage_start} s/d ${claim.coverage_end}).` }); return
         }
         const payload: UpdateClaimPayload = {
             date_of_loss: dateOfLoss, cause: cause.trim(), loss_location: location.trim(), description: description.trim(),

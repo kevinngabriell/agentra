@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react"
 import { Box, Button, Dialog, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getCustomers, getCustomerPolicies, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
 import {
     DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, uploadDocument,
@@ -45,22 +47,22 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
     const [year, setYear]                 = useState("")
     const [notes, setNotes]               = useState("")
     const [saving, setSaving]             = useState(false)
-    const [error, setError]               = useState<string | null>(null)
+    const [error, setError]               = useState<FormError | null>(null)
     const inputRef = useRef<HTMLInputElement>(null)
 
     function pickFile(f: File | undefined) {
         if (!f) return
-        if (f.size > DOCUMENT_MAX_BYTES) { setError("File terlalu besar. Maksimal 10MB."); return }
+        if (f.size > DOCUMENT_MAX_BYTES) { setError({ message: "File terlalu besar. Maksimal 10MB." }); return }
         setError(null)
         setFile(f)
     }
 
     async function handleSubmit() {
-        if (!file) { setError("Pilih file yang akan diunggah."); return }
-        if (!policy && !claim && !pickedCustomer) { setError("Pilih nasabah pemilik dokumen."); return }
+        if (!file) { setError({ message: "Pilih file yang akan diunggah." }); return }
+        if (!policy && !claim && !pickedCustomer) { setError({ message: "Pilih nasabah pemilik dokumen." }); return }
         const yearNum = year ? Number(year) : undefined
         if (yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > new Date().getFullYear() + 5)) {
-            setError("Tahun tidak valid."); return
+            setError({ message: "Tahun tidak valid." }); return
         }
         setSaving(true)
         setError(null)
@@ -79,7 +81,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
             onUploaded(doc)
             onClose()
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengunggah dokumen"))
+            setError(errorInfo(err, "Gagal mengunggah dokumen"))
         } finally {
             setSaving(false)
         }
@@ -175,7 +177,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     value={notes} onChange={(e) => setNotes(e.target.value)} />
                             </Flex>
 
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

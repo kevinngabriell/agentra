@@ -4,7 +4,8 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Button, Dialog, Flex, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { updatePolicy } from "@/lib/api/policies"
 import { getSubAgent } from "@/lib/api/sub-agents"
 import { SubAgentSelect, subAgentLabel } from "./SubAgentSelect"
@@ -22,7 +23,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
     const [open, setOpen] = useState(false)
     const [value, setValue] = useState(current)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
 
     useEffect(() => {
         if (!current) return
@@ -40,7 +41,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
             await onChanged()
             setOpen(false)
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengubah sub-agen"))
+            setError(errorInfo(err, "Gagal mengubah sub-agen"))
         } finally {
             setSaving(false)
         }
@@ -77,7 +78,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
                                     <Text color="#64748B" fontSize="13px">
                                         Komisi polis yang masih berstatus pending akan dihitung ulang dengan bagi hasil sub-agen yang baru.
                                     </Text>
-                                    {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                                 </Flex>
                             </Dialog.Body>
                             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

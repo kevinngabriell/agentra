@@ -3,14 +3,16 @@
 import { useState } from "react"
 import { Box, Button, Dialog, Flex, Input, Text } from "@chakra-ui/react"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { deletePolicy, type ApiPolicyDetail } from "@/lib/api/policies"
 
 /** Permanent delete. The policy number has to be typed to enable it (FF-12). Render conditionally. */
 export function DeletePolicyDialog({ policy, onClose, onDeleted }: { policy: ApiPolicyDetail; onClose: () => void; onDeleted: () => void }) {
   const { open, close } = useOpenOnMount()
   const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<FormError | null>(null)
   const [deleteConfirmText, setDeleteConfirmText] = useState("")
 
   async function submit() {
@@ -20,7 +22,7 @@ export function DeletePolicyDialog({ policy, onClose, onDeleted }: { policy: Api
       await deletePolicy(policy.policy_id)
       onDeleted()
     } catch (err: unknown) {
-      setDeleteError(errorMessage(err, "Gagal menghapus polis"))
+      setDeleteError(errorInfo(err, "Gagal menghapus polis"))
       setDeleting(false)
     }
   }
@@ -58,7 +60,7 @@ export function DeletePolicyDialog({ policy, onClose, onDeleted }: { policy: Api
                   autoComplete="off" disabled={deleting}
                 />
               </Box>
-              {deleteError && <Text fontSize="13px" color="#DC2626">{deleteError}</Text>}
+              {deleteError && <ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} />}
             </Flex>
           </Dialog.Body>
           <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

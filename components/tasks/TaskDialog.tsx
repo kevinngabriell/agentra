@@ -3,9 +3,9 @@
 import { useState } from "react"
 import { Input, Textarea } from "@chakra-ui/react"
 import { createTask, updateTask, type ApiTask, type TaskInput } from "@/lib/api/tasks"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { localISODate } from "@/lib/format"
-import { FormDialog, FormField } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, Required } from "@/components/claims/fields"
 
 export interface TaskLink {
@@ -27,11 +27,11 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
     const [due, setDue]     = useState(task?.due_date ?? localISODate())
     const [notes, setNotes] = useState(task?.notes ?? "")
     const [saving, setSaving] = useState(false)
-    const [error, setError]   = useState<string | null>(null)
+    const [error, setError]   = useState<FormError | null>(null)
 
     async function submit() {
-        if (!title.trim()) { setError("Judul tugas wajib diisi"); return }
-        if (!due) { setError("Tanggal jatuh tempo wajib diisi"); return }
+        if (!title.trim()) { setError({ message: "Judul tugas wajib diisi" }); return }
+        if (!due) { setError({ message: "Tanggal jatuh tempo wajib diisi" }); return }
         const data: TaskInput = {
             title: title.trim(), due_date: due, notes: notes.trim(),
             customer_id: task?.customer_id ?? link?.customer_id ?? null,
@@ -45,7 +45,7 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
             else await createTask(data)
             onSaved()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal menyimpan tugas"))
+            setError(errorInfo(err, "Gagal menyimpan tugas"))
             setSaving(false)
         }
     }

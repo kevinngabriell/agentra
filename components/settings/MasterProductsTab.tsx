@@ -4,7 +4,8 @@ import { Box, Button, Dialog, Field, Flex, Input, Skeleton, Switch, Table, Text 
 import { useEffect, useState } from "react"
 import { LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
 import { invalidateProductOptions } from "@/lib/hooks/useProductOptions"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import {
   getMasterProducts,
@@ -121,18 +122,18 @@ export function MasterProductsTab() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   // Shown inside the confirm dialog: a failure in the tab behind the overlay went unseen (FF-07).
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [feedback, setFeedback]     = useState<{ type: "success" | "error"; msg: string } | null>(null)
+  const [deleteError, setDeleteError] = useState<{ message: string; requestId?: string } | null>(null)
+  const [feedback, setFeedback]     = useState<{ type: "success" | "error"; msg: string; requestId?: string } | null>(null)
   const [addErrors, setAddErrors]   = useState<ProductFormErrors>({})
   const [editErrors, setEditErrors] = useState<ProductFormErrors>({})
-  const [addError, setAddError]     = useState<string | null>(null)
-  const [editError, setEditError]   = useState<string | null>(null)
+  const [addError, setAddError]     = useState<{ message: string; requestId?: string } | null>(null)
+  const [editError, setEditError]   = useState<{ message: string; requestId?: string } | null>(null)
 
   useEffect(() => {
     getProductTypes().then(setProductTypes).catch(() => {})
     getMasterProducts()
       .then(setProducts)
-      .catch((err: unknown) => setFeedback({ type: "error", msg: errorMessage(err, "Daftar produk belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }))
+      .catch((err: unknown) => { const e = errorInfo(err, "Daftar produk belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."); setFeedback({ type: "error", msg: e.message, requestId: e.requestId }) })
       .finally(() => setLoading(false))
   }, [])
 
@@ -168,7 +169,7 @@ export function MasterProductsTab() {
       setAddOpen(false)
       setFeedback({ type: "success", msg: `${addForm.product_name} berhasil ditambahkan.` })
     } catch (err: unknown) {
-      setAddError(errorMessage(err, "Produk belum bisa ditambahkan"))
+      setAddError(errorInfo(err, "Produk belum bisa ditambahkan"))
     } finally {
       setAdding(false)
     }
@@ -221,7 +222,7 @@ export function MasterProductsTab() {
       invalidateProductOptions()
       setEditTarget(null)
     } catch (err: unknown) {
-      setEditError(errorMessage(err, "Belum bisa disimpan"))
+      setEditError(errorInfo(err, "Belum bisa disimpan"))
     } finally {
       setSaving(false)
     }
@@ -235,7 +236,7 @@ export function MasterProductsTab() {
       invalidateProductOptions()
     } catch (err: unknown) {
       setProducts((prev) => prev.map((prod) => prod.product_id === p.product_id ? { ...prod, is_active: p.is_active } : prod))
-      setFeedback({ type: "error", msg: errorMessage(err, "Status belum bisa diubah") })
+      const e = errorInfo(err, "Status belum bisa diubah"); setFeedback({ type: "error", msg: e.message, requestId: e.requestId })
     }
   }
 
@@ -248,7 +249,7 @@ export function MasterProductsTab() {
       setProducts((prev) => prev.filter((p) => p.product_id !== productId))
       setConfirmDeleteId(null)
     } catch (err: unknown) {
-      setDeleteError(errorMessage(err, "Produk belum bisa dihapus"))
+      setDeleteError(errorInfo(err, "Produk belum bisa dihapus"))
     } finally {
       setDeletingId(null)
     }
@@ -270,7 +271,7 @@ export function MasterProductsTab() {
         </Button>
       </Flex>
 
-      {feedback && <Toast type={feedback.type} message={feedback.msg} />}
+      {feedback && <Toast type={feedback.type} message={feedback.msg} requestId={feedback.requestId} />}
 
       {/* Product table */}
       {loading
@@ -343,7 +344,7 @@ export function MasterProductsTab() {
             </Dialog.Header>
             <Dialog.Body py="20px">
               <Text fontSize="15px" color="#1F2937">Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapus <b>{products.find((p) => p.product_id === confirmDeleteId)?.product_name ?? "produk ini"}</b>?</Text>
-              {deleteError && <Text mt="12px" fontSize="15px" fontWeight="semibold" color="#B91C1C" role="alert">{deleteError}</Text>}
+              {deleteError && <Box mt="12px"><ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} /></Box>}
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">
               <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => { setConfirmDeleteId(null); setDeleteError(null) }}>Batal</Button>
@@ -366,7 +367,7 @@ export function MasterProductsTab() {
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
                 <ProductFormFields form={addForm} errors={addErrors} types={productTypes} onChange={setAddForm} />
-                {addError && <Toast type="error" message={addError} />}
+                {addError && <Toast type="error" message={addError.message} requestId={addError.requestId} />}
               </Flex>
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">
@@ -392,7 +393,7 @@ export function MasterProductsTab() {
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
                 <ProductFormFields form={editForm} errors={editErrors} types={productTypes} onChange={setEditForm} />
-                {editError && <Toast type="error" message={editError} />}
+                {editError && <Toast type="error" message={editError.message} requestId={editError.requestId} />}
               </Flex>
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">

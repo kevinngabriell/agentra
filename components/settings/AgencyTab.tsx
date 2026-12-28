@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Field, Flex, Input, Skeleton, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { Field, Flex, Input, Skeleton } from "@chakra-ui/react"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getAgencyProfile, updateAgencyProfile, type AgencyProfile } from "@/lib/api/user"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
@@ -36,17 +37,17 @@ const SECTIONS: { id: "identity" | "bank"; title: string; description: string; f
 
 export function AgencyTab() {
   const [profile, setProfile] = useState<AgencyProfile | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
   const [editing, setEditing] = useState<(typeof SECTIONS)[number]["id"] | null>(null)
   const [notice, setNotice]   = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
   useEffect(() => {
     getAgencyProfile()
       .then(setProfile)
-      .catch((err: unknown) => setLoadError(errorMessage(err, "Data agensi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+      .catch((err: unknown) => setLoadError(errorInfo(err, "Data agensi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
   }, [])
 
-  if (loadError) return <Text color="#DC2626" fontSize="15px">{loadError}</Text>
+  if (loadError) return <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />
   if (!profile) return <Skeleton h="320px" borderRadius="12px" />
 
   const active = SECTIONS.find((s) => s.id === editing)
@@ -94,7 +95,7 @@ function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
   const [form, setForm] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((f) => [f.key, profile[f.key] ?? ""])))
   const [saving, setSaving] = useState(false)
-  const [error, setError]   = useState<string | null>(null)
+  const [error, setError]   = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed] = useState(false)
 
   async function save() {
@@ -105,7 +106,7 @@ function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
       onSaved(updated)
       setClosed(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Profil agensi belum bisa disimpan"))
+      setError(errorInfo(err, "Profil agensi belum bisa disimpan"))
       setSaving(false)
     }
   }

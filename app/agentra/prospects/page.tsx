@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation"
 import { PageSkeleton } from "@/components/layout"
 import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuChevronLeft, LuChevronRight, LuPlus, LuSearch, LuTarget, LuTrendingUp, LuUsers, LuX } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
     PROSPECT_STAGE_LABELS, PROSPECT_STAGES, getProspectSummary, getProspects,
     type ApiProspect, type ProspectSummary, type ProspectType,
@@ -63,7 +65,7 @@ export default function ProspectsPage() {
     const router = useRouter()
     const [checked, setChecked] = useState(false)
     const [summary, setSummary] = useState<ProspectSummary | null>(null)
-    const [summaryError, setSummaryError] = useState<string | null>(null)
+    const [summaryError, setSummaryError] = useState<FormError | null>(null)
     const [reloadKey, setReloadKey] = useState(0)
     const [tab, setTab] = useState<ProspectType>("lead")
     const [dialogOpen, setDialogOpen] = useState(false)
@@ -88,12 +90,12 @@ export default function ProspectsPage() {
         let cancelled = false
         getProspectSummary()
             .then((s) => { if (!cancelled) { setSummary(s); setSummaryError(null) } })
-            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorMessage(err, "Data ringkasan prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorInfo(err, "Data ringkasan prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [reloadKey])
 
     const queryKey = [tab, search, stage, product, expiry, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; rows: ApiProspect[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; rows: ApiProspect[]; total: number; error: FormError | null } | null>(null)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -102,7 +104,7 @@ export default function ProspectsPage() {
             expiring_within: expiry ? Number(expiry) : undefined, page, limit: PAGE_SIZE, signal: controller.signal,
         })
             .then((res) => setResult({ key: queryKey, rows: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key: queryKey, rows: [], total: 0, error: errorMessage(err, "Data prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key: queryKey, rows: [], total: 0, error: errorInfo(err, "Data prospek belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [tab, search, stage, product, expiry, page, reloadKey, queryKey])
 
@@ -149,7 +151,7 @@ export default function ProspectsPage() {
                         <StatCard icon={<LuTarget size={18} />} label="Polis Pesaing Sudah Lewat" value={summary ? String(summary.competitor_past_expiry) : null}
                             tone={{ bg: "#FEE2E2", color: "#DC2626" }} />
                     </Flex>
-                    {summaryError && <Text fontSize="14px" color="#DC2626">{summaryError}</Text>}
+                    {summaryError && <ErrorAlert status="error" message={summaryError.message} requestId={summaryError.requestId} />}
 
                     <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
                         <Flex px="20px" pt="12px" gap="6px" borderBottom="1px solid" borderColor="#E2E8F0" role="tablist">
@@ -175,7 +177,7 @@ export default function ProspectsPage() {
                             {isCompetitor && <Box w={{ base: "100%", sm: "200px" }}><SearchSelect value={expiry} onChange={set(setExpiry)} options={EXPIRY_OPTIONS} ariaLabel="Filter tanggal berakhir" /></Box>}
                         </Flex>
 
-                        {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
                         {!error && loading && <Flex flexDir="column" gap="8px" p="20px">{[1, 2, 3, 4].map(i => <Skeleton key={i} h="44px" borderRadius="8px" />)}</Flex>}
 
                         {!error && !loading && rows.length === 0 && (

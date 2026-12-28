@@ -7,6 +7,8 @@ import { type ApiCoverageType, COVERAGE_TYPE_LABELS } from "@/lib/api/policies"
 import { useState, useMemo, type Dispatch, type SetStateAction } from "react"
 import { fmtNumberID, fmtIDR } from "@/lib/format"
 import { uid, INPUT, toIDR, rawIDR, FField, LocalCoverage, EMPTY_COV_FORM } from "./shared"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 
 /** Item pertanggungan drafted with the new policy (saved inline by POST /policies). */
 export function CoverageItemsSection({ items, onChange, totalSumInsured: covTotalSI, totalPremium: covTotalPremium }: {
@@ -18,7 +20,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
   const [covDialogOpen, setCovDialogOpen]   = useState(false)
   const [editingCov, setEditingCov]         = useState<LocalCoverage | null>(null)
   const [covForm, setCovForm]               = useState(EMPTY_COV_FORM)
-  const [covError, setCovError]             = useState<string | null>(null)
+  const [covError, setCovError]             = useState<FormError | null>(null)
   const [deletingCov, setDeletingCov]       = useState<LocalCoverage | null>(null)
 
   const covPreviewPremium = useMemo(() => {
@@ -53,7 +55,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
     const si = rawIDR(covForm.sum_insured)
     const rp = Number(covForm.rate_permille)
     if (!covForm.coverage_type || !si || !rp) {
-      setCovError("Kategori, UP, dan Rate wajib diisi")
+      setCovError({ message: "Kategori, UP, dan Rate wajib diisi" })
       return
     }
     const premium = Math.round(si * rp / 1000)
@@ -277,7 +279,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   </Flex>
                 </Flex>
 
-                {covError && <Text fontSize="13px" color="#DC2626">{covError}</Text>}
+                {covError && <ErrorAlert status="error" message={covError.message} requestId={covError.requestId} />}
 
               </Flex>
             </Dialog.Body>

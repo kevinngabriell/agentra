@@ -5,7 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Badge, Box, Button, Dialog, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, deleteSubAgent, disableSubAgentAccount, getSubAgent, getSubAgentCustomers,
     getSubAgentPerformance, getSubAgentPolicies, getSubAgentSummary, saveSubAgentAccount,
@@ -105,14 +106,14 @@ function MonthlyChart({ perf }: { perf: SubAgentPerformance }) {
 export function SubAgentProfile({ id, self = false }: { id: string; self?: boolean }) {
     const router = useRouter()
     const [agent, setAgent]     = useState<ApiSubAgentDetail | null>(null)
-    const [loadError, setLoadError] = useState<string | null>(null)
+    const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
     const [perf, setPerf]       = useState<SubAgentPerformance | null>(null)
     const [summary, setSummary] = useState<SubAgentSummary | null>(null)
     const [tab, setTab]         = useState<Tab>("customers")
     const [editOpen, setEditOpen] = useState(false)
     const [deleteOpen, setDeleteOpen] = useState(false)
     const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState<string | null>(null)
+    const [deleteError, setDeleteError] = useState<{ message: string; requestId?: string } | null>(null)
     const [accountOpen, setAccountOpen] = useState(false)
     const [disablingAccount, setDisablingAccount] = useState(false)
     const { confirm, dialog: confirmDialog } = useConfirm()
@@ -124,7 +125,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
         const current = () => latest.current === reqId
         getSubAgent(id)
             .then((a) => { if (current()) { setAgent(a); setLoadError(null) } })
-            .catch((err: unknown) => { if (current() && errorStatus(err) !== 401) setLoadError(errorMessage(err, "Gagal memuat sub-agen")) })
+            .catch((err: unknown) => { if (current() && errorStatus(err) !== 401) setLoadError(errorInfo(err, "Gagal memuat sub-agen")) })
         getSubAgentPerformance(id).then((p) => { if (current()) setPerf(p) }).catch(() => { if (current()) setPerf(null) })
         getSubAgentSummary(id).then((m) => { if (current()) setSummary(m) }).catch(() => { if (current()) setSummary(null) })
     }, [id])
@@ -137,7 +138,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
             await deleteSubAgent(id)
             router.push("/agentra/sub-agents")
         } catch (err) {
-            setDeleteError(errorMessage(err, "Gagal menghapus sub-agen"))
+            setDeleteError(errorInfo(err, "Gagal menghapus sub-agen"))
             setDeleting(false)
         }
     }
@@ -156,7 +157,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                         </Link>
                     )}
 
-                    {loadError && <Text fontSize="14px" color="#DC2626">{loadError}</Text>}
+                    {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
                     {!agent && !loadError && <Skeleton h="80px" borderRadius="12px" />}
 
                     {agent && (
@@ -237,7 +238,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                                 onClick={async () => {
                                                     if (!(await confirm({ title: "Nonaktifkan akun login?", message: `${agent.account?.email ?? "Sub-agen ini"} tidak bisa masuk lagi sampai akunnya diaktifkan kembali.`, confirmLabel: "Nonaktifkan", danger: true }))) return
                                                     setDisablingAccount(true)
-                                                    try { setAgent(await disableSubAgentAccount(id)) } catch (err) { setLoadError(errorMessage(err, "Gagal menonaktifkan akun")) }
+                                                    try { setAgent(await disableSubAgentAccount(id)) } catch (err) { setLoadError(errorInfo(err, "Gagal menonaktifkan akun")) }
                                                     finally { setDisablingAccount(false) }
                                                 }}>
                                                 Nonaktifkan
@@ -291,7 +292,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                 <Text color="#475569" fontSize="14px">
                                     Sub-agen yang masih memiliki nasabah atau polis tidak bisa dihapus. Ubah statusnya menjadi Nonaktif agar tidak muncul lagi di pilihan.
                                 </Text>
-                                {deleteError && <Text fontSize="13px" color="#DC2626">{deleteError}</Text>}
+                                {deleteError && <ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} />}
                             </Flex>
                         </Dialog.Body>
                         <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -309,7 +310,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     )
 }
 
-type Loaded<T> = { key: string; data: T[]; pagination: Pagination | null; error: string | null }
+type Loaded<T> = { key: string; data: T[]; pagination: Pagination | null; error: { message: string; requestId?: string } | null }
 
 function CustomersTab({ id, self }: { id: string; self: boolean }) {
     const router = useRouter()
@@ -321,12 +322,12 @@ function CustomersTab({ id, self }: { id: string; self: boolean }) {
         const controller = new AbortController()
         getSubAgentCustomers(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [id, page, key])
 
     if (res?.key !== key) return <Flex p="20px"><Skeleton h="44px" w="100%" borderRadius="8px" /></Flex>
-    if (res.error) return <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{res.error}</Text>
+    if (res.error) return <Box px="20px" py="20px"><ErrorAlert status="error" message={res.error.message} requestId={res.error.requestId} /></Box>
     if (res.data.length === 0) return <Empty text="Belum ada nasabah yang dirujuk sub-agen ini." />
     return (
         <>
@@ -364,12 +365,12 @@ function PoliciesTab({ id, self }: { id: string; self: boolean }) {
         const controller = new AbortController()
         getSubAgentPolicies(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorInfo(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [id, page, key])
 
     if (res?.key !== key) return <Flex p="20px"><Skeleton h="44px" w="100%" borderRadius="8px" /></Flex>
-    if (res.error) return <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{res.error}</Text>
+    if (res.error) return <Box px="20px" py="20px"><ErrorAlert status="error" message={res.error.message} requestId={res.error.requestId} /></Box>
     if (res.data.length === 0) return <Empty text="Belum ada polis yang diterbitkan lewat sub-agen ini." />
     return (
         <>
@@ -439,16 +440,16 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
     const [email, setEmail] = useState(agent.email ?? "")
     const [password, setPassword] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
 
     async function submit() {
-        if (!existing && !email.trim()) { setError("Email wajib diisi."); return }
-        if (password.length < 8) { setError("Password minimal 8 karakter."); return }
+        if (!existing && !email.trim()) { setError({ message: "Email wajib diisi." }); return }
+        if (password.length < 8) { setError({ message: "Password minimal 8 karakter." }); return }
         setSaving(true); setError(null)
         try {
             onSaved(await saveSubAgentAccount(agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan akun"))
+            setError(errorInfo(err, "Gagal menyimpan akun"))
             setSaving(false)
         }
     }
@@ -476,7 +477,7 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                             <Text color="#64748B" fontSize="13px">
                                 Sampaikan password ke sub-agen. Akun ini hanya dapat melihat nasabah, polis, dan komisi milik sub-agen tersebut.
                             </Text>
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

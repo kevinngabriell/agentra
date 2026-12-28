@@ -11,7 +11,8 @@ import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { renewPolicy } from "@/lib/api/policies"
 import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkflowDialog } from "@/components/renewals"
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInitials, localISODate, localMonth, shiftMonth, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -65,20 +66,20 @@ export default function Renewals() {
   const [query, setQuery]   = useState("")
   const [open, setOpen]     = useState<Record<string, boolean>>({ urgent: true, followup: true, done: false })
   // Tagged with the month + filters it answers, so switching quickly can't show stale data.
-  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: string | null; total?: number } | null>(null)
+  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: { message: string; requestId?: string } | null; total?: number } | null>(null)
 
   // Send WhatsApp (RN-003) dialog state
   const [waTarget, setWaTarget]   = useState<ApiRenewal | null>(null)
   const [waMessage, setWaMessage] = useState("")
   const [waSending, setWaSending] = useState(false)
-  const [waError, setWaError]     = useState<string | null>(null)
+  const [waError, setWaError]     = useState<{ message: string; requestId?: string } | null>(null)
   const [waSuccess, setWaSuccess] = useState<string | null>(null)
 
   // Renew policy (6.12) dialog state
   const [renewTarget, setRenewTarget] = useState<ApiRenewal | null>(null)
   const [renewForm, setRenewForm]     = useState({ policy_number: "", coverage_start: "", coverage_end: "" })
   const [renewSaving, setRenewSaving] = useState(false)
-  const [renewError, setRenewError]   = useState<string | null>(null)
+  const [renewError, setRenewError]   = useState<{ message: string; requestId?: string } | null>(null)
 
   // Renewal quote workflow dialog
   const [workflowId, setWorkflowId] = useState<string | null>(null)
@@ -120,7 +121,7 @@ export default function Renewals() {
           : r),
       })
     } catch (err: unknown) {
-      setWaError(errorMessage(err, "Gagal mengirim pesan WhatsApp"))
+      setWaError(errorInfo(err, "Gagal mengirim pesan WhatsApp"))
     } finally {
       setWaSending(false)
     }
@@ -135,11 +136,11 @@ export default function Renewals() {
   async function handleRenew() {
     if (!renewTarget) return
     if (!renewForm.policy_number.trim()) {
-      setRenewError("Nomor polis baru wajib diisi")
+      setRenewError({ message: "Nomor polis baru wajib diisi" })
       return
     }
     if (renewForm.coverage_start && renewForm.coverage_end && renewForm.coverage_end <= renewForm.coverage_start) {
-      setRenewError("Akhir periode harus setelah tanggal mulai")
+      setRenewError({ message: "Akhir periode harus setelah tanggal mulai" })
       return
     }
     setRenewSaving(true)
@@ -158,7 +159,7 @@ export default function Renewals() {
       })
       setRenewTarget(null)
     } catch (err: unknown) {
-      setRenewError(errorMessage(err, "Gagal memperpanjang polis"))
+      setRenewError(errorInfo(err, "Gagal memperpanjang polis"))
     } finally {
       setRenewSaving(false)
     }
@@ -181,7 +182,7 @@ export default function Renewals() {
       })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
-          setResult({ month: requestKey, renewals: [], stats: null, error: errorMessage(err, "Data perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+          setResult({ month: requestKey, renewals: [], stats: null, error: errorInfo(err, "Data perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
         }
       })
     return () => { cancelled = true }
@@ -322,11 +323,7 @@ export default function Renewals() {
           )}
 
           {/* Error */}
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
-          )}
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
           {truncatedTotal && (
             <Text color="#92400E" fontSize="14px" role="status">Menampilkan {renewals.length} dari {truncatedTotal} polis bulan ini. Persempit dengan filter agar tidak ada yang terlewat.</Text>
@@ -496,7 +493,7 @@ export default function Renewals() {
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setWaMessage(e.target.value)}
               />
               {waError && (
-                <Text mt="10px" fontSize="13px" color="#DC2626">{waError}</Text>
+                <Box mt="10px"><ErrorAlert status="error" message={waError.message} requestId={waError.requestId} /></Box>
               )}
               {waSuccess && (
                 <Text mt="10px" fontSize="13px" color="#16A34A">{waSuccess}</Text>
@@ -576,7 +573,7 @@ export default function Renewals() {
               </Flex>
 
               {renewError && (
-                <Text mt="12px" fontSize="13px" color="#DC2626">{renewError}</Text>
+                <Box mt="12px"><ErrorAlert status="error" message={renewError.message} requestId={renewError.requestId} /></Box>
               )}
             </Dialog.Body>
             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

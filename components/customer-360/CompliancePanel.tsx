@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     RISK_RATING_LABELS, SCREENING_STATUS_LABELS, deleteBeneficialOwner, getCompliance, saveBeneficialOwner, updateCompliance,
     type BeneficialOwner, type CustomerCompliance, type RiskRating, type ScreeningStatus,
 } from "@/lib/api/compliance"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -22,7 +23,7 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
         at: data.screened_at ?? localISODate(), lists: data.screening_lists ?? "DTTOT, daftar PEP", note: data.screening_note ?? "",
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
         setSaving(true); setError(null)
@@ -31,7 +32,7 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
                 risk_rating: (f.rating || null) as RiskRating | null, is_pep: f.pep, screening_status: f.status,
                 screened_at: f.status === "not_screened" ? null : f.at || null, screening_lists: f.lists.trim() || null, screening_note: f.note.trim() || null,
             }))
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Profil risiko & screening APU-PPT" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -60,17 +61,17 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
         pct: editing?.ownership_percent != null ? String(editing.ownership_percent) : "", role: editing?.role ?? "", pep: editing?.is_pep ?? false,
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.name.trim()) { setError("Isi nama pemilik manfaat"); return }
+        if (!f.name.trim()) { setError({ message: "Isi nama pemilik manfaat" }); return }
         setSaving(true); setError(null)
         try {
             onSaved(await saveBeneficialOwner(customerId, editing?.owner_id ?? null, {
                 full_name: f.name.trim(), id_number: f.id.trim() || null, nationality: f.nat.trim() || null,
                 ownership_percent: f.pct ? Number(f.pct.replace(",", ".")) : null, role: f.role.trim() || null, is_pep: f.pep,
             }))
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? "Ubah pemilik manfaat" : "Tambah pemilik manfaat"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -93,18 +94,18 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
 /** "Kepatuhan APU-PPT": risk rating, PEP, DTTOT / PEP screening result and beneficial owners, with the EDD flag. */
 export function CompliancePanel({ customerId, isCompany }: { customerId: string; isCompany: boolean }) {
     const [data, setData] = useState<CustomerCompliance | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | "screening" | { owner: BeneficialOwner | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
     const load = useCallback(() => {
-        getCompliance(customerId).then(setData).catch((err) => setError(errorMessage(err, "Data kepatuhan belum bisa dimuat.")))
+        getCompliance(customerId).then(setData).catch((err) => setError(errorInfo(err, "Data kepatuhan belum bisa dimuat.")))
     }, [customerId])
     useEffect(() => { load() }, [load])
     const done = (d: CustomerCompliance) => { setDialog(null); setData(d) }
 
     async function removeOwner(o: BeneficialOwner) {
         if (!(await confirm({ title: `Hapus ${o.full_name}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { setData(await deleteBeneficialOwner(customerId, o.owner_id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { setData(await deleteBeneficialOwner(customerId, o.owner_id)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     return (
@@ -117,7 +118,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
                 </Flex>
                 <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("screening")}><LuPencil size={12} /> Screening & profil risiko</Button>
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="60px" /> : (
                 <Flex flexDir="column" gap="10px">
                     <Flex gap="8px" flexWrap="wrap" fontSize="13px">

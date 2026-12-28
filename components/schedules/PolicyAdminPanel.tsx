@@ -3,11 +3,11 @@
 import { useState } from "react"
 import { Badge, Box, Button, Flex, Grid, Input, Text } from "@chakra-ui/react"
 import { LuGlobe, LuPencil } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { fmtIDR, localISODate, fmtNumberID, fmtDateID } from "@/lib/format"
 import { CURRENCIES, fmtMoneyFC, updatePolicyAdmin, type Currency } from "@/lib/api/schedules"
 import type { ApiPolicyDetail } from "@/lib/api/policies"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
@@ -76,13 +76,13 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
         received: s(policy.policy_doc_received_date), lead: s(policy.renewal_lead_days),
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
     const foreign = f.currency !== "IDR"
     const rateN = Number(f.rate.replace(",", "."))
 
     async function submit() {
-        if (foreign && !(rateN > 0)) { setError("Isi kurs ke rupiah"); return }
+        if (foreign && !(rateN > 0)) { setError({ message: "Isi kurs ke rupiah" }); return }
         setSaving(true); setError(null)
         try {
             await updatePolicyAdmin(policy.policy_id, {
@@ -91,7 +91,7 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
                 policy_doc_received_date: f.received || null, renewal_lead_days: f.lead ? Number(f.lead) : null,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
 
     return (

@@ -9,7 +9,8 @@ import {
     LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuFileText,
     LuFolderOpen, LuSearch, LuUpload, LuUser, LuX,
 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     DOCUMENT_TYPE_LABELS, archiveExpiredDocuments, getDocumentSummary, getDocuments, getKycList,
@@ -110,7 +111,7 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
     const search = useDebounced(query.trim())
 
     const queryKey = [search, type, insurerId, year, status, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; total: number; error: { message: string; requestId?: string } | null } | null>(null)
 
     useEffect(() => {
         const key = [search, type, insurerId, year, status, page, reloadKey].join("|")
@@ -120,7 +121,7 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
             year: year ? Number(year) : "", status, page, limit: PAGE_SIZE, signal: controller.signal,
         })
             .then((res) => setResult({ key, docs: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, docs: [], total: 0, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, docs: [], total: 0, error: errorInfo(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [search, type, insurerId, year, status, page, reloadKey])
 
@@ -159,7 +160,7 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
                 </Button>
             </Flex>
 
-            {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" p="20px">
@@ -199,14 +200,14 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
     const search = useDebounced(query.trim())
 
     const queryKey = [filter, search, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; rows: ApiCustomerKyc[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; rows: ApiCustomerKyc[]; total: number; error: { message: string; requestId?: string } | null } | null>(null)
 
     useEffect(() => {
         const key = [filter, search, page, reloadKey].join("|")
         const controller = new AbortController()
         getKycList({ kyc: filter, params: search, page, limit: PAGE_SIZE, signal: controller.signal })
             .then((res) => setResult({ key, rows: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, rows: [], total: 0, error: errorMessage(err, "Gagal memuat status KYC") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, rows: [], total: 0, error: errorInfo(err, "Gagal memuat status KYC") }) })
         return () => controller.abort()
     }, [filter, search, page, reloadKey])
 
@@ -237,7 +238,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                 </Text>
             </Box>
 
-            {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" p="20px">
@@ -333,7 +334,7 @@ export default function Documents() {
     const [insurers, setInsurers] = useState<ApiInsurer[]>([])
     const [archiving, setArchiving] = useState(false)
     const { confirm, dialog: confirmDialog } = useConfirm()
-    const [notice, setNotice]     = useState<{ ok: boolean; text: string } | null>(null)
+    const [notice, setNotice]     = useState<{ ok: boolean; text: string; requestId?: string } | null>(null)
 
     useEffect(() => {
         let active = true
@@ -350,7 +351,7 @@ export default function Documents() {
         let cancelled = false
         getDocumentSummary()
             .then((s) => { if (!cancelled) setSummary(s) })
-            .catch((err: unknown) => { if (!cancelled) setNotice({ ok: false, text: errorMessage(err, "Data ringkasan dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!cancelled) { const info = errorInfo(err, "Data ringkasan dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."); setNotice({ ok: false, text: info.message, requestId: info.requestId }) } })
         return () => { cancelled = true }
     }, [reloadKey])
 
@@ -366,7 +367,8 @@ export default function Documents() {
             setNotice({ ok: true, text: `${archived} dokumen dari polis yang sudah berakhir dipindahkan ke arsip.` })
             refresh()
         } catch (err) {
-            setNotice({ ok: false, text: errorMessage(err, "Gagal mengarsipkan dokumen") })
+            const info = errorInfo(err, "Gagal mengarsipkan dokumen")
+            setNotice({ ok: false, text: info.message, requestId: info.requestId })
         } finally {
             setArchiving(false)
         }
@@ -404,10 +406,18 @@ export default function Documents() {
                             )} />
                     </Flex>
 
-                    {notice && (
+                    {notice && !notice.ok && (
+                        <Flex align="flex-start" gap="8px">
+                            <Box flex="1" minW={0}>
+                                <ErrorAlert status="error" message={notice.text} requestId={notice.requestId} />
+                            </Box>
+                            <IconButton size="xs" variant="ghost" aria-label="Tutup" color="#64748B" mt="8px" onClick={() => setNotice(null)}><LuX size={14} /></IconButton>
+                        </Flex>
+                    )}
+                    {notice && notice.ok && (
                         <Flex px="14px" py="10px" borderRadius="8px" border="1px solid" justify="space-between" align="center"
-                            bg={notice.ok ? "#F0FDF4" : "#FEF2F2"} borderColor={notice.ok ? "#BBF7D0" : "#FECACA"}>
-                            <Text fontSize="14px" color={notice.ok ? "#16A34A" : "#DC2626"}>{notice.text}</Text>
+                            bg="#F0FDF4" borderColor="#BBF7D0">
+                            <Text fontSize="14px" color="#16A34A">{notice.text}</Text>
                             <IconButton size="xs" variant="ghost" aria-label="Tutup" color="#64748B" onClick={() => setNotice(null)}><LuX size={14} /></IconButton>
                         </Flex>
                     )}

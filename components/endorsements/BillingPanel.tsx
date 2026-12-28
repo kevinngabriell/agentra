@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuBan, LuCheck, LuPlus, LuPrinter, LuReceipt, LuUndo2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     CANCELLATION_METHOD_LABELS, CANCELLATION_REASON_LABELS, ENDORSEMENT_COMMISSION_LABELS, ENDORSEMENT_TYPE_LABELS,
@@ -12,7 +12,8 @@ import {
     type PolicyEndorsement, type PolicyEndorsementsResponse,
 } from "@/lib/api/endorsements"
 import { CALC_METHOD_LABELS, type EndorsementCalcMethod } from "@/lib/api/policy-change"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -48,7 +49,7 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     })
     const [preview, setPreview] = useState<EndorsementPreview | null>(null)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
 
     const body = useCallback(() => ({
@@ -72,11 +73,11 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     }, [body, f.effective, policy.id])
 
     async function submit() {
-        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) { setError(`Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})`); return }
-        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError("Isi nominal premi dari penanggung"); return }
+        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) { setError({ message: `Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})` }); return }
+        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError({ message: "Isi nominal premi dari penanggung" }); return }
         setSaving(true); setError(null)
         try { await addEndorsement(policy.id, body()); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal mencatat endosemen")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal mencatat endosemen")); setSaving(false) }
     }
 
     return (
@@ -138,7 +139,7 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
     const [ref, setRef] = useState(row.settled_reference ?? "")
     const [comm, setComm] = useState(row.commission_status)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
         setSaving(true); setError(null)
@@ -148,7 +149,7 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
                 commission_status: comm,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
 
     return (
@@ -181,7 +182,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     // Preview tagged with the inputs it was computed for, so a stale one is never shown.
     const [previewed, setPreviewed] = useState<{ key: string; data: CancellationPreview | null } | null>(null)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     // The usual method follows from who cancels.
     function pickReason(r: CancellationReason) {
@@ -209,7 +210,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
                 ...(note.trim() ? { note: note.trim() } : {}), ...(number.trim() ? { endorsement_number: number.trim() } : {}),
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal membatalkan polis")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal membatalkan polis")); setSaving(false) }
     }
 
     return (
@@ -249,12 +250,12 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
 /** "Nota & Endosemen": the original debit note, every endorsement note with its commission, and cancellation. */
 export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProps) {
     const [data, setData] = useState<PolicyEndorsementsResponse | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | "add" | "cancel" | { settle: PolicyEndorsement }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        getPolicyEndorsements(policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorMessage(err, "Nota endosemen belum bisa dimuat.")))
+        getPolicyEndorsements(policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorInfo(err, "Nota endosemen belum bisa dimuat.")))
     }, [policy.id])
     useEffect(() => { load() }, [load, refreshKey])
 
@@ -264,7 +265,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     async function voidRow(r: PolicyEndorsement) {
         if (!(await confirm({ title: `Void nota ${r.note_number ?? ""}?`, message: "Nota tidak dihitung lagi di tagihan dan komisi. Pakai bila nota salah dibuat.", danger: true, confirmLabel: "Void" }))) return
         try { await updateEndorsement(policy.id, r.endorsement_id, { is_void: true }); saved() }
-        catch (err) { setError(errorMessage(err, "Gagal membatalkan nota")) }
+        catch (err) { setError(errorInfo(err, "Gagal membatalkan nota")) }
     }
 
     return (
@@ -282,7 +283,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                 )}
             </Flex>
 
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {data?.cancellation && (
                 <Box mb="12px" p="12px" bg="#F1F5F9" borderRadius="8px" fontSize="13px">
                     <Text fontWeight="semibold" color="#1C2833">Polis dibatalkan per {fmtDateID(data.cancellation.date)}</Text>

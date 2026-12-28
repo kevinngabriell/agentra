@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Box, Text, Textarea } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
     TEMPLATE_TYPE_LABELS, getMessageTemplates, previewMessage, sendMessage,
     type MessageTemplate, type MessageTemplateType,
@@ -28,7 +29,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     const [preview, setPreview] = useState<string | null>(null)
     const [saving, setSaving]   = useState(false)
     const [busy, setBusy]       = useState(false)
-    const [error, setError]     = useState<string | null>(null)
+    const [error, setError]     = useState<FormError | null>(null)
     const picked = useRef(false)
 
     useEffect(() => {
@@ -39,7 +40,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
                 const first = usable.find((t) => t.template_type === templateType)
                 if (first && !picked.current) { picked.current = true; setTemplateId(first.template_id); setBody(first.body) }
             })
-            .catch((err) => setError(errorMessage(err, "Template belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+            .catch((err) => setError(errorInfo(err, "Template belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [templateType])
 
     function pickTemplate(id: string) {
@@ -58,27 +59,27 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
     })
 
     async function doPreview() {
-        if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
+        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
         setBusy(true); setError(null)
         try {
             const r = await previewMessage(draft())
             setPreview(r.message)
-            if (!r.has_whatsapp) setError("Nasabah belum punya nomor WhatsApp yang valid.")
+            if (!r.has_whatsapp) setError({ message: "Nasabah belum punya nomor WhatsApp yang valid." })
         } catch (err) {
-            setError(errorMessage(err, "Gagal membuat pratinjau"))
+            setError(errorInfo(err, "Gagal membuat pratinjau"))
         } finally {
             setBusy(false)
         }
     }
 
     async function submit() {
-        if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
+        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
         setSaving(true); setError(null)
         try {
             await sendMessage(draft())
             onSent()
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengirim WhatsApp"))
+            setError(errorInfo(err, "Gagal mengirim WhatsApp"))
             setSaving(false)
         }
     }

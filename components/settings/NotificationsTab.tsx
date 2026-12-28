@@ -2,10 +2,10 @@
 
 import { Box, Field, Flex, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
 import { PhoneInput } from "@/components/ui/phone-input"
-import { FormDialog } from "@/components/ui/form-dialog"
+import { FormDialog, type FormError } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { updateNotificationSettings, getNotificationSettings } from "@/lib/api/user"
 import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
@@ -39,6 +39,7 @@ export function NotificationsTab() {
   // "error": the current settings could not be read. Saving then would overwrite the user's real
   // settings with the defaults, so every edit is blocked until a reload works.
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+  const [loadRequestId, setLoadRequestId] = useState<string | undefined>(undefined)
   const [editing, setEditing] = useState<"wa" | "digest" | "reminder" | null>(null)
   const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
@@ -62,7 +63,11 @@ export function NotificationsTab() {
           renewalTemplate: r.renewal_wa_message_template ?? "",
         })
       })
-      .catch(() => { if (!cancelled) setLoadState("error") })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLoadRequestId(errorInfo(err, "").requestId)
+        setLoadState("error")
+      })
     return () => { cancelled = true }
   }, [])
 
@@ -90,7 +95,7 @@ export function NotificationsTab() {
     <Flex flexDir="column" gap="16px">
       {loadState === "loading" && <Skeleton h="240px" borderRadius="12px" />}
       {loadState === "error" && (
-        <Toast type="error" message="Pengaturan belum bisa dibuka. Muat ulang halaman sebelum mengubah, agar pengaturan lama Anda tidak terhapus." />
+        <Toast type="error" message="Pengaturan belum bisa dibuka. Muat ulang halaman sebelum mengubah, agar pengaturan lama Anda tidak terhapus." requestId={loadRequestId} />
       )}
       {notice && <Toast type={notice.type} message={notice.msg} />}
 
@@ -162,7 +167,7 @@ export function NotificationsTab() {
 /** Shared shell for the three dialogs: runs the save, shows its error, and closes on success. */
 function useSaveDialog(onSave: () => Promise<void>) {
   const [saving, setSaving] = useState(false)
-  const [error, setError]   = useState<string | null>(null)
+  const [error, setError]   = useState<FormError | null>(null)
   const [closed, setClosed] = useState(false)
   async function submit() {
     setSaving(true)
@@ -171,7 +176,7 @@ function useSaveDialog(onSave: () => Promise<void>) {
       await onSave()
       setClosed(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Pengaturan belum bisa disimpan"))
+      setError(errorInfo(err, "Pengaturan belum bisa disimpan"))
       setSaving(false)
     }
   }

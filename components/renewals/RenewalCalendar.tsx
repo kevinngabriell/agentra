@@ -4,8 +4,9 @@ import { Box, Flex, Skeleton, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { getRenewalCalendar, RENEWAL_STAGE_LABELS, type RenewalCalendarItem, type RenewalFilters } from "@/lib/api/renewals"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
 import { fmtIDR, localISODate, monthLabel, fmtDateID } from "@/lib/format"
+import { ErrorAlert } from "@/components/ui/error-alert"
 
 type CalendarStatus = "renewed" | "urgent" | "pending" | "lapsed" | "cancelled"
 
@@ -42,7 +43,7 @@ export function RenewalCalendarLegend() {
 export function RenewalCalendar({ month, filters }: { month: string; filters: RenewalFilters }) {
   const filterKey = JSON.stringify(filters)
   const requestKey = `${month}|${filterKey}`
-  const [result, setResult] = useState<{ key: string; items: RenewalCalendarItem[]; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; items: RenewalCalendarItem[]; error: { message: string; requestId?: string } | null } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,7 +52,7 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
       .then((items) => setResult({ key: requestKey, items, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key: requestKey, items: [], error: errorMessage(err, "Data kalender perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key: requestKey, items: [], error: errorInfo(err, "Data kalender perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => ctrl.abort()
   }, [month, filterKey, requestKey])
@@ -80,7 +81,7 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
         <Text color="#64748B" fontSize="15px">{loading ? "…" : `${items.length} polis`}</Text>
       </Flex>
 
-      {error && <Text color="#DC2626" fontSize="15px" p="16px" role="alert">{error}</Text>}
+      {error && <Box p="16px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
       {loading ? <Skeleton h="320px" /> : (
         <>

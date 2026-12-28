@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { PlanLocked } from "@/components/layout"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuHandshake, LuPlus, LuSearch, LuShieldCheck, LuUserCheck, LuUsers, LuX } from "react-icons/lu"
-import { errorMessage, isPlanLockedError } from "@/lib/api/client"
+import { errorInfo, isPlanLockedError } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, getSubAgents,
     type ApiSubAgent, type SubAgentStatus,
@@ -62,7 +63,7 @@ export default function SubAgents() {
     }, [router])
 
     const queryKey = [search, status, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; agents: ApiSubAgent[]; total: number; error: string | null; lock: { message: string; requiredPlan?: string } | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; agents: ApiSubAgent[]; total: number; error: { message: string; requestId?: string } | null; lock: { message: string; requiredPlan?: string } | null } | null>(null)
 
     useEffect(() => {
         const key = [search, status, page, reloadKey].join("|")
@@ -72,7 +73,7 @@ export default function SubAgents() {
             .catch((err: unknown) => {
                 if (controller.signal.aborted) return
                 const lock = isPlanLockedError(err) ? { message: err.message, requiredPlan: err.requiredPlan } : null
-                setResult({ key, agents: [], total: 0, error: lock ? null : errorMessage(err, "Gagal memuat sub-agen"), lock })
+                setResult({ key, agents: [], total: 0, error: lock ? null : errorInfo(err, "Gagal memuat sub-agen"), lock })
             })
         return () => controller.abort()
     }, [search, status, page, reloadKey])
@@ -168,7 +169,7 @@ export default function SubAgents() {
                             </Box>
                         </Flex>
 
-                        {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
                         {!error && loading && (
                             <Flex flexDir="column" gap="8px" p="20px">

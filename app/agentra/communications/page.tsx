@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Badge, Box, Button, Flex, Input, Skeleton, Tabs, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSend, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     MESSAGE_TYPE_LABELS, TEMPLATE_TYPE_LABELS, deleteMessageTemplate, getBroadcasts, getMessageTemplates, previewBroadcast, sendBroadcast,
     type BroadcastFilters, type BroadcastPreview, type BroadcastRecord, type MessageTemplate, type MessageType,
@@ -23,13 +25,13 @@ function TemplatesTab() {
     const { confirm, dialog } = useConfirm()
     const [templates, setTemplates] = useState<MessageTemplate[] | null>(null)
     const [placeholders, setPlaceholders] = useState<string[]>([])
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [editing, setEditing] = useState<MessageTemplate | "new" | null>(null)
 
     useEffect(() => {
         getMessageTemplates()
             .then((r) => { setTemplates(r.data); setPlaceholders(r.placeholders) })
-            .catch((err) => setError(errorMessage(err, "Template belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+            .catch((err) => setError(errorInfo(err, "Template belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [])
 
     async function remove(t: MessageTemplate) {
@@ -38,7 +40,7 @@ function TemplatesTab() {
             await deleteMessageTemplate(t.template_id)
             setTemplates((list) => list?.filter((x) => x.template_id !== t.template_id) ?? null)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menghapus template"))
+            setError(errorInfo(err, "Gagal menghapus template"))
         }
     }
 
@@ -57,7 +59,7 @@ function TemplatesTab() {
                 <Text color="#64748B" fontSize="15px">Template untuk invoice, pengingat premi, ucapan dan broadcast. Template perpanjangan diatur di Pengaturan.</Text>
                 <Button size="sm" bg="#0D1B3E" color="white" fontSize="15px" gap="6px" onClick={() => setEditing("new")}><LuPlus size={14} /> Template Baru</Button>
             </Flex>
-            {error && <Text color="#DC2626" fontSize="15px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!templates && !error && <Skeleton h="160px" borderRadius="12px" />}
             {templates?.map((t) => (
                 <Box key={t.template_id} bg="white" border="1px solid #E2E8F0" borderRadius="12px" p="16px">
@@ -97,7 +99,7 @@ function BroadcastTab() {
     const [filters, setFilters]     = useState<BroadcastFilters>({})
     const [preview, setPreview]     = useState<{ key: string; data: BroadcastPreview } | null>(null)
     const [busy, setBusy]           = useState(false)
-    const [error, setError]         = useState<string | null>(null)
+    const [error, setError]         = useState<FormError | null>(null)
     const [result, setResult]       = useState<string | null>(null)
     // Signature (name + body + segment) of the broadcast that just went out; the same one cannot be sent twice in a row (FF-11).
     const [sentSignature, setSentSignature] = useState<string | null>(null)
@@ -122,7 +124,7 @@ function BroadcastTab() {
     async function doPreview() {
         setBusy(true); setError(null); setResult(null)
         try { setPreview({ key: filterKey, data: await previewBroadcast(filters) }) }
-        catch (err) { setError(errorMessage(err, "Gagal menghitung penerima")) }
+        catch (err) { setError(errorInfo(err, "Gagal menghitung penerima")) }
         finally { setBusy(false) }
     }
 
@@ -131,8 +133,8 @@ function BroadcastTab() {
 
     async function send() {
         if (!current) return
-        if (!name.trim()) { setError("Nama broadcast wajib diisi"); return }
-        if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
+        if (!name.trim()) { setError({ message: "Nama broadcast wajib diisi" }); return }
+        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
         if (!(await confirm({ title: `Kirim pesan ini ke ${current.reachable} nasabah?`, message: "Pesan dikirim lewat WhatsApp.", confirmLabel: "Kirim" }))) return
         setBusy(true); setError(null); setResult(null)
         // One key per message and segment, kept across retries so a lost response cannot queue it twice.
@@ -143,7 +145,7 @@ function BroadcastTab() {
             setResult(`${r.recipients} pesan masuk antrean dan dikirim bertahap. Hasilnya muncul di daftar broadcast di bawah.`)
             getBroadcasts().then(setHistory).catch(() => {})
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengirim broadcast"))
+            setError(errorInfo(err, "Gagal mengirim broadcast"))
         } finally {
             setBusy(false)
         }
@@ -196,7 +198,7 @@ function BroadcastTab() {
                     <Flex flexDir="column" gap="4px"><Text {...LABEL}>Isi pesan *</Text>
                         <Textarea fontSize="15px" rows={5} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} />
                         <Text fontSize="15px" color="#64748B">{"{customer_name}"} diisi dengan nama masing-masing nasabah. Penanda polis tidak tersedia di broadcast.</Text></Flex>
-                    {error && <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>}
+                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                     {result && <Text color="#16A34A" fontSize="15px" role="status">{result}</Text>}
                     <Box><Button bg="#25D366" color="white" fontSize="15px" gap="6px" loading={busy && !!current} disabled={!current || alreadySent || current.reachable === 0 || current.reachable > current.max_recipients} onClick={() => void send()}>
                         <LuSend size={14} /> Kirim Broadcast

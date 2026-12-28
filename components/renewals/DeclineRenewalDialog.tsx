@@ -2,10 +2,10 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { RENEWAL_LOST_REASON_LABELS, changeRenewalStage, type RenewalLostReason, type RenewalWorkflow } from "@/lib/api/renewals"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
 /** Records that the customer did not renew, and why. The policy is marked lapsed. */
@@ -13,15 +13,15 @@ export function DeclineRenewalDialog({ data, onClose, onSaved }: { data: Renewal
     const [reason, setReason] = useState<RenewalLostReason | "">("")
     const [note, setNote]     = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError]   = useState<string | null>(null)
+    const [error, setError]   = useState<FormError | null>(null)
 
     async function submit() {
-        if (!reason) { setError("Pilih alasan"); return }
+        if (!reason) { setError({ message: "Pilih alasan" }); return }
         setSaving(true); setError(null)
         try {
             onSaved(await changeRenewalStage(data.policy.policy_id, { stage: "declined", lost_reason: reason, lost_note: note.trim() || undefined }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             setSaving(false)
         }
     }

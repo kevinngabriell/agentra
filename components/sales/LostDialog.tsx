@@ -2,10 +2,10 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { LOST_REASON_LABELS, changeProspectStage, type ApiProspect, type LostReason } from "@/lib/api/prospects"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
 /** Marks a prospect as lost and records why (price, competitor, no longer needed...). */
@@ -13,15 +13,15 @@ export function LostDialog({ prospect, onClose, onSaved }: { prospect: ApiProspe
     const [reason, setReason] = useState<LostReason | "">("")
     const [note, setNote] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
-        if (!reason) { setError("Pilih alasan"); return }
+        if (!reason) { setError({ message: "Pilih alasan" }); return }
         setSaving(true); setError(null)
         try {
             onSaved(await changeProspectStage(prospect.prospect_id, { stage: "lost", lost_reason: reason, lost_note: note.trim() || null }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             setSaving(false)
         }
     }

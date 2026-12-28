@@ -1,5 +1,6 @@
 import { Box, Button, Flex, Table, Text } from "@chakra-ui/react"
-import { LuCheck, LuCircle } from "react-icons/lu"
+import { LuCheck } from "react-icons/lu"
+import { ErrorAlert } from "@/components/ui/error-alert"
 
 export const lbl = { color: "#111827", fontSize: "15px", fontWeight: "bold" } as const
 
@@ -21,8 +22,10 @@ export function DataTable({ minW = "760px", children }: { minW?: string; childre
 }
 
 // Solid tint and dark text so the banner reads at a glance (the old light tint with mid-green text was faint).
-export function Toast({ type, message }: { type: "success" | "error"; message: string }) {
+export function Toast({ type, message, requestId }: { type: "success" | "error"; message: string; requestId?: string }) {
   const success = type === "success"
+  // Errors use the shared box (message + copyable request ID), so every error looks the same app-wide.
+  if (!success) return <ErrorAlert status="error" message={message} requestId={requestId} />
   return (
     <Flex
       role={success ? "status" : "alert"} align="center" gap="10px" px="16px" py="12px" borderRadius="8px" border="2px solid"
@@ -30,11 +33,8 @@ export function Toast({ type, message }: { type: "success" | "error"; message: s
       borderColor={success ? "#15803D" : "#B91C1C"}
       shadow="sm"
     >
-      {success
-        ? <LuCheck size={18} color="#166534" aria-hidden />
-        : <LuCircle size={18} color="#991B1B" aria-hidden />
-      }
-      <Text fontSize="15px" fontWeight="semibold" color={success ? "#14532D" : "#7F1D1D"}>{message}</Text>
+      <LuCheck size={18} color="#166534" aria-hidden />
+      <Text fontSize="15px" fontWeight="semibold" color="#14532D">{message}</Text>
     </Flex>
   )
 }

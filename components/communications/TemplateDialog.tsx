@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { Box, Checkbox, Flex, Input, Text, Textarea } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
 import {
     TEMPLATE_TYPE_LABELS, createMessageTemplate, updateMessageTemplate,
     type MessageTemplate, type MessageTemplateType,
@@ -25,12 +26,12 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
     const [yearly, setYearly] = useState(template?.repeat_yearly ?? true)
     const [auto, setAuto]     = useState(template?.auto_send ?? false)
     const [saving, setSaving] = useState(false)
-    const [error, setError]   = useState<string | null>(null)
+    const [error, setError]   = useState<FormError | null>(null)
 
     async function submit() {
-        if (!name.trim()) { setError("Nama template wajib diisi"); return }
-        if (!body.trim()) { setError("Isi pesan wajib diisi"); return }
-        if (type === "holiday" && auto && !date) { setError("Pilih tanggal kirim untuk ucapan otomatis"); return }
+        if (!name.trim()) { setError({ message: "Nama template wajib diisi" }); return }
+        if (!body.trim()) { setError({ message: "Isi pesan wajib diisi" }); return }
+        if (type === "holiday" && auto && !date) { setError({ message: "Pilih tanggal kirim untuk ucapan otomatis" }); return }
         setSaving(true); setError(null)
         const payload = {
             name: name.trim(), body: body.trim(),
@@ -40,7 +41,7 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
         try {
             onSaved(template ? await updateMessageTemplate(template.template_id, payload) : await createMessageTemplate({ ...payload, template_type: type }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan template"))
+            setError(errorInfo(err, "Gagal menyimpan template"))
             setSaving(false)
         }
     }

@@ -5,7 +5,9 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuPlus, LuShieldAlert } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getClaimStats, getClaims, type ApiClaim, type ClaimStats } from "@/lib/api/claims"
 import { fmtIDR, fmtNumberID, fmtDateID } from "@/lib/format"
 import { ClaimStatusBadge } from "./ClaimStatusBadge"
@@ -44,7 +46,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
     const policyId   = policy?.id
     const customerId = customer?.id
     const scopeKey = `${policyId ?? ""}|${customerId ?? ""}|${reloadKey}`
-    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; stats: ClaimStats | null; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; stats: ClaimStats | null; error: FormError | null } | null>(null)
 
     useEffect(() => {
         const key = `${policyId ?? ""}|${customerId ?? ""}|${reloadKey}`
@@ -54,7 +56,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
             getClaimStats(policyId ? { policy_id: policyId } : { customer_id: customerId }),
         ])
             .then(([claims, stats]) => { if (!cancelled) setResult({ key, claims: claims.data ?? [], stats, error: null }) })
-            .catch((err: unknown) => { if (!cancelled) setResult({ key, claims: [], stats: null, error: errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!cancelled) setResult({ key, claims: [], stats: null, error: errorInfo(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
     }, [policyId, customerId, reloadKey])
 
@@ -90,7 +92,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
                 </Flex>
             )}
 
-            {error && <Text px="24px" pb="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="24px" pb="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" px="24px" pb="20px">

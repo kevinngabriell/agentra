@@ -3,7 +3,8 @@
 import { Box, Button, Dialog, Field, Flex, Input, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuPercent, LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
 import { PhoneInput } from "@/components/ui/phone-input"
 import { FormDialog } from "@/components/ui/form-dialog"
@@ -20,7 +21,7 @@ import {
 } from "@/lib/api/insurers"
 import { TH, TD, BTN_OUT, BTN_DEL, DataTable, Toast, SettingsCard } from "./ui"
 
-type Notice = { type: "success" | "error"; msg: string } | null
+type Notice = { type: "success" | "error"; msg: string; requestId?: string } | null
 
 const INSURER_COLORS = ["#0369A1", "#047857", "#1D4ED8", "#7C3AED", "#B45309", "#BE123C"]
 // Light background tint of a brand colour; works for any CSS colour, unlike appending a hex alpha.
@@ -43,12 +44,12 @@ export function InsurersTab() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   // Shown inside the confirm dialog: a failure in the tab behind the overlay went unseen (FF-07).
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<{ message: string; requestId?: string } | null>(null)
 
   useEffect(() => {
     getInsurers()
       .then(setInsurers)
-      .catch((err: unknown) => setNotice({ type: "error", msg: errorMessage(err, "Daftar perusahaan asuransi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }))
+      .catch((err: unknown) => { const e = errorInfo(err, "Daftar perusahaan asuransi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."); setNotice({ type: "error", msg: e.message, requestId: e.requestId }) })
       .finally(() => setLoading(false))
   }, [])
 
@@ -59,7 +60,7 @@ export function InsurersTab() {
       await updateInsurer(ins.insurer_id, { is_active: next })
       setInsurers((prev) => prev.map((i) => i.insurer_id === ins.insurer_id ? { ...i, is_active: next } : i))
     } catch (err: unknown) {
-      setNotice({ type: "error", msg: errorMessage(err, "Status belum bisa diubah") })
+      const e = errorInfo(err, "Status belum bisa diubah"); setNotice({ type: "error", msg: e.message, requestId: e.requestId })
     } finally {
       setTogglingId(null)
     }
@@ -73,7 +74,7 @@ export function InsurersTab() {
       setInsurers((prev) => prev.filter((i) => i.insurer_id !== insurerId))
       setConfirmDeleteId(null)
     } catch (err: unknown) {
-      setDeleteError(errorMessage(err, "Belum bisa dihapus"))
+      setDeleteError(errorInfo(err, "Belum bisa dihapus"))
     } finally {
       setDeletingId(null)
     }
@@ -91,7 +92,7 @@ export function InsurersTab() {
         </Button>
       </SettingsCard>
 
-      {notice && <Toast type={notice.type} message={notice.msg} />}
+      {notice && <Toast type={notice.type} message={notice.msg} requestId={notice.requestId} />}
 
       {loading ? (
         <Skeleton h="240px" borderRadius="12px" />
@@ -184,7 +185,7 @@ export function InsurersTab() {
               <Text fontSize="15px" color="#1F2937">
                 Data yang dihapus tidak bisa dikembalikan. Apakah Anda yakin ingin menghapus <b>{insurers.find((i) => i.insurer_id === confirmDeleteId)?.name ?? "perusahaan asuransi ini"}</b>?
               </Text>
-              {deleteError && <Text mt="12px" fontSize="15px" fontWeight="semibold" color="#B91C1C" role="alert">{deleteError}</Text>}
+              {deleteError && <Box mt="12px"><ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} /></Box>}
             </Dialog.Body>
             <Dialog.Footer borderTop="1px solid" borderColor="#CBD5E1" pt="16px" gap="8px">
               <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" onClick={() => { setConfirmDeleteId(null); setDeleteError(null) }}>Batal</Button>
@@ -211,12 +212,12 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
   const [phone, setPhone]       = useState(formatLocalPhone(insurer?.assistance_phone))
   const [isPrimary, setIsPrimary] = useState(insurer?.is_primary ?? false)
   const [saving, setSaving]     = useState(false)
-  const [error, setError]       = useState<string | null>(null)
+  const [error, setError]       = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed]     = useState(false)
 
   async function save() {
     if (!name.trim() || !shortName.trim()) {
-      setError("Nama lengkap dan singkatan wajib diisi")
+      setError({ message: "Nama lengkap dan singkatan wajib diisi" })
       return
     }
     setSaving(true)
@@ -237,7 +238,7 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
       }
       setClosed(true)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Perusahaan asuransi belum bisa disimpan"))
+      setError(errorInfo(err, "Perusahaan asuransi belum bisa disimpan"))
       setSaving(false)
     }
   }
@@ -283,7 +284,7 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
   // Saving defaults after a failed load would reset every product of this insurer to 0% / inactive, so it is blocked.
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
   const [saving, setSaving]   = useState(false)
-  const [error, setError]     = useState<string | null>(null)
+  const [error, setError]     = useState<{ message: string; requestId?: string } | null>(null)
   const [closed, setClosed]   = useState(false)
 
   useEffect(() => {
@@ -300,7 +301,7 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
       .catch(() => {
         if (cancelled) return
         setLoadState("error")
-        setError("Daftar komisi belum bisa dibuka. Tutup dialog ini, lalu buka lagi.")
+        setError({ message: "Daftar komisi belum bisa dibuka. Tutup dialog ini, lalu buka lagi." })
       })
     return () => { cancelled = true }
   }, [insurer.insurer_id])
@@ -316,7 +317,7 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
       return d.commission_rate !== "" && (Number.isNaN(r) || r < 0 || r > 100)
     })
     if (invalid) {
-      setError(`Komisi ${invalid.label} harus antara 0 dan 100%`)
+      setError({ message: `Komisi ${invalid.label} harus antara 0 dan 100%` })
       return
     }
     setSaving(true)
@@ -330,7 +331,7 @@ function CommissionDialog({ insurer, onClose, onSaved }: { insurer: ApiInsurer; 
     })))
     const failed = lines.filter((_, i) => results[i].status === "rejected").map((d) => d.label)
     if (failed.length > 0) {
-      setError(`${failed.length} dari ${lines.length} baris belum tersimpan: ${failed.join(", ")}. Coba simpan lagi.`)
+      setError({ message: `${failed.length} dari ${lines.length} baris belum tersimpan: ${failed.join(", ")}. Coba simpan lagi.` })
       setSaving(false)
       return
     }

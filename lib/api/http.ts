@@ -74,6 +74,10 @@ const MESSAGE_ID: Array<[RegExp, string]> = [
 
 /** Curated texts per `error.code` (preferred over matching message text). */
 const CODE_MESSAGE: Record<string, string> = {
+  // Notification settings: the API's own text names database fields, so the user gets a plain sentence instead.
+  ERR_USER_033: "Nomor WhatsApp tidak valid. Gunakan nomor HP Indonesia tanpa angka 0 di depan, contoh: 811-4411-307.",
+  ERR_USER_034: "Pengingat polis harus antara 1 dan 90 hari.",
+  ERR_USER_035: "Nomor WhatsApp wajib diisi.",
   ERR_AUTH_001: "Email atau password salah. Silakan coba lagi.",
   ERR_AUTH_002: "Sesi berakhir. Silakan login kembali.",
   ERR_AUTH_003: "Akun Anda tidak dapat masuk saat ini. Hubungi dukungan.",

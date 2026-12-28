@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, getOccupations, getTariffBands, importOccupations,
     saveOccupation, saveTariffBand,
@@ -25,12 +26,12 @@ const CARD = { bg: "white", borderRadius: "16px", border: "1px solid", borderCol
 function OccupationDialog({ editing, onClose, onSaved }: { editing: Occupation | null; onClose: () => void; onSaved: () => void }) {
     const [f, setF] = useState({ code: editing?.code ?? "", description: editing?.description ?? "", tariff_class: editing?.tariff_class ?? "", notes: editing?.notes ?? "" })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     async function submit() {
-        if (!f.code.trim() || !f.description.trim()) { setError("Kode dan deskripsi wajib diisi"); return }
+        if (!f.code.trim() || !f.description.trim()) { setError({ message: "Kode dan deskripsi wajib diisi" }); return }
         setSaving(true); setError(null)
         try { await saveOccupation(editing?.occupation_id ?? null, { code: f.code.trim(), description: f.description.trim(), tariff_class: f.tariff_class.trim() || null, notes: f.notes.trim() || null }); onSaved() }
-        catch (err) { setError(errorMessage(err, "Belum bisa disimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Belum bisa disimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? `Ubah okupasi ${editing.code}` : "Tambah kode okupasi"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -49,16 +50,16 @@ function BandDialog({ editing, onClose, onSaved }: { editing: TariffBand | null;
     const [f, setF] = useState({ type: (editing?.tariff_type ?? "property") as TariffType, key: editing?.band_key ?? "", description: editing?.description ?? "",
         min: s(editing?.rate_min), max: s(editing?.rate_max), discount: s(editing?.discount_max_percent) })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")))
     async function submit() {
-        if (!f.key.trim()) { setError("Kunci rentang wajib diisi"); return }
+        if (!f.key.trim()) { setError({ message: "Kunci rentang wajib diisi" }); return }
         setSaving(true); setError(null)
         try {
             await saveTariffBand(editing?.band_id ?? null, { tariff_type: f.type, band_key: f.key.trim(), description: f.description.trim() || null,
                 rate_min: n(f.min), rate_max: n(f.max), discount_max_percent: n(f.discount) })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Belum bisa disimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Belum bisa disimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? "Ubah rentang tarif" : "Tambah rentang tarif"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -83,22 +84,22 @@ export function TariffsTab() {
     const [occ, setOcc] = useState<Occupation[] | null>(null)
     const [bands, setBands] = useState<TariffBand[] | null>(null)
     const [search, setSearch] = useState("")
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [importing, setImporting] = useState(false)
     const [dialog, setDialog] = useState<null | { occ: Occupation | null } | { band: TariffBand | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        getOccupations().then(setOcc).catch((err) => setError(errorMessage(err, "Daftar jenis usaha belum bisa dibuka")))
-        getTariffBands().then(setBands).catch((err) => setError(errorMessage(err, "Daftar tarif belum bisa dibuka")))
+        getOccupations().then(setOcc).catch((err) => setError(errorInfo(err, "Daftar jenis usaha belum bisa dibuka")))
+        getTariffBands().then(setBands).catch((err) => setError(errorInfo(err, "Daftar tarif belum bisa dibuka")))
     }, [])
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load() }
 
     async function importCsv(file: File | undefined) {
         if (!file) return
-        if (file.size > 5 * 1024 * 1024) { setError("File terlalu besar. Maksimal 5 MB."); return }
+        if (file.size > 5 * 1024 * 1024) { setError({ message: "File terlalu besar. Maksimal 5 MB." }); return }
         setImporting(true)
         try { await doImport(file) } finally { setImporting(false) }
     }
@@ -108,21 +109,21 @@ export function TariffsTab() {
             code: ["kode", "code", "kode okupasi"], description: ["deskripsi", "description", "okupasi", "nama"],
             tariff_class: ["kelas", "kelas tarif", "tariff_class", "class"], notes: ["catatan", "notes"],
         }).filter((r) => r.code && r.description)
-        if (!rows.length) { setError("CSV tidak berisi kolom Kode dan Deskripsi"); return }
-        if (rows.length > 2000) { setError(`CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.`); return }
+        if (!rows.length) { setError({ message: "CSV tidak berisi kolom Kode dan Deskripsi" }); return }
+        if (rows.length > 2000) { setError({ message: `CSV berisi ${rows.length} baris. Maksimal 2.000 baris per impor.` }); return }
         try {
             const res = await importOccupations(rows.map((r) => ({ code: r.code, description: r.description, tariff_class: r.tariff_class || null, notes: r.notes || null })))
             setNotice(`${res.imported} kode okupasi diimpor.`); load()
-        } catch (err) { setError(errorMessage(err, "File belum bisa dimasukkan")) }
+        } catch (err) { setError(errorInfo(err, "File belum bisa dimasukkan")) }
     }
 
     async function removeOcc(o: Occupation) {
         if (!(await confirm({ title: `Hapus ${o.code}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteOccupation(o.occupation_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
+        try { await deleteOccupation(o.occupation_id); load() } catch (err) { setError(errorInfo(err, "Belum bisa dihapus")) }
     }
     async function removeBand(b: TariffBand) {
         if (!(await confirm({ title: `Hapus ${b.band_key}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteTariffBand(b.band_id); load() } catch (err) { setError(errorMessage(err, "Belum bisa dihapus")) }
+        try { await deleteTariffBand(b.band_id); load() } catch (err) { setError(errorInfo(err, "Belum bisa dihapus")) }
     }
 
     const q = search.trim().toLowerCase()
@@ -133,7 +134,7 @@ export function TariffsTab() {
             <Text fontSize="15px" color="#1F2937" maxW="820px" lineHeight="1.5">
                 Isi daftar tarif dari surat edaran resmi yang berlaku. Agentra tidak membawa angka tarif sendiri, jadi peringatan &ldquo;tarif terlalu rendah / terlalu tinggi&rdquo; hanya seakurat daftar yang Anda isi di sini.
             </Text>
-            {error && <Text color="#B91C1C" fontSize="15px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {notice && <Text color="#166534" fontSize="15px">{notice}</Text>}
 
             <Box {...CARD}>

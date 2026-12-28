@@ -2,11 +2,11 @@
 
 import { useState } from "react"
 import { Input, Text } from "@chakra-ui/react"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { renewPolicy, type RenewPolicyResult } from "@/lib/api/policies"
 import type { RenewalWorkflow } from "@/lib/api/renewals"
 import { fmtIDR } from "@/lib/format"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
 /** Issues the renewal: creates the new policy year from the terms the insurer gave. */
@@ -16,7 +16,7 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
     const [start, setStart]   = useState("")
     const [end, setEnd]       = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError]   = useState<string | null>(null)
+    const [error, setError]   = useState<FormError | null>(null)
 
     // With line items the API derives sum insured and premium from the copied items.
     const usesItems = policy.coverage_items > 0
@@ -27,8 +27,8 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
     ].filter(Boolean)
 
     async function submit() {
-        if (!number.trim()) { setError("Nomor polis baru wajib diisi"); return }
-        if (start && end && end <= start) { setError("Akhir periode harus setelah tanggal mulai"); return }
+        if (!number.trim()) { setError({ message: "Nomor polis baru wajib diisi" }); return }
+        if (start && end && end <= start) { setError({ message: "Akhir periode harus setelah tanggal mulai" }); return }
         setSaving(true); setError(null)
         try {
             onIssued(await renewPolicy(policy.policy_id, {
@@ -40,7 +40,7 @@ export function IssueRenewalDialog({ data, onClose, onIssued }: { data: RenewalW
                 premium_amount: !usesItems ? workflow.new_premium ?? undefined : undefined,
             }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menerbitkan perpanjangan"))
+            setError(errorInfo(err, "Gagal menerbitkan perpanjangan"))
             setSaving(false)
         }
     }

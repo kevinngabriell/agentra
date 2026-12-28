@@ -5,7 +5,9 @@ import Link from "next/link"
 import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuClock, LuTriangleAlert, LuWallet } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getOverduePremiums,
     type OverdueScope, type OverduePremium, type OverduePremiumSummary,
@@ -36,7 +38,7 @@ function StatCard({ icon, label, value, sub, tone }: { icon: React.ReactNode; la
 export default function PaymentsPage() {
     const [scope, setScope] = useState<OverdueScope>("attention")
     const [page, setPage] = useState(1)
-    const [result, setResult] = useState<{ id: string; rows: OverduePremium[]; summary: OverduePremiumSummary; totalPages: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ id: string; rows: OverduePremium[]; summary: OverduePremiumSummary; totalPages: number; error: FormError | null } | null>(null)
     const requestId = `${scope}:${page}`
 
     useEffect(() => {
@@ -44,7 +46,7 @@ export default function PaymentsPage() {
         getOverduePremiums(scope, page)
             .then((r) => { if (!cancelled) setResult({ id: `${scope}:${page}`, rows: r.data, summary: r.summary, totalPages: r.pagination.total_pages, error: null }) })
             .catch((err: unknown) => {
-                if (!cancelled) setResult({ id: `${scope}:${page}`, totalPages: 0, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorMessage(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                if (!cancelled) setResult({ id: `${scope}:${page}`, totalPages: 0, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorInfo(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
     }, [scope, page])
@@ -84,7 +86,7 @@ export default function PaymentsPage() {
                     </Flex>
 
                     <Box bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" overflowX="auto">
-                        {error && <Text p="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box p="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
                         {!error && loading && <Flex flexDir="column" gap="8px" p="20px">{[1, 2, 3].map((i) => <Skeleton key={i} h="40px" />)}</Flex>}
                         {!error && !loading && rows.length === 0 && <Text p="20px" fontSize="14px" color="#64748B">Tidak ada premi yang perlu ditagih.</Text>}
                         {!error && !loading && rows.length > 0 && (

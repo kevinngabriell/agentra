@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Box, Button, Flex, IconButton, Input, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuPlus, LuTrash2 } from "react-icons/lu"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     PLACEMENT_STATUS_LABELS, createQuote, updateQuote,
@@ -15,7 +15,7 @@ import type { DeductibleType } from "@/lib/api/policy-terms"
 import { CURRENCIES } from "@/lib/api/schedules"
 import { addToISODate, fmtIDR, localISODate, parseDecimalID, sumPct } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { TERM_CATALOG } from "@/components/policy-terms/catalog"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -80,7 +80,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         })
         : [blankOption(0), blankOption(1)])
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     useEffect(() => {
         getInsurers(true).then(setInsurers).catch(() => setInsurers([]))
@@ -110,19 +110,19 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
     }
 
     async function submit() {
-        if (!product) { setError("Pilih produk"); return }
+        if (!product) { setError({ message: "Pilih produk" }); return }
         if (itemised) {
-            if (items.length === 0 || items.some(i => !i.sum)) { setError("Isi nilai pertanggungan setiap item"); return }
-        } else if (!sum || Number(sum) <= 0) { setError("Nilai pertanggungan wajib diisi"); return }
-        if (start && end && end <= start) { setError("Akhir periode harus setelah awal periode"); return }
-        if (currency !== "IDR" && parseDecimalID(fx) === null) { setError("Isi kurs dengan angka yang benar, contoh 15.750 atau 15750,5"); return }
+            if (items.length === 0 || items.some(i => !i.sum)) { setError({ message: "Isi nilai pertanggungan setiap item" }); return }
+        } else if (!sum || Number(sum) <= 0) { setError({ message: "Nilai pertanggungan wajib diisi" }); return }
+        if (start && end && end <= start) { setError({ message: "Akhir periode harus setelah awal periode" }); return }
+        if (currency !== "IDR" && parseDecimalID(fx) === null) { setError({ message: "Isi kurs dengan angka yang benar, contoh 15.750 atau 15750,5" }); return }
         const used = options.filter(o => o.insurer_id)
-        if (used.length === 0) { setError("Tambahkan minimal satu penawaran asuransi"); return }
-        if (new Set(used.map(o => o.insurer_id)).size !== used.length) { setError("Satu asuransi hanya boleh muncul sekali"); return }
+        if (used.length === 0) { setError({ message: "Tambahkan minimal satu penawaran asuransi" }); return }
+        if (new Set(used.map(o => o.insurer_id)).size !== used.length) { setError({ message: "Satu asuransi hanya boleh muncul sekali" }); return }
         for (const o of used) {
             if (o.placement !== "quoted") continue
             if (itemised ? items.some((_, idx) => !(num(o.item_rates[idx] ?? "") >= 0) || (o.item_rates[idx] ?? "") === "") : (!o.premium && !computedPremium(sum, o.rate))) {
-                setError(itemised ? "Isi rate setiap item untuk penawaran yang sudah diterima" : "Isi rate atau premi untuk setiap asuransi"); return
+                setError({ message: itemised ? "Isi rate setiap item untuk penawaran yang sudah diterima" : "Isi rate atau premi untuk setiap asuransi" }); return
             }
         }
 
@@ -152,7 +152,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                 ? await updateQuote(editing.quote_id, body)
                 : await createQuote({ ...body, prospect_id: prospect.prospect_id }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan penawaran"))
+            setError(errorInfo(err, "Gagal menyimpan penawaran"))
             setSaving(false)
         }
     }

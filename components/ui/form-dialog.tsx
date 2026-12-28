@@ -1,9 +1,13 @@
 "use client"
 
 import { useEffect, type ReactNode } from "react"
-import { Button, Dialog, Field, Flex, Grid, Portal, Text } from "@chakra-ui/react"
+import { Button, Dialog, Field, Flex, Grid, Portal } from "@chakra-ui/react"
 import { FIELD_LABEL } from "./styles"
 import { useOpenOnMount } from "./use-open-on-mount"
+import { ErrorAlert } from "./error-alert"
+
+/** A save error: the message, and the API request_id when there is one (see errorInfo in lib/api/client). */
+export type FormError = { message: string; requestId?: string }
 
 /**
  * Modal with a title, a scrolling body, an inline error and Batal / submit buttons.
@@ -15,7 +19,7 @@ export function FormDialog({ title, size = "520px", saving, error, submitLabel =
     title: string
     size?: string
     saving: boolean
-    error: string | null
+    error: string | FormError | null
     submitLabel?: string
     /** Set to true after a successful save to close the dialog; onClose then runs once it has closed. */
     closed?: boolean
@@ -39,8 +43,11 @@ export function FormDialog({ title, size = "520px", saving, error, submitLabel =
                     </Dialog.Header>
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="16px">
+                            {/* The error sits above the fields so it is seen right after the save button is pressed. */}
+                            {error && (typeof error === "string"
+                                ? <ErrorAlert status="error" message={error} />
+                                : <ErrorAlert status="error" message={error.message} requestId={error.requestId} />)}
                             {children}
-                            {error && <Text color="#B91C1C" fontSize="15px" fontWeight="semibold" role="alert">{error}</Text>}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="12px" gap="12px" flexWrap="wrap">

@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { Box, Button, Dialog, Flex, IconButton, Input, Portal, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2, LuUndo2 } from "react-icons/lu"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import type { FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageType } from "@/lib/api/policies"
@@ -123,16 +125,16 @@ function ItemDialog({ item, onSave, onClose }: { item: DraftItem | null; onSave:
         rate_permille: item ? String(item.rate_permille) : "",
         count_in_tsi: item?.count_in_tsi ?? true,
     }))
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const sum = Number(form.sum_insured)
     const rate = Number(form.rate_permille)
 
     function submit() {
         if (!form.sum_insured || !form.rate_permille || isNaN(sum) || isNaN(rate) || rate < 0) {
-            setError("Kategori, Uang Pertanggungan, dan Rate wajib diisi")
+            setError({ message: "Kategori, Uang Pertanggungan, dan Rate wajib diisi" })
             return
         }
-        if (rate > 1000) { setError("Rate paling besar 1000‰"); return }
+        if (rate > 1000) { setError({ message: "Rate paling besar 1000‰" }); return }
         onSave({
             key: item?.key ?? `new-${crypto.randomUUID()}`,
             source: item?.source ?? null,
@@ -189,7 +191,7 @@ function ItemDialog({ item, onSave, onClose }: { item: DraftItem | null; onSave:
                                     </Text>
                                 </Flex>
                             </Flex>
-                            {error && <Text fontSize="13px" color="#DC2626" role="alert">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">

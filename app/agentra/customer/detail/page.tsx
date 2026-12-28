@@ -1,7 +1,9 @@
 "use client"
 
 import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers";
-import { errorMessage, errorStatus } from "@/lib/api/client";
+import { errorInfo, errorStatus } from "@/lib/api/client";
+import type { FormError } from "@/components/ui/form-dialog";
+import { ErrorAlert } from "@/components/ui/error-alert";
 import { fmtIDR, fmtFileSize, formatLocalPhone, toApiPhone, fmtDateID } from "@/lib/format";
 import { PhoneInput as SharedPhoneInput } from "@/components/ui/phone-input";
 import {
@@ -136,7 +138,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
     const router = useRouter()
     const [page, setPage]         = useState(1)
     // Tagged with the page it answers so `loading` can be derived and stale responses ignored.
-    const [result, setResult]     = useState<{ key: string; policies: ApiCustomerPolicy[]; total: number; error: string | null } | null>(null)
+    const [result, setResult]     = useState<{ key: string; policies: ApiCustomerPolicy[]; total: number; error: FormError | null } | null>(null)
     const queryKey = `${customerId}|${page}`
 
     useEffect(() => {
@@ -147,7 +149,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
                 if (!cancelled) setResult({ key, policies: res.data ?? [], total: res.pagination?.total ?? 0, error: null })
             })
             .catch((err: unknown) => {
-                if (!cancelled) setResult({ key, policies: [], total: 0, error: errorMessage(err, "Data polis nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                if (!cancelled) setResult({ key, policies: [], total: 0, error: errorInfo(err, "Data polis nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
     }, [customerId, page])
@@ -174,7 +176,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
 
                 {error && (
                     <Box px="32px" pb="20px">
-                        <Text fontSize="14px" color="#DC2626">{error}</Text>
+                        <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
                     </Box>
                 )}
 
@@ -265,9 +267,9 @@ function CustomerDetailForm() {
     const isEdit      = !!customerId
 
     const [fetchLoading, setFetchLoading] = useState(isEdit)
-    const [fetchError, setFetchError]     = useState<string | null>(null)
+    const [fetchError, setFetchError]     = useState<FormError | null>(null)
     const [saving, setSaving]             = useState(false)
-    const [saveError, setSaveError]       = useState<string | null>(null)
+    const [saveError, setSaveError]       = useState<FormError | null>(null)
     const [saveSuccess, setSaveSuccess]   = useState(false)
 
     const [activeTab, setActiveTab] = useState<"individual" | "corporate">("individual")
@@ -277,7 +279,7 @@ function CustomerDetailForm() {
     const [docsRefresh, setDocsRefresh] = useState(0)
     // Create mode: the customer doesn't exist yet, so the file is held here and uploaded right after save.
     const [pendingDoc, setPendingDoc]   = useState<{ file: File; type: ApiDocumentType } | null>(null)
-    const [pendingErr, setPendingErr]   = useState<string | null>(null)
+    const [pendingErr, setPendingErr]   = useState<FormError | null>(null)
     const pendingInputRef = useRef<HTMLInputElement>(null)
     const pendingTypeRef  = useRef<ApiDocumentType>("ktp")
     const [sameWaInd, setSameWaInd]   = useState(false)
@@ -336,7 +338,7 @@ function CustomerDetailForm() {
                 }
             })
             .catch((err: unknown) => {
-                if (!cancelled && errorStatus(err) !== 401) setFetchError(errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
+                if (!cancelled && errorStatus(err) !== 401) setFetchError(errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
             })
             .finally(() => { if (!cancelled) setFetchLoading(false) })
         return () => { cancelled = true }
@@ -420,7 +422,7 @@ function CustomerDetailForm() {
         else setCorpErr(errors)
 
         if (Object.keys(errors).length > 0) {
-            setSaveError("Harap perbaiki isian yang ditandai di bawah ini.")
+            setSaveError({ message: "Harap perbaiki isian yang ditandai di bawah ini." })
             return
         }
 
@@ -480,7 +482,8 @@ function CustomerDetailForm() {
                     await uploadDocument({ file: pendingDoc.file, document_type: pendingDoc.type, customer_id: newCustomerId })
                 } catch (err: unknown) {
                     // The customer is already saved — send them to its page to retry the upload instead of re-submitting.
-                    setSaveError(`Nasabah tersimpan, tetapi dokumen gagal diunggah: ${errorMessage(err, "Gagal mengunggah dokumen")}. Mengalihkan ke halaman nasabah...`)
+                    const uploadErr = errorInfo(err, "Gagal mengunggah dokumen")
+                    setSaveError({ message: `Nasabah tersimpan, tetapi dokumen gagal diunggah: ${uploadErr.message}. Mengalihkan ke halaman nasabah...`, requestId: uploadErr.requestId })
                     setTimeout(() => router.push(`/agentra/customer/detail?id=${encodeURIComponent(newCustomerId!)}`), 2500)
                     return
                 }
@@ -489,7 +492,8 @@ function CustomerDetailForm() {
             setSaveSuccess(true)
             setTimeout(() => router.push("/agentra/customer"), 1200)
         } catch (err: unknown) {
-            setSaveError(friendlyError(errorMessage(err, "Gagal menyimpan data")))
+            const saveErr = errorInfo(err, "Gagal menyimpan data")
+            setSaveError({ message: friendlyError(saveErr.message), requestId: saveErr.requestId })
         } finally {
             setSaving(false)
         }
@@ -497,7 +501,7 @@ function CustomerDetailForm() {
 
     function pickPendingDoc(f: File | undefined) {
         if (!f) return
-        if (f.size > DOCUMENT_MAX_BYTES) { setPendingErr("File terlalu besar. Maksimal 10MB."); return }
+        if (f.size > DOCUMENT_MAX_BYTES) { setPendingErr({ message: "File terlalu besar. Maksimal 10MB." }); return }
         setPendingErr(null)
         setPendingDoc({ file: f, type: pendingTypeRef.current })
     }
@@ -520,7 +524,7 @@ function CustomerDetailForm() {
                         <FaRegFileImage size={15} aria-hidden="true" /> {label}
                     </Button>
                 )}
-                {pendingErr && <Text color="#DC2626" fontSize="13px" textAlign="center">{pendingErr}</Text>}
+                {pendingErr && <ErrorAlert status="error" message={pendingErr.message} requestId={pendingErr.requestId} />}
             </>
         )
     }
@@ -563,7 +567,7 @@ function CustomerDetailForm() {
         return (
             <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
                 <Flex p={{ base: "16px", md: "32px" }} flexDir="column" gap="16px">
-                    <Text color="#DC2626" fontSize="15px">{fetchError}</Text>
+                    <ErrorAlert status="error" message={fetchError.message} requestId={fetchError.requestId} />
                     <Button w="max-content" variant="outline" gap="8px" onClick={() => router.push("/agentra/customer")}>
                         <FaArrowLeft size={12} /> Kembali ke Daftar Nasabah
                     </Button>
@@ -578,18 +582,7 @@ function CustomerDetailForm() {
     // body is a new type every render, so React would remount it on every keystroke.
     const renderActionRow = (dark = false) => (
         <Flex flexDir="column" gap="10px">
-            {saveError && (
-                <Flex
-                    bg={dark ? "rgba(254,202,202,0.15)" : "#FEF2F2"}
-                    border="1px solid"
-                    borderColor={dark ? "rgba(254,202,202,0.4)" : "#FECACA"}
-                    borderRadius="8px" px="12px" py="10px" gap="8px"
-                >
-                    <Text fontSize="13px" color={dark ? "#FCA5A5" : "#DC2626"} lineHeight="1.5">
-                        {saveError}
-                    </Text>
-                </Flex>
-            )}
+            {saveError && <ErrorAlert status="error" message={saveError.message} requestId={saveError.requestId} dark={dark} />}
             {saveSuccess && (
                 <Flex bg={dark ? "rgba(134,239,172,0.15)" : "#F0FDF4"} border="1px solid"
                     borderColor={dark ? "rgba(134,239,172,0.4)" : "#BBF7D0"}

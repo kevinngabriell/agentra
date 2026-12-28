@@ -3,14 +3,15 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuClipboardCheck, LuPackage, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { ApiError, errorMessage } from "@/lib/api/client"
+import { ApiError, errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, localISODate, localMonth, fmtDateID } from "@/lib/format"
 import {
     adjustStockDeclarations, deleteRecommendation, deleteStockDeclaration, getLocations, getRecommendations, getStockDeclarations,
     saveRecommendation, saveStockDeclaration,
     type PolicyLocation, type RiskRecommendation, type StockDeclarationsResponse,
 } from "@/lib/api/schedules"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
@@ -25,10 +26,10 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
         warranty: editing?.is_warranty ?? false, due: editing?.due_date ?? "", source: editing?.source ?? "", notes: editing?.notes ?? "",
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        if (!f.description.trim()) { setError("Isi rekomendasinya"); return }
+        if (!f.description.trim()) { setError({ message: "Isi rekomendasinya" }); return }
         setSaving(true); setError(null)
         try {
             await saveRecommendation(policyId, editing?.recommendation_id ?? null, {
@@ -36,7 +37,7 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
                 is_warranty: f.warranty, due_date: f.due || null, source: f.source.trim() || null, notes: f.notes.trim() || null,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? "Ubah rekomendasi" : "Tambah rekomendasi survei / warranty"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -65,12 +66,12 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
     const [loc, setLoc] = useState("")
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     async function submit() {
-        if (!value) { setError("Isi nilai stok yang dideklarasikan"); return }
+        if (!value) { setError({ message: "Isi nilai stok yang dideklarasikan" }); return }
         setSaving(true); setError(null)
         try { onSaved(await saveStockDeclaration(policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Deklarasi stok bulanan" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -91,13 +92,13 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
     const [locations, setLocations] = useState<Loc[]>([])
     const [recs, setRecs] = useState<RiskRecommendation[] | null>(null)
     const [stock, setStock] = useState<StockDeclarationsResponse | null | "off">(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | { rec: RiskRecommendation | null } | "declare">(null)
     const [adjusting, setAdjusting] = useState(false)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        getRecommendations(policyId).then(setRecs).catch((err) => setError(errorMessage(err, "Rekomendasi belum bisa dimuat.")))
+        getRecommendations(policyId).then(setRecs).catch((err) => setError(errorInfo(err, "Rekomendasi belum bisa dimuat.")))
         getLocations(policyId).then((r) => setLocations(r.items)).catch(() => setLocations([]))
         getStockDeclarations(policyId).then(setStock).catch((err) => setStock(err instanceof ApiError && err.code === "ERR_V21_009" ? "off" : null))
     }, [policyId])
@@ -105,14 +106,14 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
 
     async function markDone(r: RiskRecommendation) {
         try { await saveRecommendation(policyId, r.recommendation_id, { status: "done", completed_date: localISODate() }); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function removeRec(r: RiskRecommendation) {
         if (!(await confirm({ title: "Hapus rekomendasi?", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteRecommendation(policyId, r.recommendation_id); load() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { await deleteRecommendation(policyId, r.recommendation_id); load() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     async function removeDecl(id: string) {
-        try { setStock(await deleteStockDeclaration(policyId, id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { setStock(await deleteStockDeclaration(policyId, id)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     async function adjust() {
         if (!stock || stock === "off") return
@@ -125,7 +126,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
         if (!ok) return
         setAdjusting(true)
         try { await adjustStockDeclarations(policyId); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal membuat penyesuaian")) }
+        catch (err) { setError(errorInfo(err, "Gagal membuat penyesuaian")) }
         finally { setAdjusting(false) }
     }
 
@@ -140,7 +141,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                 </Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ rec: null })}><LuPlus size={12} /> Tambah</Button>}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!recs ? <Skeleton h="50px" /> : recs.length === 0
                 ? <Text color="#64748B" fontSize="14px">Belum ada rekomendasi. Catat temuan surveyor agar tenggatnya diingatkan, terutama warranty.</Text>
                 : recs.map((r) => (

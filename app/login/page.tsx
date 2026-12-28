@@ -1,13 +1,14 @@
 "use client"
 
-import { Alert, Box, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
+import { Box, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { PasswordInput } from "../../components/ui/password-input"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import NextLink from "next/link"
 import { useRouter } from "next/navigation"
 import { ERR_ACCOUNT_PENDING, LoginAgent } from "@/lib/auth/auth"
 import { getRememberedEmail, restoreAuthCookie, saveBrowserCredential, setRememberedEmail, startSession } from "@/lib/auth/session"
-import { restoreSession } from "@/lib/api/client"
+import { errorInfo, restoreSession } from "@/lib/api/client"
 import { Header } from "@/components/Header"
 
 // Where to go after login: the protected page proxy.ts bounced the user from, if any.
@@ -43,7 +44,7 @@ export default function Login() {
     const [password, setPassword] = useState("")
     const [loading, setLoading] = useState(false)
     const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
-    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string } | null>(null)
+    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
 
     // Already signed in (the refresh cookie is still valid, e.g. a new tab): continue instead of
     // asking for the password again.
@@ -97,7 +98,7 @@ export default function Login() {
                 router.replace(`/verify-account?email=${encodeURIComponent(email.trim())}`)
                 return
             }
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Email atau password salah. Silakan coba lagi." })
+            setAlert({ status: "error", ...errorInfo(err, "Email atau password salah. Silakan coba lagi.") })
             setLoading(false)
         }
     }
@@ -123,17 +124,7 @@ export default function Login() {
                     </Flex>
 
                     {alert && (
-                        <Alert.Root
-                            status={alert.status}
-                            mb="20px"
-                            borderRadius="8px"
-                            w="100%"
-                            backgroundColor={alert.status === "error" ? "#FEE2E2" : "#DCFCE7"}
-                            color={alert.status === "error" ? "#991B1B" : "#166534"}
-                        >
-                            <Alert.Indicator />
-                            <Alert.Description fontSize="14px">{alert.message}</Alert.Description>
-                        </Alert.Root>
+                        <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                     )}
 
                     <chakra.form display="flex" gap="20px" flexDir="column" w="100%" onSubmit={handleLogin} noValidate>
