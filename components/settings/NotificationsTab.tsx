@@ -3,8 +3,7 @@
 import { Box, Field, Flex, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { errorInfo } from "@/lib/api/client"
-import { formatLocalPhone, toApiPhone } from "@/lib/format"
-import { PhoneInput } from "@/components/ui/phone-input"
+import { formatLocalPhone } from "@/lib/format"
 import { FormDialog, type FormError } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { updateNotificationSettings, getNotificationSettings } from "@/lib/api/user"
@@ -40,7 +39,7 @@ export function NotificationsTab() {
   // settings with the defaults, so every edit is blocked until a reload works.
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
   const [loadRequestId, setLoadRequestId] = useState<string | undefined>(undefined)
-  const [editing, setEditing] = useState<"wa" | "digest" | "reminder" | null>(null)
+  const [editing, setEditing] = useState<"digest" | "reminder" | null>(null)
   const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
   useEffect(() => {
@@ -75,7 +74,6 @@ export function NotificationsTab() {
   async function save(patch: Partial<NotifState>) {
     const next = { ...s, ...patch }
     await updateNotificationSettings({
-      whatsapp_target_number: toApiPhone(next.waNumber) || undefined,
       daily_digest_enabled: next.dailyEnabled,
       daily_digest_time: next.dailyTime,
       daily_days_of_week: next.dailyDays,
@@ -103,10 +101,7 @@ export function NotificationsTab() {
         <>
           <SettingsCard
             title="Nomor WhatsApp Penerima"
-            description="Ringkasan dan pengingat dikirim ke nomor ini."
-            actionLabel="Ubah"
-            disabled={locked}
-            onAction={() => { setNotice(null); setEditing("wa") }}
+            description="Ringkasan dan pengingat dikirim ke nomor WhatsApp owner, yaitu nomor di Data Diri. Nomor ini tidak bisa diubah di sini."
           >
             <InfoList items={[{ label: "Nomor WhatsApp", value: s.waNumber ? `+62 ${s.waNumber}` : EMPTY_VALUE }]} />
           </SettingsCard>
@@ -139,13 +134,6 @@ export function NotificationsTab() {
         </>
       )}
 
-      {editing === "wa" && (
-        <WhatsAppDialog
-          initial={s.waNumber}
-          onClose={() => setEditing(null)}
-          onSave={async (waNumber) => { await save({ waNumber }); setNotice({ type: "success", msg: "Nomor WhatsApp disimpan." }) }}
-        />
-      )}
       {editing === "digest" && (
         <DigestDialog
           initial={s}
@@ -181,20 +169,6 @@ function useSaveDialog(onSave: () => Promise<void>) {
     }
   }
   return { saving, error, closed, submit }
-}
-
-function WhatsAppDialog({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (waNumber: string) => Promise<void> }) {
-  const [waNumber, setWaNumber] = useState(initial)
-  const { saving, error, closed, submit } = useSaveDialog(() => onSave(waNumber))
-  return (
-    <FormDialog title="Nomor WhatsApp Penerima" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
-      <Field.Root>
-        <Field.Label {...FIELD_LABEL}>Nomor WhatsApp Anda</Field.Label>
-        <PhoneInput value={waNumber} onChange={setWaNumber} fontSize="15px" h="44px" />
-        <Field.HelperText fontSize="15px" color="#475569">Tanpa angka 0 di depan, contoh: 811-4411-307</Field.HelperText>
-      </Field.Root>
-    </FormDialog>
-  )
 }
 
 function DigestDialog({ initial, onClose, onSave }: { initial: NotifState; onClose: () => void; onSave: (patch: Partial<NotifState>) => Promise<void> }) {
