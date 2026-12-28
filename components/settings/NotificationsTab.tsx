@@ -1,172 +1,243 @@
 "use client"
 
-import { Box, Button, Field, Flex, Grid, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
+import { Box, Field, Flex, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { errorMessage } from "@/lib/api/client"
 import { formatLocalPhone, toApiPhone } from "@/lib/format"
 import { PhoneInput } from "@/components/ui/phone-input"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { updateNotificationSettings, getNotificationSettings } from "@/lib/api/user"
-import { lbl, TWO_COL, Toast } from "./ui"
+import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
+
+const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+
+type NotifState = {
+  waNumber: string // local format, without +62
+  dailyEnabled: boolean
+  dailyTime: string
+  dailyDays: string // "1,2,3,4,5" (1 = Senin)
+  monthlyEnabled: boolean
+  monthlyDay: number
+  monthlyTime: string
+  renewalEnabled: boolean
+  renewalDays: number
+  renewalTemplate: string
+}
+
+const DEFAULTS: NotifState = {
+  waNumber: "", dailyEnabled: false, dailyTime: "08:00", dailyDays: "1,2,3,4,5",
+  monthlyEnabled: false, monthlyDay: 1, monthlyTime: "09:00",
+  renewalEnabled: true, renewalDays: 30, renewalTemplate: "",
+}
+
+const parseDays = (s: string) => s.split(",").filter(Boolean).map(Number)
+const dayNames = (s: string) => parseDays(s).map((n) => DAY_LABELS[n - 1]).filter(Boolean).join(", ")
 
 export function NotificationsTab() {
-  const [waNumber, setWaNumber]           = useState("")
-  const [dailyEnabled, setDailyEnabled]   = useState(false)
-  const [dailyTime, setDailyTime]         = useState("08:00")
-  const [dailyDays, setDailyDays]         = useState("1,2,3,4,5")
-  const [monthlyEnabled, setMonthlyEnabled] = useState(false)
-  const [monthlyDay, setMonthlyDay]       = useState(1)
-  const [monthlyTime, setMonthlyTime]     = useState("09:00")
-  const [renewalReminderEnabled, setRenewalReminderEnabled] = useState(true)
-  const [renewalReminderDays, setRenewalReminderDays] = useState(30)
-  const [renewalWaTemplate, setRenewalWaTemplate]     = useState("")
-  // "error": the current settings could not be read. Saving then would overwrite the
-  // user's real settings with these defaults, so saving is blocked until a reload works.
-  const [loadState, setLoadState]         = useState<"loading" | "ready" | "error">("loading")
-  const loading = loadState === "loading"
-  const [saving, setSaving]               = useState(false)
-  const [feedback, setFeedback]           = useState<{ type: "success" | "error"; msg: string } | null>(null)
+  const [s, setS] = useState<NotifState>(DEFAULTS)
+  // "error": the current settings could not be read. Saving then would overwrite the user's real
+  // settings with the defaults, so every edit is blocked until a reload works.
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading")
+  const [editing, setEditing] = useState<"wa" | "digest" | "reminder" | null>(null)
+  const [notice, setNotice] = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
   useEffect(() => {
     let cancelled = false
     getNotificationSettings()
-      .then((s) => {
+      .then((r) => {
         if (cancelled) return
         setLoadState("ready")
-        if (!s) return
-        setWaNumber(formatLocalPhone(s.whatsapp_target_number))
-        setDailyEnabled(s.daily_digest_enabled)
-        setDailyTime((s.daily_digest_time ?? "08:00").slice(0, 5))
-        setDailyDays(s.daily_days_of_week ?? "1,2,3,4,5")
-        setMonthlyEnabled(s.monthly_digest_enabled)
-        setMonthlyDay(s.monthly_digest_day ?? 1)
-        setMonthlyTime((s.monthly_digest_time ?? "09:00").slice(0, 5))
-        setRenewalReminderEnabled(s.renewal_reminder_enabled ?? true)
-        setRenewalReminderDays(s.renewal_reminder_days ?? 30)
-        setRenewalWaTemplate(s.renewal_wa_message_template ?? "")
+        if (!r) return
+        setS({
+          waNumber: formatLocalPhone(r.whatsapp_target_number),
+          dailyEnabled: r.daily_digest_enabled,
+          dailyTime: (r.daily_digest_time ?? "08:00").slice(0, 5),
+          dailyDays: r.daily_days_of_week ?? "1,2,3,4,5",
+          monthlyEnabled: r.monthly_digest_enabled,
+          monthlyDay: r.monthly_digest_day ?? 1,
+          monthlyTime: (r.monthly_digest_time ?? "09:00").slice(0, 5),
+          renewalEnabled: r.renewal_reminder_enabled ?? true,
+          renewalDays: r.renewal_reminder_days ?? 30,
+          renewalTemplate: r.renewal_wa_message_template ?? "",
+        })
       })
       .catch(() => { if (!cancelled) setLoadState("error") })
     return () => { cancelled = true }
   }, [])
 
-  async function handleSave() {
-    if (loadState !== "ready") return
-    if (dailyEnabled && activeDays.length === 0) {
-      setFeedback({ type: "error", msg: "Pilih paling sedikit satu hari untuk ringkasan setiap hari" })
-      return
-    }
-    if (!Number.isInteger(monthlyDay) || monthlyDay < 1 || monthlyDay > 28) {
-      setFeedback({ type: "error", msg: "Tanggal ringkasan bulanan harus antara 1 sampai 28" })
-      return
-    }
-    if (renewalReminderEnabled && (!Number.isInteger(renewalReminderDays) || renewalReminderDays < 1 || renewalReminderDays > 90)) {
-      setFeedback({ type: "error", msg: "Pengingat harus antara 1 sampai 90 hari" })
-      return
-    }
-
-    setSaving(true)
-    setFeedback(null)
-    try {
-      await updateNotificationSettings({
-        whatsapp_target_number: toApiPhone(waNumber) || undefined,
-        daily_digest_enabled: dailyEnabled,
-        daily_digest_time: dailyTime,
-        daily_days_of_week: dailyDays,
-        monthly_digest_enabled: monthlyEnabled,
-        monthly_digest_day: monthlyDay,
-        monthly_digest_time: monthlyTime,
-        renewal_reminder_enabled: renewalReminderEnabled,
-        renewal_reminder_days: renewalReminderDays,
-        renewal_wa_message_template: renewalWaTemplate,
-      })
-      setFeedback({ type: "success", msg: "Pengaturan pesan berhasil disimpan." })
-    } catch (err: unknown) {
-      setFeedback({ type: "error", msg: errorMessage(err, "Pengaturan belum bisa disimpan") })
-    } finally {
-      setSaving(false)
-    }
+  // Every dialog saves through here, so the API always receives the complete settings object.
+  async function save(patch: Partial<NotifState>) {
+    const next = { ...s, ...patch }
+    await updateNotificationSettings({
+      whatsapp_target_number: toApiPhone(next.waNumber) || undefined,
+      daily_digest_enabled: next.dailyEnabled,
+      daily_digest_time: next.dailyTime,
+      daily_days_of_week: next.dailyDays,
+      monthly_digest_enabled: next.monthlyEnabled,
+      monthly_digest_day: next.monthlyDay,
+      monthly_digest_time: next.monthlyTime,
+      renewal_reminder_enabled: next.renewalEnabled,
+      renewal_reminder_days: next.renewalDays,
+      renewal_wa_message_template: next.renewalTemplate,
+    })
+    setS(next)
   }
 
-  const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
-
-  function toggleDay(dayNum: number) {
-    const current = dailyDays.split(",").filter(Boolean).map(Number)
-    const updated = current.includes(dayNum)
-      ? current.filter((d) => d !== dayNum)
-      : [...current, dayNum].sort()
-    setDailyDays(updated.join(","))
-  }
-
-  const activeDays = dailyDays.split(",").filter(Boolean).map(Number)
-
-  if (loading) {
-    return (
-      <Flex flexDir="column" gap="16px">
-        <Skeleton h="140px" borderRadius="12px" />
-        <Skeleton h="200px" borderRadius="12px" />
-      </Flex>
-    )
-  }
+  const locked = loadState !== "ready"
 
   return (
     <Flex flexDir="column" gap="16px">
-    <Grid templateColumns={TWO_COL} gap="16px" alignItems="start">
-    <Flex flexDir="column" gap="16px" minW={0}>
-      {/* WhatsApp */}
-      <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="24px">
-        <Flex borderLeft="4px solid" borderColor="#25D366" pl="12px" mb="20px">
-          <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nomor WhatsApp untuk Menerima Pesan</Text>
-        </Flex>
-        <Field.Root maxW="360px">
-          <Field.Label {...lbl}>Nomor WhatsApp Anda</Field.Label>
-          <PhoneInput value={waNumber} onChange={setWaNumber} fontSize="15px" h="44px" />
-          <Field.HelperText fontSize="15px" color="#475569">
-            Pesan ringkasan akan dikirim ke nomor ini. Tanpa angka 0 di depan, contoh: 811-4411-307
-          </Field.HelperText>
-        </Field.Root>
-      </Box>
+      {loadState === "loading" && <Skeleton h="240px" borderRadius="12px" />}
+      {loadState === "error" && (
+        <Toast type="error" message="Pengaturan belum bisa dibuka. Muat ulang halaman sebelum mengubah, agar pengaturan lama Anda tidak terhapus." />
+      )}
+      {notice && <Toast type={notice.type} message={notice.msg} />}
 
-      {/* Daily digest */}
-      <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="24px">
-        <Flex justify="space-between" align="center" mb={dailyEnabled ? "20px" : "0"}>
-          <Flex borderLeft="4px solid" borderColor="#1D4ED8" pl="12px">
-            <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Ringkasan Setiap Hari</Text>
-          </Flex>
-          <Switch.Root
-            checked={dailyEnabled}
-            onCheckedChange={(e) => setDailyEnabled(e.checked)}
-            colorPalette="blue"
+      {loadState !== "loading" && (
+        <>
+          <SettingsCard
+            title="Nomor WhatsApp Penerima"
+            description="Ringkasan dan pengingat dikirim ke nomor ini."
+            actionLabel="Ubah"
+            disabled={locked}
+            onAction={() => { setNotice(null); setEditing("wa") }}
           >
-            <Switch.HiddenInput aria-label="Aktifkan ringkasan setiap hari" />
-            <Switch.Control />
+            <InfoList items={[{ label: "Nomor WhatsApp", value: s.waNumber ? `+62 ${s.waNumber}` : EMPTY_VALUE }]} />
+          </SettingsCard>
+
+          <SettingsCard
+            title="Ringkasan Polis"
+            description="Daftar polis yang perlu diperhatikan, dikirim otomatis ke WhatsApp Anda."
+            actionLabel="Ubah"
+            disabled={locked}
+            onAction={() => { setNotice(null); setEditing("digest") }}
+          >
+            <InfoList items={[
+              { label: "Setiap hari", value: s.dailyEnabled ? `Pukul ${s.dailyTime}, hari ${dayNames(s.dailyDays) || "belum dipilih"}` : "Tidak aktif" },
+              { label: "Setiap bulan", value: s.monthlyEnabled ? `Tanggal ${s.monthlyDay} pukul ${s.monthlyTime}` : "Tidak aktif" },
+            ]} />
+          </SettingsCard>
+
+          <SettingsCard
+            title="Pengingat Polis Akan Habis"
+            description="Pesan WhatsApp ke nasabah sebelum polisnya habis. Dikirim lewat tombol di halaman Perpanjangan Polis."
+            actionLabel="Ubah"
+            disabled={locked}
+            onAction={() => { setNotice(null); setEditing("reminder") }}
+          >
+            <InfoList items={[
+              { label: "Status", value: s.renewalEnabled ? `Aktif, ${s.renewalDays} hari sebelum polis habis` : "Tidak aktif" },
+              { label: "Isi pesan", value: s.renewalTemplate.trim() ? s.renewalTemplate : "Pesan bawaan Agentra" },
+            ]} />
+          </SettingsCard>
+        </>
+      )}
+
+      {editing === "wa" && (
+        <WhatsAppDialog
+          initial={s.waNumber}
+          onClose={() => setEditing(null)}
+          onSave={async (waNumber) => { await save({ waNumber }); setNotice({ type: "success", msg: "Nomor WhatsApp disimpan." }) }}
+        />
+      )}
+      {editing === "digest" && (
+        <DigestDialog
+          initial={s}
+          onClose={() => setEditing(null)}
+          onSave={async (patch) => { await save(patch); setNotice({ type: "success", msg: "Ringkasan polis disimpan." }) }}
+        />
+      )}
+      {editing === "reminder" && (
+        <ReminderDialog
+          initial={s}
+          onClose={() => setEditing(null)}
+          onSave={async (patch) => { await save(patch); setNotice({ type: "success", msg: "Pengingat polis disimpan." }) }}
+        />
+      )}
+    </Flex>
+  )
+}
+
+/** Shared shell for the three dialogs: runs the save, shows its error, and closes on success. */
+function useSaveDialog(onSave: () => Promise<void>) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState<string | null>(null)
+  const [closed, setClosed] = useState(false)
+  async function submit() {
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave()
+      setClosed(true)
+    } catch (err: unknown) {
+      setError(errorMessage(err, "Pengaturan belum bisa disimpan"))
+      setSaving(false)
+    }
+  }
+  return { saving, error, closed, submit }
+}
+
+function WhatsAppDialog({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (waNumber: string) => Promise<void> }) {
+  const [waNumber, setWaNumber] = useState(initial)
+  const { saving, error, closed, submit } = useSaveDialog(() => onSave(waNumber))
+  return (
+    <FormDialog title="Nomor WhatsApp Penerima" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
+      <Field.Root>
+        <Field.Label {...FIELD_LABEL}>Nomor WhatsApp Anda</Field.Label>
+        <PhoneInput value={waNumber} onChange={setWaNumber} fontSize="15px" h="44px" />
+        <Field.HelperText fontSize="15px" color="#475569">Tanpa angka 0 di depan, contoh: 811-4411-307</Field.HelperText>
+      </Field.Root>
+    </FormDialog>
+  )
+}
+
+function DigestDialog({ initial, onClose, onSave }: { initial: NotifState; onClose: () => void; onSave: (patch: Partial<NotifState>) => Promise<void> }) {
+  const [dailyEnabled, setDailyEnabled]     = useState(initial.dailyEnabled)
+  const [dailyTime, setDailyTime]           = useState(initial.dailyTime)
+  const [dailyDays, setDailyDays]           = useState(initial.dailyDays)
+  const [monthlyEnabled, setMonthlyEnabled] = useState(initial.monthlyEnabled)
+  const [monthlyDay, setMonthlyDay]         = useState(initial.monthlyDay)
+  const [monthlyTime, setMonthlyTime]       = useState(initial.monthlyTime)
+  const activeDays = parseDays(dailyDays)
+
+  function toggleDay(dayNum: number) {
+    const next = activeDays.includes(dayNum) ? activeDays.filter((d) => d !== dayNum) : [...activeDays, dayNum].sort()
+    setDailyDays(next.join(","))
+  }
+
+  const { saving, error, closed, submit } = useSaveDialog(async () => {
+    if (dailyEnabled && activeDays.length === 0) throw new Error("Pilih paling sedikit satu hari untuk ringkasan setiap hari")
+    if (!Number.isInteger(monthlyDay) || monthlyDay < 1 || monthlyDay > 28) throw new Error("Tanggal ringkasan bulanan harus antara 1 sampai 28")
+    await onSave({ dailyEnabled, dailyTime, dailyDays, monthlyEnabled, monthlyDay, monthlyTime })
+  })
+
+  return (
+    <FormDialog title="Ringkasan Polis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
+      <Box border="1px solid" borderColor="#CBD5E1" borderRadius="10px" p="16px">
+        <Flex justify="space-between" align="center" gap="12px">
+          <Text fontSize="15px" fontWeight="bold" color="#0F172A">Setiap hari</Text>
+          <Switch.Root checked={dailyEnabled} onCheckedChange={(e) => setDailyEnabled(e.checked)} colorPalette="blue">
+            <Switch.HiddenInput aria-label="Aktifkan ringkasan setiap hari" /><Switch.Control />
           </Switch.Root>
         </Flex>
-
         {dailyEnabled && (
-          <Flex flexDir="column" gap="16px">
-            <Flex gap="16px" flexWrap="wrap">
-              <Field.Root maxW="160px">
-                <Field.Label {...lbl}>Dikirim pukul</Field.Label>
-                <Input type="time" value={dailyTime}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDailyTime(e.target.value)}
-                  fontSize="15px" h="44px" />
-              </Field.Root>
-            </Flex>
-
+          <Flex flexDir="column" gap="14px" mt="14px">
+            <Field.Root maxW="180px">
+              <Field.Label {...FIELD_LABEL}>Dikirim pukul</Field.Label>
+              <Input type="time" value={dailyTime} fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDailyTime(e.target.value)} />
+            </Field.Root>
             <Flex flexDir="column" gap="8px">
-              <Text {...lbl}>Dikirim pada hari</Text>
+              <Text {...FIELD_LABEL}>Dikirim pada hari</Text>
               <Flex gap="6px" flexWrap="wrap">
                 {DAY_LABELS.map((day, i) => {
                   const num = i + 1
-                  const active = activeDays.includes(num)
+                  const on = activeDays.includes(num)
                   return (
-                    <Box
-                      key={num} as="button" aria-pressed={active} w="40px" h="40px" borderRadius="full" fontSize="15px"
-                      fontWeight={active ? "bold" : "normal"} border="1px solid" cursor="pointer"
-                      bg={active ? "#1D4ED8" : "white"}
-                      color={active ? "white" : "#374151"}
-                      borderColor={active ? "#1D4ED8" : "#CBD5E1"}
-                      onClick={() => toggleDay(num)}
-                    >
+                    <Box key={num} as="button" aria-pressed={on} minW="44px" h="44px" px="6px" borderRadius="full" fontSize="15px"
+                      fontWeight={on ? "bold" : "normal"} border="1px solid" cursor="pointer"
+                      bg={on ? "#1D4ED8" : "white"} color={on ? "white" : "#374151"} borderColor={on ? "#1D4ED8" : "#94A3B8"}
+                      onClick={() => toggleDay(num)}>
                       {day}
                     </Box>
                   )
@@ -177,103 +248,71 @@ export function NotificationsTab() {
         )}
       </Box>
 
-      {/* Monthly digest */}
-      <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="24px">
-        <Flex justify="space-between" align="center" mb={monthlyEnabled ? "20px" : "0"}>
-          <Flex borderLeft="4px solid" borderColor="#7C3AED" pl="12px">
-            <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Ringkasan Setiap Bulan</Text>
-          </Flex>
-          <Switch.Root
-            checked={monthlyEnabled}
-            onCheckedChange={(e) => setMonthlyEnabled(e.checked)}
-            colorPalette="purple"
-          >
-            <Switch.HiddenInput aria-label="Aktifkan ringkasan bulanan" />
-            <Switch.Control />
+      <Box border="1px solid" borderColor="#CBD5E1" borderRadius="10px" p="16px">
+        <Flex justify="space-between" align="center" gap="12px">
+          <Text fontSize="15px" fontWeight="bold" color="#0F172A">Setiap bulan</Text>
+          <Switch.Root checked={monthlyEnabled} onCheckedChange={(e) => setMonthlyEnabled(e.checked)} colorPalette="blue">
+            <Switch.HiddenInput aria-label="Aktifkan ringkasan bulanan" /><Switch.Control />
           </Switch.Root>
         </Flex>
-
         {monthlyEnabled && (
-          <Flex gap="16px" flexWrap="wrap">
+          <Flex gap="16px" flexWrap="wrap" mt="14px">
             <Field.Root maxW="160px">
-              <Field.Label {...lbl}>Dikirim pada tanggal</Field.Label>
-              <Input type="number" min={1} max={28} value={monthlyDay}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMonthlyDay(Number(e.target.value))}
-                fontSize="15px" h="44px" />
-              <Field.HelperText fontSize="15px" color="#475569">1–28</Field.HelperText>
+              <Field.Label {...FIELD_LABEL}>Dikirim tanggal</Field.Label>
+              <Input type="number" min={1} max={28} value={monthlyDay} fontSize="15px" h="44px"
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMonthlyDay(Number(e.target.value))} />
+              <Field.HelperText fontSize="14px" color="#475569">Isi angka 1 sampai 28</Field.HelperText>
             </Field.Root>
             <Field.Root maxW="160px">
-              <Field.Label {...lbl}>Dikirim pukul</Field.Label>
-              <Input type="time" value={monthlyTime}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMonthlyTime(e.target.value)}
-                fontSize="15px" h="44px" />
+              <Field.Label {...FIELD_LABEL}>Dikirim pukul</Field.Label>
+              <Input type="time" value={monthlyTime} fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMonthlyTime(e.target.value)} />
             </Field.Root>
           </Flex>
         )}
       </Box>
-
-    </Flex>
-    <Flex flexDir="column" gap="16px" minW={0}>
-      {/* Renewal reminder */}
-      <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="24px">
-        <Flex justify="space-between" align="center" mb={renewalReminderEnabled ? "20px" : "0"}>
-          <Flex borderLeft="4px solid" borderColor="#F59E0B" pl="12px">
-            <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Pengingat Polis Akan Habis</Text>
-          </Flex>
-          <Switch.Root
-            checked={renewalReminderEnabled}
-            onCheckedChange={(e) => setRenewalReminderEnabled(e.checked)}
-            colorPalette="orange"
-          >
-            <Switch.HiddenInput aria-label="Aktifkan pengingat perpanjangan" />
-            <Switch.Control />
-          </Switch.Root>
-        </Flex>
-        {renewalReminderEnabled && <Flex flexDir="column" gap="16px">
-          <Field.Root maxW="200px">
-            <Field.Label {...lbl}>Ingatkan berapa hari sebelum polis habis?</Field.Label>
-            <Input type="number" min={1} max={90} value={renewalReminderDays}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setRenewalReminderDays(Number(e.target.value))}
-              fontSize="15px" h="44px" />
-            <Field.HelperText fontSize="15px" color="#475569">
-              Anda akan menerima pesan WhatsApp berisi polis yang akan habis dalam jumlah hari ini. Isi angka 1 sampai 90 (disarankan 30).
-            </Field.HelperText>
-          </Field.Root>
-
-          <Field.Root>
-            <Field.Label {...lbl}>Isi pesan WhatsApp untuk nasabah</Field.Label>
-            <Textarea
-              rows={4} fontSize="15px"
-              placeholder="Halo {customer_name}, polis Anda {policy_number} akan berakhir {days_until_expiry} hari lagi. Konfirmasi perpanjangan ya!"
-              value={renewalWaTemplate}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setRenewalWaTemplate(e.target.value)}
-            />
-            <Field.HelperText fontSize="15px" color="#475569">
-              Pesan ini dipakai saat Anda menekan &ldquo;Kirim WhatsApp&rdquo; di halaman Perpanjangan Polis. Bagian dalam kurung kurawal akan diganti otomatis dengan data nasabah: {"{customer_name}"} = nama nasabah, {"{policy_number}"} = nomor polis, {"{product_type}"} = jenis asuransi, {"{insurer_name}"} = perusahaan asuransi, {"{coverage_end}"} = tanggal habis, {"{days_until_expiry}"} = sisa hari. Kosongkan jika ingin memakai pesan bawaan.
-            </Field.HelperText>
-          </Field.Root>
-        </Flex>}
-      </Box>
-    </Flex>
-    </Grid>
-
-      {loadState === "error" && (
-        <Toast type="error" message="Pengaturan belum bisa dibuka. Muat ulang halaman sebelum menyimpan, agar pengaturan lama Anda tidak terhapus." />
-      )}
-      {feedback && <Toast type={feedback.type} message={feedback.msg} />}
-
-      <Button
-        bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" borderRadius="8px"
-        px="24px" w="max-content"
-        loading={saving}
-        disabled={loadState !== "ready"}
-        onClick={handleSave}
-      >
-        Simpan Pengaturan Pesan
-      </Button>
-    </Flex>
+    </FormDialog>
   )
 }
 
-// One row per product line (GET /insurers/{id}/products answers every line of /master-products/types).
-// An active rate is used for new policies of that line at this insurer, ahead of the master product's rate.
+function ReminderDialog({ initial, onClose, onSave }: { initial: NotifState; onClose: () => void; onSave: (patch: Partial<NotifState>) => Promise<void> }) {
+  const [enabled, setEnabled]   = useState(initial.renewalEnabled)
+  const [days, setDays]         = useState(initial.renewalDays)
+  const [template, setTemplate] = useState(initial.renewalTemplate)
+
+  const { saving, error, closed, submit } = useSaveDialog(async () => {
+    if (enabled && (!Number.isInteger(days) || days < 1 || days > 90)) throw new Error("Pengingat harus antara 1 sampai 90 hari")
+    await onSave({ renewalEnabled: enabled, renewalDays: days, renewalTemplate: template })
+  })
+
+  return (
+    <FormDialog title="Pengingat Polis Akan Habis" size="560px" saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={submit}>
+      <Flex justify="space-between" align="center" gap="12px">
+        <Text fontSize="15px" fontWeight="bold" color="#0F172A">Aktifkan pengingat</Text>
+        <Switch.Root checked={enabled} onCheckedChange={(e) => setEnabled(e.checked)} colorPalette="blue">
+          <Switch.HiddenInput aria-label="Aktifkan pengingat perpanjangan" /><Switch.Control />
+        </Switch.Root>
+      </Flex>
+
+      {enabled && (
+        <>
+          <Field.Root maxW="240px">
+            <Field.Label {...FIELD_LABEL}>Ingatkan berapa hari sebelum polis habis?</Field.Label>
+            <Input type="number" min={1} max={90} value={days} fontSize="15px" h="44px"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDays(Number(e.target.value))} />
+            <Field.HelperText fontSize="14px" color="#475569">Isi 1 sampai 90 (disarankan 30)</Field.HelperText>
+          </Field.Root>
+
+          <Field.Root>
+            <Field.Label {...FIELD_LABEL}>Isi pesan WhatsApp untuk nasabah</Field.Label>
+            <Textarea rows={4} fontSize="15px" value={template}
+              placeholder="Halo {customer_name}, polis Anda {policy_number} akan berakhir {days_until_expiry} hari lagi. Konfirmasi perpanjangan ya!"
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setTemplate(e.target.value)} />
+            <Field.HelperText fontSize="14px" color="#475569">
+              Bagian dalam kurung kurawal diganti otomatis dengan data nasabah: {"{customer_name}"} nama, {"{policy_number}"} nomor polis, {"{product_type}"} jenis asuransi, {"{insurer_name}"} perusahaan asuransi, {"{coverage_end}"} tanggal habis, {"{days_until_expiry}"} sisa hari. Kosongkan untuk memakai pesan bawaan.
+            </Field.HelperText>
+          </Field.Root>
+        </>
+      )}
+    </FormDialog>
+  )
+}

@@ -1,16 +1,20 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Box, Button, Field, Flex, Grid, Input, Skeleton, Text } from "@chakra-ui/react"
+import { Field, Flex, Input, Skeleton, Text } from "@chakra-ui/react"
 import { errorMessage } from "@/lib/api/client"
 import { getAgencyProfile, updateAgencyProfile, type AgencyProfile } from "@/lib/api/user"
-import { Toast, TWO_COL, lbl } from "./ui"
+import { FormDialog } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
+import { EMPTY_VALUE, InfoList, SettingsCard, Toast } from "./ui"
 
-type Form = Record<keyof AgencyProfile, string>
+type FieldDef = { key: keyof AgencyProfile; label: string; max: number; placeholder: string }
 
-const SECTIONS: { title: string; fields: { key: keyof AgencyProfile; label: string; max: number; placeholder: string }[] }[] = [
+const SECTIONS: { id: "identity" | "bank"; title: string; description: string; fields: FieldDef[] }[] = [
   {
+    id: "identity",
     title: "Identitas Agensi",
+    description: "Nama dan alamat agensi yang tercantum di invoice untuk nasabah.",
     fields: [
       { key: "agency_name", label: "Nama agensi", max: 150, placeholder: "Contoh: Agensi Sejahtera" },
       { key: "address", label: "Alamat", max: 300, placeholder: "Alamat kantor" },
@@ -19,7 +23,9 @@ const SECTIONS: { title: string; fields: { key: keyof AgencyProfile; label: stri
     ],
   },
   {
+    id: "bank",
     title: "Rekening untuk Pembayaran Premi",
+    description: "Nasabah transfer premi ke rekening ini. Nomornya tercetak di invoice.",
     fields: [
       { key: "bank_name", label: "Nama bank", max: 100, placeholder: "Contoh: BCA" },
       { key: "bank_account_number", label: "Nomor rekening", max: 40, placeholder: "1234567890" },
@@ -28,63 +34,91 @@ const SECTIONS: { title: string; fields: { key: keyof AgencyProfile; label: stri
   },
 ]
 
-function toForm(p: AgencyProfile): Form {
-  return Object.fromEntries(SECTIONS.flatMap((s) => s.fields).map(({ key }) => [key, p[key] ?? ""])) as Form
-}
-
 export function AgencyTab() {
-  const [form, setForm] = useState<Form | null>(null)
+  const [profile, setProfile] = useState<AgencyProfile | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null)
+  const [editing, setEditing] = useState<(typeof SECTIONS)[number]["id"] | null>(null)
+  const [notice, setNotice]   = useState<{ type: "success" | "error"; msg: string } | null>(null)
 
   useEffect(() => {
     getAgencyProfile()
-      .then((p) => setForm(toForm(p)))
+      .then(setProfile)
       .catch((err: unknown) => setLoadError(errorMessage(err, "Data agensi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
   }, [])
 
+  if (loadError) return <Text color="#DC2626" fontSize="15px">{loadError}</Text>
+  if (!profile) return <Skeleton h="320px" borderRadius="12px" />
+
+  const active = SECTIONS.find((s) => s.id === editing)
+
+  return (
+    <Flex flexDir="column" gap="16px">
+      {notice && <Toast type={notice.type} message={notice.msg} />}
+
+      {SECTIONS.map((s) => (
+        <SettingsCard
+          key={s.id}
+          title={s.title}
+          description={s.description}
+          actionLabel="Ubah"
+          onAction={() => { setNotice(null); setEditing(s.id) }}
+        >
+          <InfoList items={s.fields.map((f) => ({
+            label: f.label,
+            value: profile[f.key] || EMPTY_VALUE,
+          }))} />
+        </SettingsCard>
+      ))}
+
+      {active && (
+        <AgencyDialog
+          title={active.title}
+          fields={active.fields}
+          profile={profile}
+          onClose={() => setEditing(null)}
+          onSaved={(p) => { setProfile(p); setNotice({ type: "success", msg: `${active.title} disimpan.` }) }}
+        />
+      )}
+    </Flex>
+  )
+}
+
+function AgencyDialog({ title, fields, profile, onClose, onSaved }: {
+  title: string
+  fields: FieldDef[]
+  profile: AgencyProfile
+  onClose: () => void
+  onSaved: (p: AgencyProfile) => void
+}) {
+  // Only this section's fields are edited; the rest of the saved profile is sent back unchanged.
+  const [form, setForm] = useState<Record<string, string>>(() =>
+    Object.fromEntries(fields.map((f) => [f.key, profile[f.key] ?? ""])))
+  const [saving, setSaving] = useState(false)
+  const [error, setError]   = useState<string | null>(null)
+  const [closed, setClosed] = useState(false)
+
   async function save() {
-    if (!form) return
     setSaving(true)
-    setFeedback(null)
+    setError(null)
     try {
-      setForm(toForm(await updateAgencyProfile(form)))
-      setFeedback({ type: "success", msg: "Profil agensi disimpan." })
+      const updated = await updateAgencyProfile({ ...profile, ...form })
+      onSaved(updated)
+      setClosed(true)
     } catch (err: unknown) {
-      setFeedback({ type: "error", msg: errorMessage(err, "Profil agensi belum bisa disimpan") })
-    } finally {
+      setError(errorMessage(err, "Profil agensi belum bisa disimpan"))
       setSaving(false)
     }
   }
 
-  if (loadError) return <Text color="#DC2626" fontSize="15px">{loadError}</Text>
-  if (!form) return <Skeleton h="320px" borderRadius="12px" />
-
   return (
-    <Flex flexDir="column" gap="16px">
-      <Grid templateColumns={TWO_COL} gap="16px" alignItems="start">
-        {SECTIONS.map((s) => (
-          <Box key={s.title} bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p="24px">
-            <Flex borderLeft="4px solid" borderColor="#0D1B3E" pl="12px" mb="24px">
-              <Text color="#0D1B3E" fontSize="15px" fontWeight="semibold">{s.title}</Text>
-            </Flex>
-            <Flex flexDir="column" gap="16px">
-              {s.fields.map((f) => (
-                <Field.Root key={f.key}>
-                  <Field.Label {...lbl}>{f.label}</Field.Label>
-                  <Input value={form[f.key]} maxLength={f.max} placeholder={f.placeholder} fontSize="15px" h="44px"
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [f.key]: e.target.value })} />
-                </Field.Root>
-              ))}
-            </Flex>
-          </Box>
-        ))}
-      </Grid>
-      {feedback && <Toast type={feedback.type} message={feedback.msg} />}
-      <Button bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" borderRadius="8px" px="24px" h="44px" w="max-content" loading={saving} onClick={save}>
-        Simpan
-      </Button>
-    </Flex>
+    <FormDialog title={`Ubah ${title}`} saving={saving} error={error} closed={closed} onClose={onClose} onSubmit={save}>
+      {fields.map((f) => (
+        <Field.Root key={f.key}>
+          <Field.Label {...FIELD_LABEL}>{f.label}</Field.Label>
+          <Input value={form[f.key] ?? ""} maxLength={f.max} placeholder={f.placeholder} fontSize="15px" h="44px"
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [f.key]: e.target.value })} />
+        </Field.Root>
+      ))}
+    </FormDialog>
   )
 }

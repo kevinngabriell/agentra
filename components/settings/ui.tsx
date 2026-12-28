@@ -1,4 +1,4 @@
-import { Box, Flex, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Flex, Table, Text } from "@chakra-ui/react"
 import { LuCheck, LuCircle } from "react-icons/lu"
 
 export const lbl = { color: "#111827", fontSize: "15px", fontWeight: "bold" } as const
@@ -20,18 +20,72 @@ export function DataTable({ minW = "760px", children }: { minW?: string; childre
   )
 }
 
+// Solid tint and dark text so the banner reads at a glance (the old light tint with mid-green text was faint).
 export function Toast({ type, message }: { type: "success" | "error"; message: string }) {
+  const success = type === "success"
   return (
     <Flex
-      align="center" gap="8px" px="14px" py="10px" borderRadius="8px" border="1px solid"
-      bg={type === "success" ? "#F0FDF4" : "#FEF2F2"}
-      borderColor={type === "success" ? "#BBF7D0" : "#FECACA"}
+      role={success ? "status" : "alert"} align="center" gap="10px" px="16px" py="12px" borderRadius="8px" border="2px solid"
+      bg={success ? "#DCFCE7" : "#FEE2E2"}
+      borderColor={success ? "#15803D" : "#B91C1C"}
+      shadow="sm"
     >
-      {type === "success"
-        ? <LuCheck size={14} color="#16A34A" />
-        : <LuCircle size={14} color="#DC2626" />
+      {success
+        ? <LuCheck size={18} color="#166534" aria-hidden />
+        : <LuCircle size={18} color="#991B1B" aria-hidden />
       }
-      <Text fontSize="15px" color={type === "success" ? "#16A34A" : "#DC2626"}>{message}</Text>
+      <Text fontSize="15px" fontWeight="semibold" color={success ? "#14532D" : "#7F1D1D"}>{message}</Text>
     </Flex>
   )
 }
+
+/**
+ * A settings card: title, one-line explanation and one "Ubah" action that opens a dialog.
+ * The body shows the saved values read-only, so the page is a summary and changes are deliberate.
+ */
+export function SettingsCard({ title, description, actionLabel, onAction, disabled = false, children }: {
+  title: string
+  description?: string
+  actionLabel?: string
+  onAction?: () => void
+  disabled?: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#CBD5E1" p={{ base: "16px", md: "24px" }}>
+      <Flex justify="space-between" align="flex-start" gap="16px" flexWrap="wrap">
+        <Box minW={0} flex="1">
+          <Text color="#0F172A" fontSize="17px" fontWeight="bold">{title}</Text>
+          {description && <Text color="#475569" fontSize="15px" mt="4px" lineHeight="1.5">{description}</Text>}
+        </Box>
+        {actionLabel && onAction && (
+          <Button
+            variant="outline" h="44px" px="18px" fontSize="15px" fontWeight="semibold" color="#0D1B3E" borderColor="#94A3B8"
+            disabled={disabled} onClick={onAction} flexShrink={0}
+          >
+            {actionLabel}
+          </Button>
+        )}
+      </Flex>
+      {children && <Box mt="16px">{children}</Box>}
+    </Box>
+  )
+}
+
+/** Read-only label / value rows. Each row is a plain list item, so screen readers announce the pairs. */
+export function InfoList({ items }: { items: { label: string; value: React.ReactNode }[] }) {
+  return (
+    <Flex as="dl" flexDir="column" m={0} borderTop="1px solid" borderColor="#E2E8F0">
+      {items.map((it) => (
+        <Flex key={it.label} as="div" gap="16px" py="12px" borderBottom="1px solid" borderColor="#E2E8F0"
+          flexDir={{ base: "column", sm: "row" }} align={{ base: "flex-start", sm: "center" }}>
+          <Text as="dt" w={{ base: "auto", sm: "220px" }} flexShrink={0} color="#475569" fontSize="15px">{it.label}</Text>
+          <Text as="dd" m={0} color="#111827" fontSize="15px" fontWeight="semibold" minW={0} wordBreak="break-word">{it.value}</Text>
+        </Flex>
+      ))}
+    </Flex>
+  )
+}
+
+/** Shown when the value has not been filled in yet. */
+export const EMPTY_VALUE = <Text as="span" color="#64748B" fontWeight="normal">Belum diisi</Text>

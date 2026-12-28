@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { Button, Dialog, Field, Flex, Grid, Portal, Text } from "@chakra-ui/react"
 import { FIELD_LABEL } from "./styles"
 import { useOpenOnMount } from "./use-open-on-mount"
@@ -11,18 +11,21 @@ import { useOpenOnMount } from "./use-open-on-mount"
  * Render it conditionally (`{x && <SomeDialog onClose={() => setX(null)} />}`). It closes through Chakra's
  * exit and calls `onClose` once that finished, see useOpenOnMount for why it cannot simply be unmounted.
  */
-export function FormDialog({ title, size = "520px", saving, error, submitLabel = "Simpan", onClose, onSubmit, children }: {
+export function FormDialog({ title, size = "520px", saving, error, submitLabel = "Simpan", closed = false, onClose, onSubmit, children }: {
     title: string
     size?: string
     saving: boolean
     error: string | null
     submitLabel?: string
+    /** Set to true after a successful save to close the dialog; onClose then runs once it has closed. */
+    closed?: boolean
     onClose: () => void
     onSubmit: () => void
     children: ReactNode
 }) {
     const { open, close: requestClose } = useOpenOnMount()
     const close = () => { if (!saving) requestClose() }
+    useEffect(() => { if (closed) requestClose() }, [closed, requestClose])
 
     return (
         <Dialog.Root open={open} scrollBehavior="inside" lazyMount unmountOnExit

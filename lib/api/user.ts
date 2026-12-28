@@ -37,11 +37,18 @@ export interface UpdateProfilePayload {
     current_password?: string
 }
 
-export async function updateProfile(data: UpdateProfilePayload): Promise<UserProfile> {
-    const updated = await apiFetch<UserProfile>('/users/me', { method: 'PUT', body: data })
-    if (updated) profileCache = Promise.resolve(updated)
-    else clearProfileCache()
-    return updated
+// PUT /users/me answers with a message and no profile: the API's data field defaults to [], not the
+// profile. Only a real profile object is kept; anything else returns undefined so the caller merges
+// its own values instead of replacing the user with [].
+export async function updateProfile(data: UpdateProfilePayload): Promise<UserProfile | undefined> {
+    const updated = await apiFetch<unknown>('/users/me', { method: 'PUT', body: data })
+    if (updated && typeof updated === 'object' && !Array.isArray(updated) && 'user_id' in updated) {
+        const profile = updated as UserProfile
+        profileCache = Promise.resolve(profile)
+        return profile
+    }
+    clearProfileCache()
+    return undefined
 }
 
 export async function changePassword(
