@@ -1,6 +1,6 @@
 "use client"
 
-import { Alert, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
+import { Alert, Box, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
 import { PasswordInput } from "../../components/ui/password-input"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import NextLink from "next/link"
@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation"
 import { ERR_ACCOUNT_PENDING, LoginAgent } from "@/lib/auth/auth"
 import { getRememberedEmail, restoreAuthCookie, saveBrowserCredential, setRememberedEmail, startSession } from "@/lib/auth/session"
 import { restoreSession } from "@/lib/api/client"
-import { Logo } from "@/components/Logo"
+import { Header } from "@/components/Header"
 
 // Where to go after login: the protected page proxy.ts bounced the user from, if any.
 // Only same-app /agentra paths are accepted so ?from= can't become an open redirect.
@@ -103,20 +103,21 @@ export default function Login() {
     }
 
     return (
+        <Box backgroundColor="#FAF9FC" minH="100vh">
+        <Header />
         <Flex
-            backgroundColor="#0D1B3E"
-            p={{ base: 4, md: 16 }}
-            gap="31.18px"
+            minH="calc(100vh - 85px)"
+            p={{ base: 4, md: 12 }}
+            gap="24px"
             flexDir="column"
-            minH="100vh"
             alignItems="center"
             justifyContent="center"
         >
-            <Card.Root backgroundColor="#FFFFFF" p={{ base: "20px", md: "32px" }} w="100%" maxW={{ base: "450px", md: "500px" }}>
-                <Card.Body alignItems="center" w="100%">
-                    <Flex pb="32px" flexDir="column" alignItems="center" gap="4px">
-                        <Text as="h1" m={0}><Logo height={48} priority /></Text>
-                        <Text color="#5D6D7E" fontSize="14px" textAlign="center">
+            <Card.Root boxShadow="sm" border="1px solid" borderColor="#E5E7EB" w="100%" maxW="480px">
+                <Card.Body alignItems="stretch" w="100%" p="32px">
+                    <Flex pb="28px" flexDir="column" gap="8px">
+                        <Text as="h1" color="#001F40" fontWeight="bold" fontSize="22px">Masuk ke Agentra</Text>
+                        <Text color="#5D6D7E" fontSize="14px" lineHeight="1.6">
                             Masuk ke Agentra CRM untuk mengelola polis dan nasabah Anda.
                         </Text>
                     </Flex>
@@ -136,9 +137,9 @@ export default function Login() {
                     )}
 
                     <chakra.form display="flex" gap="20px" flexDir="column" w="100%" onSubmit={handleLogin} noValidate>
-                        <Field.Root invalid={!!fieldErrors.email}>
+                        <Field.Root required invalid={!!fieldErrors.email}>
                             <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                                Email
+                                Email <Field.RequiredIndicator />
                             </Field.Label>
                             <Input
                                 type="email"
@@ -158,10 +159,10 @@ export default function Login() {
                             )}
                         </Field.Root>
 
-                        <Field.Root invalid={!!fieldErrors.password}>
+                        <Field.Root required invalid={!!fieldErrors.password}>
                             <Flex justify="space-between" align="center" w="100%" mb="4px">
                                 <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px" mb={0}>
-                                    Password
+                                    Password <Field.RequiredIndicator />
                                 </Field.Label>
                                 <Link asChild style={{ fontSize: "12px", color: "#006397", textDecoration: "none" }}><NextLink href="/forgot-password">
                                     Lupa password?
@@ -198,25 +199,25 @@ export default function Login() {
 
                         <Button
                             type="submit"
-                            backgroundColor="#001F40"
+                            backgroundColor="#0D1B3E"
                             color="#FFFFFF"
                             fontSize="16px"
                             borderRadius="8px"
                             loading={loading}
                             loadingText="Memproses..."
-                            _hover={{ bg: "#0a2d5a" }}
+                            _hover={{ bg: "#1a2f5c" }}
                             disabled={loading}
                         >
                             Masuk
                         </Button>
                     </chakra.form>
 
-                    <Text color="#AEB6BF" fontSize={12} pt="32px">
+                    <Text color="#AEB6BF" fontSize={12} pt="28px" textAlign="center" w="100%">
                         Agent Portal — Secured by Movira
                     </Text>
                 </Card.Body>
 
-                <Card.Footer p={0} justifyContent="center">
+                <Card.Footer px="32px" py="20px" justifyContent="center" bg="#F9FAFB" borderTop="1px solid" borderColor="#E5E7EB" borderBottomRadius="inherit">
                     <Text color="#5D6D7E" fontSize="14px" fontWeight="semibold">
                         Belum punya akun?{" "}
                         <Link asChild style={{ color: "#006397" }}><NextLink href="/register">
@@ -237,5 +238,6 @@ export default function Login() {
                 </Flex>
             </Flex>
         </Flex>
+        </Box>
     )
 }

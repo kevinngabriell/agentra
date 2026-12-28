@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation"
 import { FiLock, FiMessageCircle } from "react-icons/fi"
 import { PasswordInput, PasswordStrengthMeter } from "@/components/ui/password-input"
 import { ForgotPassword, ResetPassword } from "@/lib/auth/auth"
-import { Logo } from "@/components/Logo"
+import { Header } from "@/components/Header"
+import { OtpPinInput } from "@/components/auth/OtpPinInput"
 
 type Step = 1 | 2 | 3
 
@@ -18,6 +19,7 @@ const MAX_OTP_ATTEMPTS = 5
 
 // The "code" is the 32-character lowercase hex token the API sends via WhatsApp (16 random bytes),
 // not a 6-digit OTP. Spaces are stripped because codes are often copied with them.
+const RESET_CODE_LENGTH = 32
 const RESET_CODE_PATTERN = /^[0-9a-f]{32}$/
 
 function normalizeResetCode(raw: string): string {
@@ -56,7 +58,11 @@ export default function ForgotPasswordPage() {
 
     const [step, setStep] = useState<Step>(1)
     const [email, setEmail] = useState("")
-    const [code, setCode] = useState("")
+    // Satu entri per kotak (PinInput). Kode gabungan dipakai untuk validasi dan pengiriman.
+    const [codeDigits, setCodeDigits] = useState<string[]>(() => Array(RESET_CODE_LENGTH).fill(""))
+    const code = codeDigits.join("")
+    const setCode = (value: string) =>
+        setCodeDigits(Array.from({ length: RESET_CODE_LENGTH }, (_, i) => value[i] ?? ""))
     const [newPassword, setNewPassword] = useState("")
     const [confirmPassword, setConfirmPassword] = useState("")
     const [loading, setLoading] = useState(false)
@@ -66,7 +72,8 @@ export default function ForgotPasswordPage() {
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
     const [otpAttempts, setOtpAttempts] = useState(0)
 
-    const codeRef = useRef<HTMLInputElement | null>(null)
+    const codeRef = useRef<HTMLDivElement | null>(null)
+    const focusCode = () => codeRef.current?.querySelector<HTMLInputElement>("input")?.focus()
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
     useEffect(() => () => { if (timerRef.current) clearInterval(timerRef.current) }, [])
@@ -89,9 +96,12 @@ export default function ForgotPasswordPage() {
 
     // ── Step 1 ───────────────────────────────────────────────────────────────
     function validateEmail(): boolean {
-        if (!email.trim()) { setFieldErrors({ email: "Email wajib diisi" }); return false }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            setFieldErrors({ email: "Format email tidak valid" }); return false
+        const value = email.trim()
+        if (!value) { setFieldErrors({ email: "Email atau nomor WhatsApp wajib diisi" }); return false }
+        if (value.includes("@")) {
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) { setFieldErrors({ email: "Format email tidak valid" }); return false }
+        } else if (!/^(\+?62|0)8\d{7,11}$/.test(value.replace(/[\s-]/g, ""))) {
+            setFieldErrors({ email: "Masukkan email atau nomor WhatsApp yang valid, contoh 0812xxxxxxx" }); return false
         }
         setFieldErrors({})
         return true
@@ -108,8 +118,8 @@ export default function ForgotPasswordPage() {
             startCountdown()
             setStep(2)
             // Same wording whether or not the email exists, so the form can't enumerate accounts.
-            setAlert({ status: "success", message: "Jika email terdaftar, kode reset telah dikirim via WhatsApp." })
-            setTimeout(() => codeRef.current?.focus(), 120)
+            setAlert({ status: "success", message: "Jika akun terdaftar, kode reset telah dikirim via WhatsApp." })
+            setTimeout(focusCode, 120)
         } catch (err: unknown) {
             setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim kode reset." })
         } finally {
@@ -125,7 +135,7 @@ export default function ForgotPasswordPage() {
             setCode("")
             setOtpAttempts(0)
             startCountdown()
-            setTimeout(() => codeRef.current?.focus(), 120)
+            setTimeout(focusCode, 120)
         } catch (err: unknown) {
             setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Gagal mengirim ulang kode reset." })
         } finally {
@@ -168,7 +178,7 @@ export default function ForgotPasswordPage() {
         setLoading(true)
         try {
             await ResetPassword({
-                email: email.trim(),
+                identifier: email.trim(),
                 token: normalizeResetCode(code),
                 password: newPassword,
                 password_confirmation: confirmPassword,
@@ -189,7 +199,7 @@ export default function ForgotPasswordPage() {
                 } else {
                     setStep(2)
                     setAlert({ status: "error", message })
-                    setTimeout(() => codeRef.current?.focus(), 120)
+                    setTimeout(focusCode, 120)
                 }
             } else {
                 setAlert({ status: "error", message })
@@ -210,27 +220,27 @@ export default function ForgotPasswordPage() {
     const strength = calcStrength(newPassword)
 
     return (
+        <Box backgroundColor="#FAF9FC" minH="100vh">
+        <Header />
         <Flex
-            backgroundColor="#0D1B3E"
             flexDir="column"
-            minH="100vh"
+            minH="calc(100vh - 85px)"
             alignItems="center"
             justifyContent="center"
-            p={{ base: 4, md: 16 }}
+            p={{ base: 4, md: 12 }}
             gap="24px"
         >
-            <Card.Root backgroundColor="#FFFFFF" p={{ base: "20px", md: "32px" }} w="100%" maxW={{ base: "420px", md: "460px" }}>
-                <Card.Body alignItems="center" w="100%" p={0}>
+            <Card.Root boxShadow="sm" border="1px solid" borderColor="#E5E7EB" w="100%" maxW="480px">
+                <Card.Body alignItems="center" w="100%" p="32px">
                     <StepDots current={step} />
 
                     {/* ── STEP 1: Email ───────────────────────────────────── */}
                     {step === 1 && (
                         <>
                             <Flex flexDir="column" alignItems="center" mb="28px" gap="6px">
-                                <Logo height={40} />
-                                <Text color="#001F40" fontSize="19px" fontWeight="bold" mt="8px">Lupa Password?</Text>
+                                <Text as="h1" color="#001F40" fontSize="22px" fontWeight="bold" mt="8px">Lupa Password?</Text>
                                 <Text color="#5D6D7E" fontSize="13px" textAlign="center" lineHeight="1.6">
-                                    Masukkan email akun Anda. Kami akan mengirim kode reset ke nomor WhatsApp Anda yang terdaftar.
+                                    Masukkan email atau nomor WhatsApp yang terdaftar. Kode reset kami kirim ke WhatsApp akun Anda.
                                 </Text>
                             </Flex>
 
@@ -242,12 +252,16 @@ export default function ForgotPasswordPage() {
                             )}
 
                             <Flex flexDir="column" gap="16px" w="100%">
-                                <Field.Root invalid={!!fieldErrors.email}>
-                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Email</Field.Label>
+                                <Field.Root required invalid={!!fieldErrors.email}>
+                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
+                                        Email atau Nomor WhatsApp <Field.RequiredIndicator />
+                                    </Field.Label>
                                     <Input
-                                        type="email"
-                                        placeholder="nama@perusahaan.com"
+                                        type="text"
+                                        autoComplete="username"
+                                        placeholder="nama@perusahaan.com atau 08xxxxxxxxxx"
                                         fontSize="14px"
+                                        color="#1C2833"
                                         borderColor="#DDE1E7"
                                         borderRadius="8px"
                                         value={email}
@@ -256,14 +270,14 @@ export default function ForgotPasswordPage() {
                                         disabled={loading}
                                     />
                                     <Field.HelperText fontSize="12px" color="#5D6D7E">
-                                        Gunakan email yang terdaftar di Agentra.
+                                        Email yang terdaftar, atau nomor WhatsApp yang dipakai saat mendaftar.
                                     </Field.HelperText>
                                     {fieldErrors.email && <Field.ErrorText fontSize="12px">{fieldErrors.email}</Field.ErrorText>}
                                 </Field.Root>
 
                                 <Button
                                     onClick={handleSendOtp}
-                                    backgroundColor="#001F40"
+                                    backgroundColor="#0D1B3E"
                                     color="white"
                                     fontSize="15px"
                                     borderRadius="8px"
@@ -310,31 +324,19 @@ export default function ForgotPasswordPage() {
                                 </Alert.Root>
                             )}
 
-                            <Input
-                                ref={codeRef}
-                                value={code}
-                                onChange={(e) => setCode(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === "Enter") handleVerifyCode() }}
-                                aria-label="Kode reset password"
-                                placeholder="Tempel atau ketik kode dari WhatsApp"
-                                autoComplete="one-time-code"
-                                autoCapitalize="none"
-                                autoCorrect="off"
-                                spellCheck={false}
-                                textAlign="center"
-                                fontFamily="monospace"
-                                fontSize="16px"
-                                fontWeight="semibold"
-                                letterSpacing="0.04em"
-                                h="48px"
-                                borderRadius="10px"
-                                borderColor={codeComplete ? "#0D1B3E" : "#DDE1E7"}
-                                borderWidth="2px"
-                                color="#0D1B3E"
-                                _focus={{ borderColor: "#3B82F6", boxShadow: "0 0 0 3px rgba(59,130,246,0.15)" }}
-                                disabled={loading}
-                                mb="12px"
-                            />
+                            <Box ref={codeRef} mb="12px">
+                                <OtpPinInput
+                                    label="Kode reset password"
+                                    type="alphanumeric"
+                                    size="md"
+                                    columns={8}
+                                    value={codeDigits}
+                                    disabled={loading}
+                                    autoFocus
+                                    onChange={(next) => setCodeDigits(next.map((d) => d.toLowerCase()))}
+                                    onKeyDown={(e) => { if (e.key === "Enter") handleVerifyCode() }}
+                                />
+                            </Box>
 
                             <Text fontSize="12px" color="#5D6D7E" mb="20px" textAlign="center">
                                 Kode berlaku selama 1 jam. Jangan bagikan kepada siapapun.
@@ -381,7 +383,7 @@ export default function ForgotPasswordPage() {
                                 </Button>
                             </Flex>
 
-                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal — Secured by Movira</Text>
+                            <Text color="#AEB6BF" fontSize="11px" pt="20px" textAlign="center" w="100%">Agent Portal — Secured by Movira</Text>
                         </>
                     )}
 
@@ -408,8 +410,8 @@ export default function ForgotPasswordPage() {
                             )}
 
                             <Flex flexDir="column" gap="16px" w="100%">
-                                <Field.Root invalid={!!fieldErrors.newPassword}>
-                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Password Baru</Field.Label>
+                                <Field.Root required invalid={!!fieldErrors.newPassword}>
+                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Password Baru <Field.RequiredIndicator /></Field.Label>
                                     <PasswordInput
                                         placeholder="Minimal 8 karakter"
                                         fontSize="14px"
@@ -427,8 +429,8 @@ export default function ForgotPasswordPage() {
                                     {fieldErrors.newPassword && <Field.ErrorText fontSize="12px">{fieldErrors.newPassword}</Field.ErrorText>}
                                 </Field.Root>
 
-                                <Field.Root invalid={!!fieldErrors.confirmPassword}>
-                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Konfirmasi Password</Field.Label>
+                                <Field.Root required invalid={!!fieldErrors.confirmPassword}>
+                                    <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Konfirmasi Password <Field.RequiredIndicator /></Field.Label>
                                     <PasswordInput
                                         placeholder="Ulangi password baru"
                                         fontSize="14px"
@@ -465,12 +467,12 @@ export default function ForgotPasswordPage() {
                                 </Flex>
                             </Flex>
 
-                            <Text color="#AEB6BF" fontSize="11px" pt="20px">Agent Portal — Secured by Movira</Text>
+                            <Text color="#AEB6BF" fontSize="11px" pt="20px" textAlign="center" w="100%">Agent Portal — Secured by Movira</Text>
                         </>
                     )}
                 </Card.Body>
 
-                <Card.Footer p={0} pt="20px" justifyContent="center">
+                <Card.Footer px="32px" py="20px" justifyContent="center" bg="#F9FAFB" borderTop="1px solid" borderColor="#E5E7EB" borderBottomRadius="inherit">
                     {step === 1 ? (
                         <Text color="#5D6D7E" fontSize="13px">
                             Sudah ingat password?{" "}
@@ -491,7 +493,7 @@ export default function ForgotPasswordPage() {
 
             <Flex flexDir="column" gap="12px" alignItems="center">
                 <Text color="#859EC6" fontSize="11px" textAlign="center">
-                    © 2024 Insurance CRM Indonesia. Seluruh hak cipta dilindungi undang-undang.
+                    © {new Date().getFullYear()} Agentra. Seluruh hak cipta dilindungi undang-undang.
                 </Text>
                 <Flex gap="16px">
                     <Text color="#859EC6" fontSize="11px">Syarat &amp; Ketentuan</Text>
@@ -500,5 +502,6 @@ export default function ForgotPasswordPage() {
                 </Flex>
             </Flex>
         </Flex>
+        </Box>
     )
 }

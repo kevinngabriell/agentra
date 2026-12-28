@@ -1,4 +1,4 @@
-import { apiDownload, apiFetch } from "./client"
+import { apiDownload, apiFetch, apiPath } from "./client"
 
 export type ImportKind = 'customers' | 'policies'
 export type ImportTemplateFormat = 'xlsx' | 'csv'
@@ -41,6 +41,24 @@ export interface ImportResult {
     failed: ImportRowError[]
 }
 
+export type PolicyImportJobStatus = 'queued' | 'running' | 'done' | 'failed'
+
+/** Background policy import job. Status goes queued -> running -> done or failed. */
+export interface PolicyImportJob {
+    job_id: string
+    file_name: string
+    status: PolicyImportJobStatus
+    total_rows: number
+    processed_rows: number
+    inserted_count: number
+    failed_count: number
+    failed: ImportRowError[]
+    error: string | null
+    created_at: string
+    started_at: string | null
+    finished_at: string | null
+}
+
 function importForm(file: File, dryRun: boolean): FormData {
     const formData = new FormData()
     formData.append('file', file)
@@ -59,6 +77,17 @@ export async function runImport(kind: ImportKind, file: File): Promise<ImportRes
     return apiFetch<ImportResult>(`/${kind}/import`, {
         method: 'POST', body: importForm(file, false), errorMessage: 'Import gagal',
     })
+}
+
+/** Queues a policy import for the background worker. Answers 202; the job is not run yet. */
+export async function startPolicyImportJob(file: File): Promise<{ job_id: string; status: string; total_rows: number }> {
+    return apiFetch<{ job_id: string; status: string; total_rows: number }>(`/policies/import/jobs`, {
+        method: 'POST', body: importForm(file, false), errorMessage: 'Gagal memulai import',
+    })
+}
+
+export async function getPolicyImportJob(jobId: string): Promise<PolicyImportJob> {
+    return apiFetch<PolicyImportJob>(apiPath`/policies/import/jobs/${jobId}`, { errorMessage: 'Gagal mengambil status import' })
 }
 
 export async function downloadImportTemplate(kind: ImportKind, format: ImportTemplateFormat) {

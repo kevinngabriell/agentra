@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Box, Button, Card, Checkbox, Field, Flex, Grid, Heading, Input, InputGroup, SimpleGrid, Steps, Text } from "@chakra-ui/react"
+import { Box, Button, Card, Checkbox, Field, Flex, Grid, Heading, Input, InputGroup, SimpleGrid, Text } from "@chakra-ui/react"
+import { RegistrationStepper } from "@/components/auth/RegistrationStepper"
 import { Header } from "../../components/Header"
 import { Logo } from "../../components/Logo"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -19,41 +20,16 @@ import { SUPPORT_EMAIL } from "../seo"
 import { getWilayahProvinces, getWilayahCities, type ApiWilayahProvince, type ApiWilayahCity } from "@/lib/api/master-wilayah"
 import { getPlans, formatPlanPrice, formatBillingCycle, type Plan } from "@/lib/plans/plans"
 
-function Stepper({ currentStep }: { currentStep: number }) {
-  const steps = [
-    { label: "Akun" },
-    { label: "Profil" },
-    { label: "Paket" },
-  ]
+const REGISTER_DRAFT_KEY = "agentra.register.draft"
 
-  return (
-    <Steps.Root
-      count={steps.length}
-      step={currentStep}
-      mb="32px"
-      size="sm"
-      colorPalette="blue"
-      css={{
-        "--chakra-colors-color-palette-solid": "#0D1B3E",
-        "--chakra-colors-color-palette-contrast": "#FFFFFF",
-        "--chakra-colors-color-palette-fg": "#0D1B3E",
-        "--chakra-colors-color-palette-muted": "#F3F4F6",
-      } as React.CSSProperties}
-    >
-      <Steps.List>
-        {steps.map((step, index) => (
-          <Steps.Item key={index} index={index}>
-            <Steps.Trigger>
-              <Steps.Indicator />
-              <Steps.Title fontSize="12px">{step.label}</Steps.Title>
-            </Steps.Trigger>
-            <Steps.Separator />
-          </Steps.Item>
-        ))}
-      </Steps.List>
-    </Steps.Root>
-  )
+// Isi draf di sessionStorage. Tidak berisi password.
+type RegisterDraft = {
+  currentStep: number
+  formData: Record<string, string>
+  acceptTerms: boolean
+  planId: string | null
 }
+
 
 function TrustIndicators() {
   return (
@@ -225,6 +201,7 @@ function FeatureCards() {
 function Step2Form({
   onBack,
   onNext,
+  submitting,
   businessName,
   onBusinessNameChange,
   city,
@@ -233,6 +210,7 @@ function Step2Form({
 }: {
   onBack: () => void
   onNext: () => void
+  submitting?: boolean
   businessName: string
   onBusinessNameChange: (v: string) => void
   city: string
@@ -282,9 +260,9 @@ function Step2Form({
         </Flex>
 
         <Flex flexDir="column" gap="16px" mb="28px">
-          <Field.Root invalid={!!errors.business_name}>
+          <Field.Root required invalid={!!errors.business_name}>
             <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-              Nama Bisnis / Agen
+              Nama Bisnis / Agen <Field.RequiredIndicator />
             </Field.Label>
             <Input
               placeholder="Masukkan nama bisnis atau agensi Anda"
@@ -362,8 +340,11 @@ function Step2Form({
             fontSize="14px"
             px="24px"
             onClick={onNext}
+            disabled={submitting}
+            loading={submitting}
+            loadingText="Mendaftarkan..."
           >
-            Lanjutkan →
+            Daftar →
           </Button>
         </Flex>
       </Card.Body>
@@ -387,23 +368,19 @@ function Step2TrustIndicators() {
 }
 
 function Step3Form({
-  onBack,
   onNext,
   plans,
   loadingPlans,
   plansError,
   onRetryPlans,
-  submitting,
   initialPlanId,
 }: {
-  onBack: () => void
   onNext: (plan: Plan) => void
   plans: Plan[]
   loadingPlans: boolean
   /** True when the plan list could not be loaded (as opposed to loaded-but-empty). */
   plansError?: boolean
   onRetryPlans?: () => void
-  submitting?: boolean
   /** Plan picked on the landing page's pricing section (?plan=…), preselected here. */
   initialPlanId?: string | null
 }) {
@@ -497,9 +474,6 @@ function Step3Form({
                   borderColor="#0D1B3E"
                   _hover={{ bg: isFeatured ? "#1a2f5c" : "#EFF6FF" }}
                   fontSize="14px"
-                  disabled={submitting}
-                  loading={submitting && selectedPlanId === plan.plan_id}
-                  loadingText="Mendaftarkan..."
                   onClick={(e) => { e.stopPropagation(); setSelectedPlanId(plan.plan_id); onNext(plan) }}
                 >
                   Pilih Paket
@@ -509,20 +483,6 @@ function Step3Form({
           })}
         </Grid>
       )}
-
-      <Flex justify="center">
-        <Button
-          variant="outline"
-          color="#5D6D7E"
-          borderColor="#D1D5DB"
-          _hover={{ bg: "#F9FAFB" }}
-          fontSize="14px"
-          px="24px"
-          onClick={onBack}
-        >
-          ← Kembali
-        </Button>
-      </Flex>
     </>
   )
 }
@@ -645,6 +605,8 @@ export default function Register() {
   const [registered, setRegistered] = useState(false)
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
+  // Email/nomor sudah terdaftar (ERR_AUTH_010): akun dari percobaan sebelumnya masih bisa dilanjutkan di halaman OTP.
+  const [existingAccountEmail, setExistingAccountEmail] = useState<string | null>(null)
   // Read once on mount (window, not useSearchParams, so the page needs no Suspense boundary).
   const [initialPlanId] = useState(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("plan"),
@@ -670,6 +632,58 @@ export default function Register() {
   })
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  // Draf pendaftaran disimpan di sessionStorage supaya tidak hilang kalau halaman di-refresh atau ditutup sebelum
+  // akun dibuat. Password tidak pernah disimpan. Draf dibersihkan saat akun berhasil dibuat atau saat Batal.
+  const [draftReady, setDraftReady] = useState(false)
+  const [draftPlanId, setDraftPlanId] = useState<string | null>(null)
+
+  // Dibaca setelah mount (bukan saat render pertama), supaya hasil server dan klien tetap sama.
+  // Memang perlu setState di effect: draf hanya ada di browser, jadi tidak bisa dibaca saat render server.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(REGISTER_DRAFT_KEY)
+      if (raw) {
+        const draft = JSON.parse(raw) as RegisterDraft
+        setFormData((prev) => ({ ...prev, ...draft.formData, password: "", password_confirmation: "" }))
+        setAcceptTerms(!!draft.acceptTerms)
+        setDraftPlanId(draft.planId ?? null)
+        // Langkah 0-2 saja: langkah setelah akun dibuat (OTP, pembayaran) tidak disimpan di sini.
+        if (draft.currentStep >= 0 && draft.currentStep <= 2) setCurrentStep(draft.currentStep)
+      }
+    } catch {
+      // Draf rusak: abaikan dan mulai dari awal.
+    }
+    setDraftReady(true)
+  }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // Paket aktif: pilihan di sesi ini, atau paket dari draf yang dicocokkan dengan daftar paket.
+  const effectivePlan = selectedPlan ?? plans.find((p) => p.plan_id === draftPlanId) ?? null
+
+  useEffect(() => {
+    if (!draftReady || registered) return
+    const draft: RegisterDraft = {
+      currentStep,
+      formData: { ...formData, password: "", password_confirmation: "" },
+      acceptTerms,
+      planId: effectivePlan?.plan_id ?? draftPlanId,
+    }
+    try {
+      sessionStorage.setItem(REGISTER_DRAFT_KEY, JSON.stringify(draft))
+    } catch {
+      // Penyimpanan penuh atau diblokir browser: pendaftaran tetap bisa dilanjutkan tanpa draf.
+    }
+  }, [draftReady, registered, currentStep, formData, acceptTerms, effectivePlan, draftPlanId])
+
+  function clearRegisterDraft() {
+    try {
+      sessionStorage.removeItem(REGISTER_DRAFT_KEY)
+    } catch {
+      // Tidak ada yang perlu dibersihkan.
+    }
+  }
 
   const setField = (field: keyof typeof formData) => (value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -718,11 +732,12 @@ export default function Register() {
   }
 
   const onRegister = async (planOverride?: Plan) => {
-    const planToUse = planOverride ?? selectedPlan
+    const planToUse = planOverride ?? effectivePlan
     if (loading || registered) return
     try {
       setLoading(true)
       setAlert(null)
+      setExistingAccountEmail(null)
       await RegisterAgent({
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
@@ -736,21 +751,27 @@ export default function Register() {
         terms_version: TERMS_VERSION,
       })
       setRegistered(true)
+      clearRegisterDraft()
       const emailForOtp = formData.email.trim().toLowerCase()
       setAlert({
         status: "success",
         message: "Akun berhasil dibuat! Kode verifikasi telah dikirim ke WhatsApp Anda. Anda akan diarahkan ke halaman verifikasi...",
       })
-      setTimeout(() => router.push(`/verify-account?email=${encodeURIComponent(emailForOtp)}`), 2500)
+      // amount: harga paket untuk ditampilkan di halaman verifikasi bila server tidak mengirim rincian transfer.
+      const amount = planToUse?.price_idr ?? 0
+      const amountQuery = amount > 0 ? `&amount=${amount}` : ""
+      setTimeout(() => router.push(`/verify-account?email=${encodeURIComponent(emailForOtp)}${amountQuery}`), 2500)
     } catch (err: unknown) {
       const errors = (err as { errors?: Record<string, string> })?.errors
+      if ((err as { code?: string })?.code === "ERR_AUTH_010") setExistingAccountEmail(formData.email.trim().toLowerCase())
       if (errors && Object.keys(errors).length > 0) {
         // The API names fields by its own keys; show them on the field that holds them (whatsapp_number is the phone input).
         const mapped: Record<string, string> = {}
         for (const [k, v] of Object.entries(errors)) mapped[k === "whatsapp_number" ? "phone" : k] = v
         setFieldErrors(mapped)
-        const stepOne = ["business_name", "city"]
-        setCurrentStep(Object.keys(mapped).some((k) => !stepOne.includes(k)) ? 0 : 1)
+        // Urutan langkah: 0 Paket, 1 Akun, 2 Profil. Pindah ke langkah paling awal yang punya error.
+        const stepOf = (k: string) => (k === "plan" ? 0 : ["business_name", "city"].includes(k) ? 2 : 1)
+        setCurrentStep(Math.min(...Object.keys(mapped).map(stepOf)))
       }
       setAlert({
         status: "error",
@@ -765,14 +786,33 @@ export default function Register() {
     <Box backgroundColor="#FAF9FC" minH="100vh">
       <Header />
       <Box py="48px">
-        <Flex direction="column" maxW={currentStep >= 2 ? "960px" : "640px"} mx="auto" px="16px" transition="max-width 0.3s">
-          <Stepper currentStep={currentStep} />
+        <Flex direction="column" maxW={currentStep === 0 ? "960px" : "640px"} mx="auto" px="16px" transition="max-width 0.3s">
+          <RegistrationStepper currentStep={currentStep} />
 
           {alert && (
             <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
           )}
 
-          {currentStep === 0 && (
+          {existingAccountEmail && (
+            <Card.Root boxShadow="sm" border="1px solid" borderColor="#BFDBFE" bg="#F0F7FF" mb="20px">
+              <Card.Body gap="12px" p="20px">
+                <Text fontWeight="semibold" color="#001F40" fontSize="15px">Sudah pernah mendaftar?</Text>
+                <Text fontSize="14px" color="#004B73" lineHeight="1.6">
+                  Email atau nomor WhatsApp ini sudah terdaftar. Jika pendaftaran sebelumnya belum selesai, lanjutkan verifikasi dengan kode WhatsApp, tanpa mengisi ulang data.
+                </Text>
+                <Flex gap="12px" wrap="wrap">
+                  <Button asChild backgroundColor="#0D1B3E" color="#FFFFFF" _hover={{ bg: "#1a2f5c" }} fontSize="14px" borderRadius="8px">
+                    <Link href={`/verify-account?email=${encodeURIComponent(existingAccountEmail)}`}>Lanjutkan verifikasi</Link>
+                  </Button>
+                  <Button asChild variant="outline" borderColor="#D1D5DB" color="#0D1B3E" _hover={{ bg: "#F9FAFB" }} fontSize="14px" borderRadius="8px">
+                    <Link href="/login">Masuk</Link>
+                  </Button>
+                </Flex>
+              </Card.Body>
+            </Card.Root>
+          )}
+
+          {currentStep === 1 && (
             <>
               <Card.Root boxShadow="sm" border="1px solid" borderColor="#E5E7EB">
                 <Card.Body gap="0" p="32px">
@@ -786,9 +826,9 @@ export default function Register() {
                   </Flex>
 
                   <SimpleGrid columns={{ base: 1, md: 2 }} gap="16px" mb="20px">
-                    <Field.Root invalid={!!fieldErrors.name}>
+                    <Field.Root required invalid={!!fieldErrors.name}>
                       <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                        Nama Lengkap
+                        Nama Lengkap <Field.RequiredIndicator />
                       </Field.Label>
                       <Input
                         placeholder="Masukkan nama sesuai KTP"
@@ -801,9 +841,9 @@ export default function Register() {
                       )}
                     </Field.Root>
 
-                    <Field.Root invalid={!!fieldErrors.email}>
+                    <Field.Root required invalid={!!fieldErrors.email}>
                       <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                        Alamat Email
+                        Alamat Email <Field.RequiredIndicator />
                       </Field.Label>
                       <Input
                         type="email"
@@ -817,9 +857,9 @@ export default function Register() {
                       )}
                     </Field.Root>
 
-                    <Field.Root invalid={!!fieldErrors.password}>
+                    <Field.Root required invalid={!!fieldErrors.password}>
                       <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                        Kata Sandi
+                        Kata Sandi <Field.RequiredIndicator />
                       </Field.Label>
                       <InputGroup
                         width="100%"
@@ -849,9 +889,9 @@ export default function Register() {
                       )}
                     </Field.Root>
 
-                    <Field.Root invalid={!!fieldErrors.password_confirmation}>
+                    <Field.Root required invalid={!!fieldErrors.password_confirmation}>
                       <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                        Konfirmasi Kata Sandi
+                        Konfirmasi Kata Sandi <Field.RequiredIndicator />
                       </Field.Label>
                       <InputGroup
                         width="100%"
@@ -881,9 +921,9 @@ export default function Register() {
                       )}
                     </Field.Root>
 
-                    <Field.Root invalid={!!fieldErrors.phone} gridColumn={{ md: "span 2" }}>
+                    <Field.Root required invalid={!!fieldErrors.phone} gridColumn={{ md: "span 2" }}>
                       <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                        Nomor WhatsApp / Telepon
+                        Nomor WhatsApp / Telepon <Field.RequiredIndicator />
                       </Field.Label>
                       <PhoneInput fontSize="14px" value={formData.phone} onChange={setField("phone")} />
                       {fieldErrors.phone && (
@@ -915,7 +955,7 @@ export default function Register() {
                     </Flex>
                   </Flex>
 
-                  <Field.Root invalid={!!fieldErrors.terms} mb="24px">
+                  <Field.Root required invalid={!!fieldErrors.terms} mb="24px">
                     <Checkbox.Root
                       checked={acceptTerms}
                       onCheckedChange={(e) => {
@@ -930,7 +970,7 @@ export default function Register() {
                         <Link href="/terms" target="_blank" style={{ color: "#006397", textDecoration: "underline" }}>Syarat &amp; Ketentuan</Link>
                         {" "}dan{" "}
                         <Link href="/privacy" target="_blank" style={{ color: "#006397", textDecoration: "underline" }}>Kebijakan Privasi</Link>
-                        {" "}Agentra.
+                        {" "}Agentra. <Field.RequiredIndicator />
                       </Checkbox.Label>
                     </Checkbox.Root>
                     {fieldErrors.terms && <Field.ErrorText fontSize="12px">{fieldErrors.terms}</Field.ErrorText>}
@@ -944,7 +984,7 @@ export default function Register() {
                       _hover={{ bg: "#F9FAFB" }}
                       fontSize="14px"
                       px="24px"
-                      onClick={() => router.push("/login")}
+                      onClick={() => { clearRegisterDraft(); router.push("/login") }}
                     >
                       Batal
                     </Button>
@@ -954,7 +994,7 @@ export default function Register() {
                       _hover={{ bg: "#1a2f5c" }}
                       fontSize="14px"
                       px="24px"
-                      onClick={() => { if (validateStep0()) setCurrentStep(1) }}
+                      onClick={() => { if (validateStep0()) setCurrentStep(2) }}
                     >
                       Lanjutkan →
                     </Button>
@@ -967,11 +1007,26 @@ export default function Register() {
             </>
           )}
 
-          {currentStep === 1 && (
+          {currentStep === 0 && (
+            <Step3Form
+              onNext={(plan) => {
+                setSelectedPlan(plan)
+                setCurrentStep(1)
+              }}
+              plans={plans}
+              loadingPlans={loadingPlans}
+              plansError={plansError}
+              onRetryPlans={() => { setLoadingPlans(true); setPlansAttempt((n) => n + 1) }}
+              initialPlanId={selectedPlan?.plan_id ?? draftPlanId ?? initialPlanId}
+            />
+          )}
+
+          {currentStep === 2 && (
             <>
               <Step2Form
-                onBack={() => setCurrentStep(0)}
-                onNext={() => { if (validateStep1()) setCurrentStep(2) }}
+                onBack={() => setCurrentStep(1)}
+                onNext={() => { if (validateStep1()) onRegister() }}
+                submitting={loading || registered}
                 businessName={formData.business_name}
                 onBusinessNameChange={setField("business_name")}
                 city={formData.city}
@@ -980,22 +1035,6 @@ export default function Register() {
               />
               <Step2TrustIndicators />
             </>
-          )}
-
-          {currentStep === 2 && (
-            <Step3Form
-              onBack={() => setCurrentStep(1)}
-              onNext={(plan) => {
-                setSelectedPlan(plan)
-                onRegister(plan)
-              }}
-              plans={plans}
-              loadingPlans={loadingPlans}
-              plansError={plansError}
-              onRetryPlans={() => { setLoadingPlans(true); setPlansAttempt((n) => n + 1) }}
-              submitting={loading || registered}
-              initialPlanId={initialPlanId}
-            />
           )}
         </Flex>
       </Box>

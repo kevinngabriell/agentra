@@ -1,4 +1,4 @@
-import { rawFetch, readJson, unwrapList } from "@/lib/api/http"
+import { rawFetch, readJson } from "@/lib/api/http"
 import { fmtIDR } from "@/lib/format"
 
 export interface Plan {
@@ -22,7 +22,13 @@ export async function getPlans(): Promise<Plan[]> {
   const res = await rawFetch(`/plans${params}`, { next: { revalidate: 3600 }, retry: true })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const json = await readJson(res)
-  return unwrapList(json.data as Plan[] | undefined).filter((p) => p.is_available !== false)
+  // A non-JSON body (e.g. a PHP fatal page served with 200) parses to {}: treat it as a failure,
+  // not as an empty catalogue, so the register step shows the error and offers a retry.
+  const payload = json.data as { data?: unknown } | undefined
+  if (json.success !== true || !Array.isArray(payload?.data)) {
+    throw new Error("Respons daftar paket tidak valid")
+  }
+  return (payload.data as Plan[]).filter((p) => p.is_available !== false)
 }
 
 /** getPlans() for server components: never throws, an unreachable API just means no plans. */

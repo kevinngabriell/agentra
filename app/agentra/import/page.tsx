@@ -1,12 +1,12 @@
 "use client"
 
 import { Badge, Box, Button, Flex, Table, Text } from "@chakra-ui/react"
-import { Suspense, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { LuCircleCheck, LuDownload, LuFileSpreadsheet, LuTriangleAlert, LuUpload } from "react-icons/lu"
 import {
-  downloadImportTemplate, previewImport, runImport,
-  type ImportKind, type ImportPreviewResult, type ImportResult,
+  downloadImportTemplate, getPolicyImportJob, previewImport, runImport, startPolicyImportJob,
+  type ImportKind, type ImportPreviewResult, type ImportResult, type PolicyImportJob,
 } from "@/lib/api/imports"
 import { errorMessage, saveBlob } from "@/lib/api/client"
 import { fmtFileSize, fmtIDR } from "@/lib/format"
@@ -24,6 +24,9 @@ const KINDS: { key: ImportKind; label: string; hint: string; next: string; nextL
   },
 ]
 
+/** How often the page asks for a policy import job's status. */
+const JOB_POLL_MS = 2000
+
 const colHeader = {
   color: "#64748B", fontSize: "15px", fontWeight: "bold", letterSpacing: "0.05em", px: "16px", py: "10px",
 }
@@ -38,6 +41,10 @@ function ImportData() {
   const [result, setResult]     = useState<ImportResult | null>(null)
   const [busy, setBusy]         = useState<"preview" | "import" | "template" | null>(null)
   const [error, setError]       = useState<string | null>(null)
+  // Policy import runs as a background job: jobId is polled until the job is done or failed.
+  const [jobId, setJobId]       = useState<string | null>(null)
+  const [job, setJob]           = useState<PolicyImportJob | null>(null)
+  const jobRunning = job !== null && (job.status === "queued" || job.status === "running")
 
   const meta = KINDS.find((k) => k.key === kind)!
 
@@ -47,6 +54,8 @@ function ImportData() {
     setPreview(null)
     setResult(null)
     setError(null)
+    setJobId(null)
+    setJob(null)
     if (fileInput.current) fileInput.current.value = ""
   }
 
@@ -71,6 +80,7 @@ function ImportData() {
     setPreview(null)
     setResult(null)
     setError(null)
+    setJob(null)
     if (f && !/\.(csv|xlsx)$/i.test(f.name)) { setFile(null); setError("Format file tidak didukung. Gunakan CSV atau Excel (.xlsx)."); return }
     if (f && f.size > MAX_IMPORT_BYTES) { setFile(null); setError("File terlalu besar. Maksimal 10 MB."); return }
     setFile(f)
@@ -86,10 +96,64 @@ function ImportData() {
     }
   }
 
+  // Polls the policy import job every JOB_POLL_MS until it is done or failed. Stops on unmount, on a
+  // network or 404 error, and when jobId is cleared by reset().
+  useEffect(() => {
+    if (!jobId) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function poll() {
+      try {
+        const j = await getPolicyImportJob(jobId!)
+        if (cancelled) return
+        if (j.status === "done") {
+          setResult({ dry_run: false, total: j.total_rows, inserted: j.inserted_count, failed_count: j.failed_count, failed: j.failed })
+          setJob(null)
+          setJobId(null)
+          return
+        }
+        if (j.status === "failed") {
+          setJob(j)
+          setJobId(null)
+          return
+        }
+        setJob(j)
+        timer = setTimeout(poll, JOB_POLL_MS)
+      } catch (err: unknown) {
+        if (cancelled) return
+        setError(errorMessage(err, "Gagal mengambil status import"))
+        setJob(null)
+        setJobId(null)
+      }
+    }
+    poll()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [jobId])
+
   async function confirm() {
     if (!file) return
     setBusy("import")
     setError(null)
+    if (kind === "policies") {
+      try {
+        const started = await startPolicyImportJob(file)
+        setPreview(null)
+        setJob({
+          job_id: started.job_id, file_name: file.name, status: "queued", total_rows: started.total_rows,
+          processed_rows: 0, inserted_count: 0, failed_count: 0, failed: [], error: null,
+          created_at: new Date().toISOString(), started_at: null, finished_at: null,
+        })
+        setJobId(started.job_id)
+      } catch (err: unknown) {
+        setError(errorMessage(err, "Gagal memulai import"))
+      } finally {
+        setBusy(null)
+      }
+      return
+    }
     try {
       setResult(await runImport(kind, file))
       setPreview(null)
@@ -150,7 +214,7 @@ function ImportData() {
                   accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   onChange={(e) => pick(e.target.files?.[0] ?? null)} />
                 <Button size="sm" bg="#0D1B3E" color="white" gap="6px" loading={busy === "preview"} loadingText="Memeriksa..."
-                  disabled={busy === "import"} onClick={() => fileInput.current?.click()}>
+                  disabled={busy === "import" || jobRunning} onClick={() => fileInput.current?.click()}>
                   <LuUpload size={13} /> {file ? "Ganti file" : "Pilih file"}
                 </Button>
                 {file && (
@@ -259,6 +323,51 @@ function ImportData() {
                   </Box>
                 </Box>
               )}
+            </Box>
+          )}
+
+          {/* Policy import job: progress while queued or running */}
+          {jobRunning && job && (
+            <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="20px">
+              <Flex flexDir="column" gap="12px">
+                <Flex justify="space-between" align="baseline" gap="8px" flexWrap="wrap">
+                  <Text fontSize="15px" fontWeight="bold" color="#1C2833">
+                    {job.status === "queued" ? "Menunggu diproses..." : "Mengimpor di latar belakang..."}
+                  </Text>
+                  <Text fontSize="15px" color="#64748B">{job.processed_rows} dari {job.total_rows} baris</Text>
+                </Flex>
+                <Box h="14px" bg="#E2E8F0" borderRadius="full" overflow="hidden" role="progressbar" aria-label="Progres impor polis"
+                  aria-valuenow={job.processed_rows} aria-valuemin={0} aria-valuemax={job.total_rows}>
+                  <Box h="100%" bg="#0B5A8A" borderRadius="full" transition="width 0.3s"
+                    w={`${job.total_rows > 0 ? Math.min(100, Math.round((job.processed_rows / job.total_rows) * 100)) : 0}%`} />
+                </Box>
+                <Text fontSize="15px" color="#5D6D7E">
+                  Import berjalan di latar belakang. Worker memproses antrean sekitar setiap menit, jadi proses bisa menunggu hingga 1 menit sebelum dimulai. Halaman ini memperbarui progres otomatis.
+                </Text>
+              </Flex>
+            </Box>
+          )}
+
+          {/* Policy import job failed */}
+          {job?.status === "failed" && !jobRunning && (
+            <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#FECACA" p="20px">
+              <Flex align="center" gap="8px" mb="8px" color="#DC2626">
+                <LuTriangleAlert size={18} />
+                <Text fontSize="15px" fontWeight="bold" role="alert">{job.error || "Import gagal diproses."}</Text>
+              </Flex>
+              {job.failed.length > 0 && (
+                <Box mb="12px">
+                  <Text fontSize="15px" fontWeight="bold" color="#1C2833" mb="4px">{job.failed_count} baris dilewati</Text>
+                  <Box maxH="200px" overflowY="auto">
+                    {job.failed.map((f) => (
+                      <Text key={f.row} fontSize="15px" color="#DC2626">Baris {f.row}: {f.reason}</Text>
+                    ))}
+                  </Box>
+                </Box>
+              )}
+              <Flex gap="10px">
+                <Button size="sm" variant="outline" borderColor="#E2E8F0" color="#374151" onClick={() => reset()}>Impor lagi</Button>
+              </Flex>
             </Box>
           )}
 

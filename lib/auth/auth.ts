@@ -80,17 +80,17 @@ export async function RegisterAgent(input: RegisterAgentPayload): Promise<Record
 
 // The response deliberately does not reveal whether the email is registered: a 404
 // ("email not found") resolves like a success so the form can't be used to enumerate accounts.
-export async function ForgotPassword(email: string): Promise<void> {
-    const { res } = await post('/auth/forgot-password', { email });
+export async function ForgotPassword(identifier: string): Promise<void> {
+    const { res } = await post('/auth/forgot-password', { identifier });
     if (res.ok || res.status === 404) return;
     if (res.status === 429) throw authError(RATE_LIMITED, 429);
     if (res.status >= 500) throw authError(SERVICE_DOWN, res.status);
-    throw authError('Gagal mengirim kode OTP. Periksa email Anda lalu coba lagi.', res.status);
+    throw authError('Gagal mengirim kode reset. Periksa email atau nomor WhatsApp Anda lalu coba lagi.', res.status);
 }
 
 export interface ResetPasswordPayload {
-    /** Account email the code was requested for. Required by the API. */
-    email: string;
+    /** Email or WhatsApp number the code was requested for. Narrows the lookup to one account (required). */
+    identifier: string;
     /** The 32-character hex reset code sent via WhatsApp (not a 6-digit OTP). */
     token: string;
     password: string;
