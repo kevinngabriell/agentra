@@ -299,10 +299,10 @@ export default function ClaimDetailPage() {
                                 <Dialog.Positioner zIndex={1501}>
                                     <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="92vw" shadow="xl">
                                         <Dialog.Header px="24px" pt="24px" pb="0">
-                                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus klaim?</Dialog.Title>
+                                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus klaim {c.claim_number}?</Dialog.Title>
                                         </Dialog.Header>
                                         <Dialog.Body px="24px" py="16px">
-                                            <Text color="#475569" fontSize="15px">Klaim {c.claim_number} akan dihapus. Hanya klaim yang baru dilaporkan dan belum memiliki dokumen yang dapat dihapus.</Text>
+                                            <Text color="#475569" fontSize="15px">Klaim ini akan dihapus dari daftar klaim polis. Hanya klaim yang baru dilaporkan dan belum memiliki dokumen yang bisa dihapus.</Text>
                                             {deleteError && <Box mt="8px"><ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} /></Box>}
                                         </Dialog.Body>
                                         <Dialog.Footer px="24px" pb="24px" gap="8px">

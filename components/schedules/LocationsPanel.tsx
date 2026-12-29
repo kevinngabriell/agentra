@@ -230,7 +230,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
     }
 
     async function remove(l: PolicyLocation) {
-        if (!(await confirm({ title: `Hapus ${l.label ?? "lokasi"}?`, message: "Pindahkan item pertanggungannya ke lokasi lain dahulu.", danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({ title: `Hapus lokasi ${l.label ?? "ini"}?`, message: "Lokasi ini dihapus dari polis ini. Jika masih ada item pertanggungan di lokasi ini, pindahkan dulu ke lokasi lain.", danger: true, confirmLabel: "Hapus" }))) return
         try { await deleteLocation(policyId, l.location_id); load(); onChanged?.() }
         catch (err) { setError(errorInfo(err, "Gagal menghapus lokasi")) }
     }

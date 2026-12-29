@@ -204,6 +204,7 @@ function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: st
 
     return (
         <FormDialog title={`Hapus "${term.title}"?`} saving={saving} error={error} submitLabel="Hapus" onClose={onClose} onSubmit={submit}>
+            <Text fontSize="13px" color="#64748B">Klausul ini dihapus dari ketentuan polis ini. Isi alasan perubahan di bawah.</Text>
             <ChangeKindFields value={change} onChange={(c) => { setChange(c); setChangeError(null) }} reasonError={changeError} />
         </FormDialog>
     )

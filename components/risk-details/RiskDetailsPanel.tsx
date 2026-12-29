@@ -290,7 +290,7 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
     useEffect(() => { load() }, [load])
 
     async function remove(d: CargoDeclaration) {
-        if (!(await confirm({ title: `Hapus deklarasi ${d.bl_awb_number ?? (d.declaration_date ? fmtDateID(d.declaration_date) : "")}?`, confirmLabel: "Hapus", danger: true }))) return
+        if (!(await confirm({ title: `Hapus deklarasi kargo ${d.bl_awb_number ?? (d.declaration_date ? fmtDateID(d.declaration_date) : "")}?`, message: "Deklarasi kargo ini dihapus dari polis ini.", confirmLabel: "Hapus", danger: true }))) return
         try { await deleteDeclaration(policyId, d.declaration_id); load(); onChanged?.() }
         catch (err) { setError(errorInfo(err, "Gagal menghapus deklarasi")) }
     }

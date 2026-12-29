@@ -10,7 +10,7 @@ const ROUTE_TOPIC: Record<string, string> = {
   dashboard: "Dashboard", customer: "Customer", policies: "Policies", renewals: "Renewals", prospects: "Prospects",
   claims: "Claims", payments: "Premium Billing", commissions: "Commissions", communications: "Communications",
   tasks: "Tasks", "sub-agents": "Sub Agents", my: "Sub Agents", documents: "Documents", reports: "Reports",
-  import: "Import Data", settings: "Settings",
+  settings: "Settings",
 }
 
 // Always-visible help for agents who would rather ask than search: opens WhatsApp with the current page

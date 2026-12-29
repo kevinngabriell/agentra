@@ -19,7 +19,6 @@ export const PAGE_INFO: Record<string, { title: string; hint: string }> = {
   "Sub-Agents": { title: "Tim Saya", hint: "Agen yang bekerja di bawah Anda dan polis yang mereka bawa." },
   Documents: { title: "Dokumen", hint: "Simpan dan buka kembali dokumen polis dan KTP nasabah." },
   Reports: { title: "Laporan", hint: "Ringkasan penjualan, komisi, dan perpanjangan. Bisa diunduh." },
-  "Import Data": { title: "Pindahkan Data dari Excel", hint: "Masukkan daftar nasabah atau polis lama dari file Excel sekaligus." },
   Settings: { title: "Pengaturan", hint: "Data akun Anda, kata sandi, dan paket langganan." },
   "Tambah Polis Baru": { title: "Tambah Polis Baru", hint: "Isi data langkah demi langkah. Kolom bertanda * wajib diisi." },
   "Detail Polis": { title: "Detail Polis", hint: "Semua keterangan polis ini: nasabah, premi, dan dokumen." },

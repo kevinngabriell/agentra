@@ -7,7 +7,7 @@ import { TopBar } from "./TopBar"
 // First path segment under /agentra -> PAGE_INFO key (lib/glossary.ts). Routes not listed have no TopBar.
 const SECTION_TITLE: Record<string, string> = {
   dashboard: "Dashboard", claims: "Claims", commissions: "Commissions", communications: "Communications",
-  customer: "Customer", documents: "Documents", import: "Import Data", my: "Portal Sub-Agen",
+  customer: "Customer", documents: "Documents", my: "Portal Sub-Agen",
   payments: "Premium Billing", policies: "Policies", prospects: "Prospects", renewals: "Renewals",
   reports: "Reports", settings: "Settings", "sub-agents": "Sub Agents", tasks: "Tasks",
 }

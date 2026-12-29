@@ -86,7 +86,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
 
     async function remove() {
         if (!quote) return
-        if (!(await confirm({ title: `Hapus penawaran ${quote.quote_number}?`, confirmLabel: "Hapus", danger: true }))) return
+        if (!(await confirm({ title: `Hapus penawaran ${quote.quote_number}?`, message: "Penawaran ini dihapus dari daftar penawaran. Penawaran yang sudah diterima nasabah tidak bisa dihapus.", confirmLabel: "Hapus", danger: true }))) return
         try { await deleteQuote(id); router.replace(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`) }
         catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
@@ -228,7 +228,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                                     {quote.options.map(o => (
                                         <Box as="td" key={o.option_id} p="10px 8px">
                                             <Button size="xs" bg="#16A34A" color="white" fontSize="13px" _hover={{ bg: "#15803D" }} disabled={busy}
-                                                onClick={async () => { if (await confirm({ title: `Nasabah memilih ${o.insurer_short_name || o.insurer_name}?`, confirmLabel: "Ya, pilih" })) run(() => acceptQuote(id, o.option_id)) }}>
+                                                onClick={async () => { if (await confirm({ title: `Nasabah memilih ${o.insurer_short_name || o.insurer_name}?`, message: `Penawaran ${quote.quote_number} ditandai diterima dengan opsi ini. Setelah diterima, penawaran tidak bisa dihapus.`, confirmLabel: "Ya, pilih" })) run(() => acceptQuote(id, o.option_id)) }}>
                                                 <LuCheck size={12} /> Nasabah pilih ini
                                             </Button>
                                         </Box>

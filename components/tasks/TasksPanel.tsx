@@ -50,7 +50,7 @@ export function TasksPanel({ link }: { link: TaskLink }) {
     }
 
     async function remove(t: ApiTask) {
-        if (!(await confirm({ title: `Hapus tugas "${t.title}"?`, confirmLabel: "Hapus", danger: true }))) return
+        if (!(await confirm({ title: `Hapus tugas "${t.title}"?`, message: "Tugas ini dihapus dari daftar tugas Anda.", confirmLabel: "Hapus", danger: true }))) return
         setActionError(null)
         try { await deleteTask(t.task_id); setReloadKey((k) => k + 1) }
         catch (err: unknown) { setActionError(errorInfo(err, "Gagal menghapus tugas")) }

@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { Box, Button, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
-import { LuDownload, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
-import { errorInfo, saveBlob } from "@/lib/api/client"
+import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
+import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
-    BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, downloadOccupationTemplate, getOccupations, getTariffBands, importOccupationFile,
+    BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, getOccupations, getTariffBands,
     saveOccupation, saveTariffBand,
     type Occupation, type TariffBand, type TariffType,
 } from "@/lib/api/tariffs"
 import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { ImportDialog } from "@/components/imports/ImportDialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
@@ -107,9 +108,7 @@ export function TariffsTab() {
     const [search, setSearch] = useState("")
     const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
-    const [importing, setImporting] = useState(false)
-    // Client-side size check on the chosen file; shown under the import button, not in the error box.
-    const [importError, setImportError] = useState<string | null>(null)
+    const [showImport, setShowImport] = useState(false)
     const [dialog, setDialog] = useState<null | { occ: Occupation | null } | { band: TariffBand | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
@@ -120,34 +119,20 @@ export function TariffsTab() {
     useEffect(() => { load() }, [load])
     const saved = () => { setDialog(null); load() }
 
-    async function importFile(file: File | undefined) {
-        if (!file) return
-        setImportError(null)
-        if (file.size > 5 * 1024 * 1024) { setImportError("File terlalu besar. Maksimal 5 MB."); return }
-        setImporting(true)
-        try { await doImport(file) } finally { setImporting(false) }
-    }
-
-    async function doImport(file: File) {
-        try {
-            const res = await importOccupationFile(file)
-            setNotice(`${res.imported} kode okupasi diimpor.`); load()
-        } catch (err) { setError(errorInfo(err, "File belum bisa dimasukkan")) }
-    }
-
-    async function getTemplate() {
-        try {
-            const { blob, filename } = await downloadOccupationTemplate("xlsx")
-            saveBlob(blob, filename)
-        } catch (err) { setError(errorInfo(err, "Gagal mengunduh template")) }
-    }
-
     async function removeOcc(o: Occupation) {
-        if (!(await confirm({ title: `Hapus ${o.code}?`, danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({
+            title: `Hapus kode okupasi ${o.code}?`,
+            message: `${o.description}${o.tariff_class ? ` (kelas tarif ${o.tariff_class})` : ""} akan dihapus dari daftar kode okupasi perusahaan.`,
+            danger: true, confirmLabel: "Hapus",
+        }))) return
         try { await deleteOccupation(o.occupation_id); load() } catch (err) { setError(errorInfo(err, "Belum bisa dihapus")) }
     }
     async function removeBand(b: TariffBand) {
-        if (!(await confirm({ title: `Hapus ${b.band_key}?`, danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({
+            title: `Hapus tarif ${b.band_key}?`,
+            message: `${b.description ?? "Tarif tanpa deskripsi"} akan dihapus dari daftar tarif. Peringatan "tarif terlalu rendah / terlalu tinggi" untuk jenis ini tidak lagi dihitung dari batas ini.`,
+            danger: true, confirmLabel: "Hapus",
+        }))) return
         try { await deleteTariffBand(b.band_id); load() } catch (err) { setError(errorInfo(err, "Belum bisa dihapus")) }
     }
 
@@ -166,16 +151,13 @@ export function TariffsTab() {
                 <Flex justify="space-between" align="center" mb="12px" gap="8px" flexWrap="wrap">
                     <Text as="h2" fontSize="18px" fontWeight="bold" color="#0D1B3E">Daftar Kode Okupasi ({occ?.length ?? 0})</Text>
                     <Flex gap="8px" flexWrap="wrap">
-                        <Button variant="outline" h="44px" px="16px" fontSize="15px" color="#111827" borderColor="#94A3B8" gap="6px" onClick={getTemplate}><LuDownload size={16} /> Unduh template Excel</Button>
-                        <Button as="label" variant="outline" h="44px" px="16px" fontSize="15px" cursor="pointer" color="#111827" borderColor="#94A3B8" gap="6px">
-                            <LuUpload size={16} /> {importing ? "Mengimpor…" : "Impor dari file Excel"}
-                            <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden disabled={importing} onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = "" }} />
+                        <Button variant="outline" h="44px" px="16px" fontSize="15px" color="#111827" borderColor="#94A3B8" gap="6px" onClick={() => setShowImport(true)}>
+                            <LuUpload size={16} /> Impor dari file Excel
                         </Button>
                         <Button h="44px" px="16px" fontSize="15px" bg="#0D1B3E" color="white" gap="6px" onClick={() => setDialog({ occ: null })}><LuPlus size={16} /> Tambah</Button>
                     </Flex>
                 </Flex>
-                {importError && <Field.Root invalid mb="8px"><Field.ErrorText fontSize="14px">{importError}</Field.ErrorText></Field.Root>}
-                <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => { setSearch(e.target.value); setImportError(null) }} />
+                <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => setSearch(e.target.value)} />
                 {!occ ? <Skeleton h="60px" /> : shownOcc.length === 0 ? (
                     <Box fontSize="15px" color="#475569">
                         <Text>Belum ada data. Anda bisa mengisinya satu per satu dengan tombol Tambah, atau memasukkan banyak sekaligus dari file Excel (.xlsx).</Text>
@@ -262,6 +244,13 @@ export function TariffsTab() {
                 <Text mt="8px" fontSize="15px" color="#475569">Kategori kendaraan dihitung dari nilai: 1 ≤ 125 jt, 2 ≤ 200 jt, 3 ≤ 400 jt, 4 ≤ 800 jt, 5 di atasnya.</Text>
             </Box>
 
+            {showImport && (
+                <ImportDialog
+                    kind="occupations"
+                    onClose={() => setShowImport(false)}
+                    onDone={(count) => { setNotice(`${count} kode okupasi diimpor.`); load() }}
+                />
+            )}
             {dialog && "occ" in dialog && <OccupationDialog editing={dialog.occ} onClose={() => setDialog(null)} onSaved={saved} />}
             {dialog && "band" in dialog && <BandDialog editing={dialog.band} onClose={() => setDialog(null)} onSaved={saved} />}
             {confirmDialog}

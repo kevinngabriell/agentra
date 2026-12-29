@@ -114,7 +114,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
         catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function removeRec(r: RiskRecommendation) {
-        if (!(await confirm({ title: "Hapus rekomendasi?", danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({ title: "Hapus rekomendasi risiko ini?", message: "Rekomendasi ini dihapus dari daftar rekomendasi polis ini.", danger: true, confirmLabel: "Hapus" }))) return
         try { await deleteRecommendation(policyId, r.recommendation_id); load() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     async function removeDecl(id: string) {

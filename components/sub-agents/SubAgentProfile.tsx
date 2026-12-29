@@ -285,7 +285,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                 <Dialog.Positioner zIndex={1501}>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
                         <Dialog.Header px="24px" pt="24px" pb="0">
-                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus sub-agen?</Dialog.Title>
+                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus sub-agen {agent?.full_name ?? "ini"}?</Dialog.Title>
                         </Dialog.Header>
                         <Dialog.Body px="24px" py="16px">
                             <Flex flexDir="column" gap="8px">

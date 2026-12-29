@@ -35,7 +35,7 @@ function TemplatesTab() {
     }, [])
 
     async function remove(t: MessageTemplate) {
-        if (!(await confirm({ title: `Hapus template "${t.name}"?`, confirmLabel: "Hapus", danger: true }))) return
+        if (!(await confirm({ title: `Hapus template "${t.name}"?`, message: "Template pesan ini dihapus dari daftar template. Pesan yang sudah terkirim tidak terpengaruh.", confirmLabel: "Hapus", danger: true }))) return
         try {
             await deleteMessageTemplate(t.template_id)
             setTemplates((list) => list?.filter((x) => x.template_id !== t.template_id) ?? null)

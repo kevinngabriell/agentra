@@ -66,7 +66,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
 
     async function remove() {
         if (!prospect) return
-        if (!(await confirm({ title: `Hapus ${prospect.name}?`, confirmLabel: "Hapus", message: "Semua penawaran prospek ini ikut terhapus.", danger: true }))) return
+        if (!(await confirm({ title: `Hapus prospek ${prospect.name}?`, confirmLabel: "Hapus", message: "Prospek ini dihapus beserta semua penawarannya.", danger: true }))) return
         try { await deleteProspect(id); router.replace("/agentra/prospects") }
         catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }

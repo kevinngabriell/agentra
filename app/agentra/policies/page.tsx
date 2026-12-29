@@ -13,6 +13,7 @@ import {
 } from "react-icons/lu"
 import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
+import { ImportDialog } from "@/components/imports/ImportDialog"
 import type { FormError } from "@/components/ui/form-dialog"
 import { daysUntilLocal, fmtDateID, getInitials, fmtIDR, fmtNumberID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
@@ -124,6 +125,7 @@ export default function Policies() {
   // Tagged with the query it answers: `loading` is derived and stale responses are ignored.
   const [result, setResult]     = useState<{ key: string; policies: ApiPolicy[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey] = useState(0)
+  const [showImport, setShowImport] = useState(false)
 
   const [exportOpen, setExportOpen]           = useState(false)
   const [exportMonth, setExportMonth]         = useState("")
@@ -264,10 +266,13 @@ export default function Policies() {
               <Button
                 variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="15px"
                 fontWeight="semibold" borderRadius="8px" gap="6px" px="16px"
-                onClick={() => router.push("/agentra/import?type=policies")}
+                onClick={() => setShowImport(true)}
               >
                 <LuUpload size={14} /> Impor Polis
               </Button>
+              {showImport && (
+                <ImportDialog kind="policies" onClose={() => setShowImport(false)} onDone={() => setRetryKey((k) => k + 1)} />
+              )}
               <Button
                 bg="#0D1B3E" color="white" fontSize="14px" fontWeight="semibold" borderRadius="8px"
                 gap="6px" px="16px"

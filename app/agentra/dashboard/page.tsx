@@ -445,7 +445,7 @@ export default function DashboardPage() {
 
       <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
 
-        <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column" maxW="1400px">
+        <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column">
           <Welcome name={user?.first_name || "Bapak/Ibu"} urgentCount={urgentCount} />
 
           {failed.length > 0 && (

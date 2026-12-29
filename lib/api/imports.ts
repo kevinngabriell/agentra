@@ -1,6 +1,6 @@
 import { apiDownload, apiFetch, apiPath } from "./client"
 
-export type ImportKind = 'customers' | 'policies'
+export type ImportKind = 'customers' | 'policies' | 'occupations'
 export type ImportTemplateFormat = 'xlsx' | 'csv'
 
 export interface ImportRowError {
@@ -21,6 +21,10 @@ export interface ImportPreviewRow {
     insurer_name?: string | null
     product_type?: string
     premium_amount?: number
+    // occupations
+    code?: string
+    description?: string
+    tariff_class?: string
 }
 
 /** Answer to a dry run: nothing was saved. `preview` covers only the first rows; `failed` covers every invalid row. */
@@ -59,6 +63,11 @@ export interface PolicyImportJob {
     finished_at: string | null
 }
 
+/** API path of an import. Occupation codes live under the tariffs module. */
+function importPath(kind: ImportKind): string {
+    return kind === 'occupations' ? '/tariffs/occupations/import' : `/${kind}/import`
+}
+
 function importForm(file: File, dryRun: boolean): FormData {
     const formData = new FormData()
     formData.append('file', file)
@@ -68,13 +77,13 @@ function importForm(file: File, dryRun: boolean): FormData {
 
 // FormData: the client leaves Content-Type unset so the browser adds the multipart boundary.
 export async function previewImport(kind: ImportKind, file: File): Promise<ImportPreviewResult> {
-    return apiFetch<ImportPreviewResult>(`/${kind}/import`, {
+    return apiFetch<ImportPreviewResult>(importPath(kind), {
         method: 'POST', body: importForm(file, true), errorMessage: 'Gagal memeriksa file',
     })
 }
 
 export async function runImport(kind: ImportKind, file: File): Promise<ImportResult> {
-    return apiFetch<ImportResult>(`/${kind}/import`, {
+    return apiFetch<ImportResult>(importPath(kind), {
         method: 'POST', body: importForm(file, false), errorMessage: 'Import gagal',
     })
 }
@@ -91,6 +100,6 @@ export async function getPolicyImportJob(jobId: string): Promise<PolicyImportJob
 }
 
 export async function downloadImportTemplate(kind: ImportKind, format: ImportTemplateFormat) {
-    return apiDownload(`/${kind}/import/template?format=${format}`, { errorMessage: 'Gagal mengunduh template' },
+    return apiDownload(`${importPath(kind)}/template?format=${format}`, { errorMessage: 'Gagal mengunduh template' },
         `template-import-${kind}.${format}`)
 }

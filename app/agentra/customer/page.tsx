@@ -4,6 +4,7 @@ import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type A
 import { ApiError, errorInfo, errorStatus, saveBlob } from "@/lib/api/client";
 import type { FormError } from "@/components/ui/form-dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
+import { ImportDialog } from "@/components/imports/ImportDialog";
 import { getInitials, maskId, maskPhone, maskEmail } from "@/lib/format";
 import {
   Avatar,
@@ -121,6 +122,7 @@ export default function Customer() {
   // derived from it, so a slow response for an old query can never overwrite a newer one.
   const [result, setResult] = useState<{ key: string; customers: ApiCustomer[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey]           = useState(0)
+  const [showImport, setShowImport] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState<ApiCustomer | null>(null)
   const [deleting, setDeleting]                 = useState(false)
   const [deleteErrorMsg, setDeleteErrorMsg]     = useState<FormError | null>(null)
@@ -373,11 +375,14 @@ export default function Customer() {
 
                 <Button
                   size="sm" variant="outline" borderColor="#E2E8F0" color="#374151" fontWeight="medium" fontSize="15px" gap="6px"
-                  onClick={() => router.push("/agentra/import?type=customers")}
+                  onClick={() => setShowImport(true)}
                 >
                   <LuUpload size={14} />
                   Impor
                 </Button>
+                {showImport && (
+                  <ImportDialog kind="customers" onClose={() => setShowImport(false)} onDone={() => setRetryKey((k) => k + 1)} />
+                )}
 
                 {/* Always-visible create button */}
                 <Button

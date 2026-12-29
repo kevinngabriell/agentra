@@ -176,7 +176,7 @@ export default function CommissionStatements() {
 
   async function removeStatement() {
     if (!detail) return
-    if (!(await confirm({ title: "Hapus statement ini?", message: "Semua komisi yang cocok akan kembali menjadi Menunggu.", confirmLabel: "Hapus", danger: true }))) return
+    if (!(await confirm({ title: `Hapus statement ${fmtDateID(detail.statement_date)}?`, message: `Statement dari ${detail.insurer_short_name ?? detail.insurer_name ?? "asuransi ini"} akan dihapus. Semua komisi yang cocok akan kembali menjadi Menunggu.`, confirmLabel: "Hapus", danger: true }))) return
     setBusy(true)
     try {
       await deleteCommissionStatement(detail.statement_id)

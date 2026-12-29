@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Button, Flex, Text } from "@chakra-ui/react"
-import { FiHome, FiUsers, FiRefreshCw, FiDollarSign, FiUserCheck, FiFolder, FiBarChart2, FiLogOut, FiAlertCircle, FiCreditCard, FiTarget, FiMessageSquare, FiCheckSquare, FiUpload } from "react-icons/fi"
+import { FiHome, FiUsers, FiRefreshCw, FiDollarSign, FiUserCheck, FiFolder, FiBarChart2, FiLogOut, FiAlertCircle, FiCreditCard, FiTarget, FiMessageSquare, FiCheckSquare } from "react-icons/fi"
 import { MdOutlinePolicy } from "react-icons/md"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -34,7 +34,6 @@ export const agencyItems = [
   { icon: <FiUserCheck size={22} />, label: "Tim Saya", href: "/agentra/sub-agents" },
   { icon: <FiFolder size={22} />, label: "Dokumen", href: "/agentra/documents" },
   { icon: <FiBarChart2 size={22} />, label: "Laporan", href: "/agentra/reports" },
-  { icon: <FiUpload size={22} />, label: "Pindahkan Data dari Excel", href: "/agentra/import" },
 ]
 
 function NavItem({ icon, label, href, active }: { icon: React.ReactNode; label: string; href: string; active: boolean }) {

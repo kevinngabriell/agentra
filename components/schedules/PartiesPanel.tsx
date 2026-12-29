@@ -146,7 +146,7 @@ export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: str
         try { await saveParty(policyId, p.party_id, { proof_sent_date: localISODate() }); saved() } catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function remove(p: PolicyParty) {
-        if (!(await confirm({ title: `Hapus ${p.name}?`, danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({ title: `Hapus ${p.name} dari jadwal polis?`, message: "Pihak ini dihapus dari jadwal polis ini. Data nasabah tidak ikut terhapus.", danger: true, confirmLabel: "Hapus" }))) return
         try { await deleteParty(policyId, p.party_id); saved() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 

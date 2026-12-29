@@ -224,6 +224,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
 
     return (
         <FormDialog title={`Batalkan polis ${policy.number}?`} size="560px" saving={saving} error={error} submitLabel="Batalkan Polis" onClose={onClose} onSubmit={submit}>
+            <Text fontSize="13px" color="#64748B">Polis dibatalkan lewat endosemen pembatalan mulai tanggal pembatalan di bawah. Premi yang dikembalikan mengikuti metode yang dipilih.</Text>
             <FormRow>
                 <FormField label="Tanggal pembatalan"><Input {...CLAIM_INPUT} type="date" min={policy.coverage_start} max={policy.coverage_end} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
                 <FormField label="Alasan">

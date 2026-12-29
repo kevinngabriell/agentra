@@ -112,7 +112,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
     const done = (d: CustomerCompliance) => { setDialog(null); setData(d) }
 
     async function removeOwner(o: BeneficialOwner) {
-        if (!(await confirm({ title: `Hapus ${o.full_name}?`, danger: true, confirmLabel: "Hapus" }))) return
+        if (!(await confirm({ title: `Hapus pemilik manfaat ${o.full_name}?`, message: "Data pemilik manfaat ini dihapus dari kepatuhan nasabah ini.", danger: true, confirmLabel: "Hapus" }))) return
         try { setData(await deleteBeneficialOwner(customerId, o.owner_id)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
