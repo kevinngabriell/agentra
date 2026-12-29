@@ -20,7 +20,7 @@ export default function NewPolicy() {
   const {
     router, form, riskGroup, riskForm, setRiskForm, riskMembers, setRiskMembers, isFireProduct, loadError, submit,
     error, submitting, localCoverages, setLocalCoverages, covTotalSI, covTotalPremium, draftTerms, setDraftTerms,
-    isCoassurance, setIsCoassurance, coassurances, setCoassurances, fieldErrors,
+    isCoassurance, setIsCoassurance, coassurances, setCoassurances, fieldErrors, clearFieldErrors,
   } = m
 
   return (
@@ -60,8 +60,8 @@ export default function NewPolicy() {
                       <Section title={RISK_GROUP_LABELS[riskGroup]}>
                         <RiskDetailsFields
                           group={riskGroup}
-                          form={riskForm} onChange={(p) => setRiskForm(f => ({ ...f, ...p }))}
-                          members={riskMembers} onMembersChange={setRiskMembers}
+                          form={riskForm} onChange={(p) => { setRiskForm(f => ({ ...f, ...p })); clearFieldErrors("risk_details") }}
+                          members={riskMembers} onMembersChange={(v) => { setRiskMembers(v); clearFieldErrors("risk_details") }}
                           coverage={{ start: form.coverage_start, end: form.coverage_end }}
                           error={fieldErrors.risk_details}
                         />
@@ -85,7 +85,7 @@ export default function NewPolicy() {
                     coverages={localCoverages.map(c => ({ coverage_id: c._id, coverage_type: c.coverage_type, coverage_label: c.coverage_label || null }))}
                   />
 
-                  <CoassuranceDraftSection enabled={isCoassurance} onEnabledChange={setIsCoassurance} items={coassurances} onChange={setCoassurances} error={fieldErrors.coassurance} />
+                  <CoassuranceDraftSection enabled={isCoassurance} onEnabledChange={setIsCoassurance} items={coassurances} onChange={(v) => { setCoassurances(v); clearFieldErrors("coassurance") }} error={fieldErrors.coassurance} />
 
                   <ExtraSections m={m} />
 

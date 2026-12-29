@@ -516,7 +516,7 @@ export function usePolicyForm() {
     productOptions, typeInfo, isFireProduct, riskGroup, covTotalSI, covTotalPremium, hasAutoFill, displaySI,
     displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount,
     duration, set, wilayah, handleProductChange, handleInsurerChange, handleStartDate, handleEndDate, handlePolicyNumber,
-    applyPrefixHint, submit,
+    applyPrefixHint, submit, clearFieldErrors,
   }
 }
 

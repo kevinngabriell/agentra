@@ -263,7 +263,11 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                                     {errors[`insurer_${o.key}`] && <Field.ErrorText fontSize="14px">{errors[`insurer_${o.key}`]}</Field.ErrorText>}
                                 </Field.Root>
                                 <FormField label="Status penempatan">
-                                    <SearchSelect value={o.placement} onChange={(v) => patch(o.key, { placement: v as PlacementStatus })}
+                                    <SearchSelect value={o.placement} onChange={(v) => {
+                                        patch(o.key, { placement: v as PlacementStatus })
+                                        // Rate wajib hanya untuk "quoted" dan rate-nya ikut berubah: buang error rate baris ini.
+                                        setErrors((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== `rate_${o.key}` && !k.startsWith(`rate_${o.key}_`))))
+                                    }}
                                         options={(Object.entries(PLACEMENT_STATUS_LABELS) as [PlacementStatus, string][]).map(([value, label]) => ({ value, label }))} />
                                 </FormField>
                             </FormRow>

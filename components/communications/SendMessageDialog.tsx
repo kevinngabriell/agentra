@@ -50,7 +50,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
         setTemplateId(id)
         setPreview(null)
         const t = templates.find((x) => x.template_id === id)
-        if (t) setBody(t.body)
+        if (t) { setBody(t.body); if (errors.body) setErrors({}) }
     }
 
     const draft = () => ({

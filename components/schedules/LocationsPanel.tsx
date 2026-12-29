@@ -77,7 +77,9 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
     const [fieldErr, setFieldErr] = useState<Partial<Record<"latitude" | "longitude" | "postal_code", string>>>({})
     const set = (p: Partial<Form>) => {
         setF((x) => ({ ...x, ...p }))
-        setFieldErr((e) => ({ ...e, ...Object.fromEntries(Object.keys(p).map((k) => [k, undefined])) }))
+        // latitude and longitude share one message, so a change to either clears both
+        const keys = Object.keys(p).flatMap((k) => (k === "latitude" || k === "longitude" ? ["latitude", "longitude"] : [k]))
+        setFieldErr((e) => ({ ...e, ...Object.fromEntries(keys.map((k) => [k, undefined])) }))
     }
     const txt = (k: keyof LocationFields, label: string, max = 120, placeholder?: string) => (
         <CheckedField label={label} error={fieldErr[k as "postal_code"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "postal_code"])} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></CheckedField>

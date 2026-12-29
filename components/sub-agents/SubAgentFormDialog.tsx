@@ -188,11 +188,11 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                                     <Field.Root key={idx} invalid={!!errors[`rate_${idx}`]}>
                                         <Flex gap="8px" align="center" w="100%">
                                             <Flex flex="1" minW="0">
-                                                <SearchSelect value={r.insurer_id} onChange={(v) => { setRate(idx, { insurer_id: v }); if (errors.rates) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }}
+                                                <SearchSelect value={r.insurer_id} onChange={(v) => { setRate(idx, { insurer_id: v }); if (errors.rates || errors[`rate_${idx}`]) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }}
                                                     options={insurerOptions(r.insurer_id)} placeholder="Pilih asuransi" ariaLabel="Asuransi" />
                                             </Flex>
                                             <Input {...CLAIM_INPUT} w="90px" inputMode="decimal" placeholder="%" aria-label="Persentase bagi hasil"
-                                                value={r.split_rate} onChange={(e) => { setRate(idx, { split_rate: cleanRate(e.target.value) }); if (errors.rates) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }} />
+                                                value={r.split_rate} onChange={(e) => { setRate(idx, { split_rate: cleanRate(e.target.value) }); if (errors.rates || errors[`rate_${idx}`]) setErrors((p) => ({ ...p, rates: undefined, [`rate_${idx}`]: undefined })) }} />
                                             <IconButton size="sm" variant="ghost" color="#DC2626" aria-label="Hapus bagi hasil khusus"
                                                 onClick={() => setRates((rs) => rs.filter((_, i) => i !== idx))}>
                                                 <LuTrash2 size={14} />

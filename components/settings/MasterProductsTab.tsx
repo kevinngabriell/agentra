@@ -25,6 +25,22 @@ const EMPTY_PRODUCT_FORM = { insurer_id: "", product_code: "", product_name: "",
 type ProductForm = typeof EMPTY_PRODUCT_FORM
 type ProductFormErrors = Partial<Record<keyof ProductForm, string>>
 
+/** Hapus error dari field yang nilainya berubah, supaya pesan merah hilang begitu field diisi. */
+function withErrorsCleared(prevForm: ProductForm, nextForm: ProductForm, prevErrors: ProductFormErrors): ProductFormErrors {
+  const next = { ...prevErrors }
+  for (const key of Object.keys(nextForm) as (keyof ProductForm)[]) {
+    if (prevForm[key] !== nextForm[key]) delete next[key]
+  }
+  return next
+}
+
+/** Kosong, atau angka 0–100. Input di luar rentang ditolak saat mengetik, sehingga tidak bisa melewati 100%. */
+function isPercentInput(value: string): boolean {
+  if (value === "") return true
+  const n = Number(value)
+  return !Number.isNaN(n) && n >= 0 && n <= 100
+}
+
 function validateProductForm(form: ProductForm): ProductFormErrors {
   const errors: ProductFormErrors = {}
   if (!form.insurer_id) errors.insurer_id = "Perusahaan asuransi wajib dipilih"
@@ -87,7 +103,7 @@ function ProductFormFields({
       <Flex gap="12px">
         <Field.Root required flex="1" invalid={!!errors.product_code}>
           <Field.Label {...lbl}>Kode produk <Field.RequiredIndicator /></Field.Label>
-          <Input fontSize="15px" color="#1C2833" placeholder="kebakaran" value={form.product_code}
+          <Input fontSize="15px" color="#1C2833" maxLength={50} placeholder="kebakaran" value={form.product_code}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_code: e.target.value.toLowerCase() })} />
           {errors.product_code
             ? <Field.ErrorText fontSize="15px">{errors.product_code}</Field.ErrorText>
@@ -96,13 +112,13 @@ function ProductFormFields({
         <Field.Root required w="120px" invalid={!!errors.commission_rate}>
           <Field.Label {...lbl}>Komisi % <Field.RequiredIndicator /></Field.Label>
           <Input fontSize="15px" color="#1C2833" type="number" min={0} max={100} step="0.5" placeholder="15" value={form.commission_rate}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, commission_rate: e.target.value })} />
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { if (isPercentInput(e.target.value)) onChange({ ...form, commission_rate: e.target.value }) }} />
           {errors.commission_rate && <Field.ErrorText fontSize="15px">{errors.commission_rate}</Field.ErrorText>}
         </Field.Root>
         <Field.Root w="120px" invalid={!!errors.default_tax_rate}>
           <Field.Label {...lbl}>Pajak PPh %</Field.Label>
           <Input fontSize="15px" color="#1C2833" type="number" min={0} max={100} step="0.5" placeholder="2.5" value={form.default_tax_rate}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, default_tax_rate: e.target.value })} />
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => { if (isPercentInput(e.target.value)) onChange({ ...form, default_tax_rate: e.target.value }) }} />
           {errors.default_tax_rate
             ? <Field.ErrorText fontSize="15px">{errors.default_tax_rate}</Field.ErrorText>
             : <Field.HelperText fontSize="15px" color="#475569">Otomatis terisi di polis baru</Field.HelperText>}
@@ -110,13 +126,13 @@ function ProductFormFields({
       </Flex>
       <Field.Root required invalid={!!errors.product_name}>
         <Field.Label {...lbl}>Nama produk <Field.RequiredIndicator /></Field.Label>
-        <Input fontSize="15px" color="#1C2833" placeholder="Asuransi Kebakaran" value={form.product_name}
+        <Input fontSize="15px" color="#1C2833" maxLength={150} placeholder="Asuransi Kebakaran" value={form.product_name}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, product_name: e.target.value })} />
         {errors.product_name && <Field.ErrorText fontSize="15px">{errors.product_name}</Field.ErrorText>}
       </Field.Root>
       <Field.Root invalid={!!errors.policy_prefixes}>
         <Field.Label {...lbl}>Awalan nomor polis</Field.Label>
-        <Input fontSize="15px" color="#1C2833" placeholder="01,08,88" value={form.policy_prefixes}
+        <Input fontSize="15px" color="#1C2833" maxLength={100} placeholder="01,08,88" value={form.policy_prefixes}
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...form, policy_prefixes: e.target.value })} />
         {errors.policy_prefixes
           ? <Field.ErrorText fontSize="15px">{errors.policy_prefixes}</Field.ErrorText>
@@ -399,7 +415,8 @@ export function MasterProductsTab() {
             </Dialog.Header>
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
-                <ProductFormFields form={addForm} errors={addErrors} types={productTypes} insurers={insurers} onChange={setAddForm} />
+                <ProductFormFields form={addForm} errors={addErrors} types={productTypes} insurers={insurers}
+                  onChange={(next) => { setAddErrors(withErrorsCleared(addForm, next, addErrors)); setAddForm(next) }} />
                 {addError && <Toast type="error" message={addError.message} requestId={addError.requestId} />}
               </Flex>
             </Dialog.Body>
@@ -425,7 +442,8 @@ export function MasterProductsTab() {
             </Dialog.Header>
             <Dialog.Body py="20px">
               <Flex flexDir="column" gap="16px">
-                <ProductFormFields form={editForm} errors={editErrors} types={productTypes} insurers={insurers} onChange={setEditForm} />
+                <ProductFormFields form={editForm} errors={editErrors} types={productTypes} insurers={insurers}
+                  onChange={(next) => { setEditErrors(withErrorsCleared(editForm, next, editErrors)); setEditForm(next) }} />
                 {editError && <Toast type="error" message={editError.message} requestId={editError.requestId} />}
               </Flex>
             </Dialog.Body>

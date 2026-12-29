@@ -175,7 +175,7 @@ export function TariffsTab() {
                     </Flex>
                 </Flex>
                 {importError && <Field.Root invalid mb="8px"><Field.ErrorText fontSize="14px">{importError}</Field.ErrorText></Field.Root>}
-                <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input {...CLAIM_INPUT} mb="8px" placeholder="Ketik untuk mencari kode atau nama" value={search} onChange={(e) => { setSearch(e.target.value); setImportError(null) }} />
                 {!occ ? <Skeleton h="60px" /> : shownOcc.length === 0 ? (
                     <Box fontSize="15px" color="#475569">
                         <Text>Belum ada data. Anda bisa mengisinya satu per satu dengan tombol Tambah, atau memasukkan banyak sekaligus dari file Excel (.xlsx).</Text>

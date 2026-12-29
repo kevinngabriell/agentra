@@ -174,7 +174,7 @@ export default function VerifyAccountPage() {
                                         <Field.Root invalid={!!emailError}>
                                             <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">Email akun</Field.Label>
                                             <Input type="email" autoComplete="email" value={email}
-                                                onChange={(e) => setEmail(e.target.value)}
+                                                onChange={(e) => { setEmail(e.target.value); setEmailError(undefined) }}
                                                 h="44px" bg="white" borderRadius="6px" borderColor="#D1D5DB"
                                                 _focus={{ borderColor: "#0D1B3E", boxShadow: "0 0 0 1px #0D1B3E" }} />
                                             {emailError && <Field.ErrorText>{emailError}</Field.ErrorText>}

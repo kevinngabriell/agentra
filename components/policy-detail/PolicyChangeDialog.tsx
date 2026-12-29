@@ -286,10 +286,12 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                                                         onChange={(e) => set({ risk_postal_code: e.target.value.replace(/\D/g, "").slice(0, 5) })} />
                                                 </Labeled>
                                                 <Labeled label="Latitude" flex="1" error={fieldErr.risk_latitude}>
-                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_latitude)} aria-label="Latitude" type="number" step="any" placeholder="-6.481" {...text("risk_latitude")} />
+                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_latitude)} aria-label="Latitude" type="number" step="any" placeholder="-6.481" value={form.risk_latitude}
+                                                        onChange={(e) => { setFieldErr((f) => ({ ...f, risk_latitude: undefined, risk_longitude: undefined })); set({ risk_latitude: e.target.value }) }} />
                                                 </Labeled>
                                                 <Labeled label="Longitude" flex="1" error={fieldErr.risk_longitude}>
-                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_longitude)} aria-label="Longitude" type="number" step="any" placeholder="106.854" {...text("risk_longitude")} />
+                                                    <Input {...INPUT} {...errBorder(fieldErr.risk_longitude)} aria-label="Longitude" type="number" step="any" placeholder="106.854" value={form.risk_longitude}
+                                                        onChange={(e) => { setFieldErr((f) => ({ ...f, risk_latitude: undefined, risk_longitude: undefined })); set({ risk_longitude: e.target.value }) }} />
                                                 </Labeled>
                                             </Flex>
                                         </Flex>

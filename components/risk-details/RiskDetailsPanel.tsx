@@ -437,7 +437,7 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
         <Shell title={`${RISK_GROUP_LABELS[group]} — ${policy.number}`} wide saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
             <RiskDetailsFields
                 group={group} form={form} onChange={(p) => { setGroupError(undefined); setForm(f => ({ ...f, ...p })) }}
-                members={members} onMembersChange={setMembers}
+                members={members} onMembersChange={(m) => { setGroupError(undefined); setMembers(m) }}
                 coverage={{ start: policy.coverage_start, end: policy.coverage_end }}
                 error={groupError}
             />

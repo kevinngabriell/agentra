@@ -240,25 +240,25 @@ function InsurerDialog({ insurer, onClose, onSaved }: {
       onClose={onClose} onSubmit={save}>
       <Field.Root required invalid={!!fieldErrors.name}>
         <Field.Label {...FIELD_LABEL}>Nama lengkap perusahaan <Field.RequiredIndicator /></Field.Label>
-        <Input value={name} placeholder="PT Asuransi XYZ" fontSize="15px" h="44px"
+        <Input value={name} maxLength={150} placeholder="PT Asuransi XYZ" fontSize="15px" h="44px"
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value); if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined })) }} />
         {fieldErrors.name && <Field.ErrorText fontSize="14px">{fieldErrors.name}</Field.ErrorText>}
       </Field.Root>
       <Flex gap="12px" flexDir={{ base: "column", sm: "row" }}>
         <Field.Root required flex="1" invalid={!!fieldErrors.shortName}>
           <Field.Label {...FIELD_LABEL}>Singkatan <Field.RequiredIndicator /></Field.Label>
-          <Input value={shortName} placeholder="XYZ" fontSize="15px" h="44px"
+          <Input value={shortName} maxLength={20} placeholder="XYZ" fontSize="15px" h="44px"
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setShortName(e.target.value); if (fieldErrors.shortName) setFieldErrors((p) => ({ ...p, shortName: undefined })) }} />
           {fieldErrors.shortName && <Field.ErrorText fontSize="14px">{fieldErrors.shortName}</Field.ErrorText>}
         </Field.Root>
         <Field.Root flex="1">
           <Field.Label {...FIELD_LABEL}>Kode agen Anda</Field.Label>
-          <Input value={agentCode} placeholder="AG-001" fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAgentCode(e.target.value)} />
+          <Input value={agentCode} maxLength={50} placeholder="AG-001" fontSize="15px" h="44px" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setAgentCode(e.target.value)} />
         </Field.Root>
       </Flex>
       <Field.Root>
         <Field.Label {...FIELD_LABEL}>Nomor darurat 24 jam</Field.Label>
-        <PhoneInput value={phone} onChange={setPhone} fontSize="15px" h="44px" aria-label="Nomor darurat" />
+        <PhoneInput value={phone} onChange={setPhone} maxLength={14} fontSize="15px" h="44px" aria-label="Nomor darurat" />
         <Field.HelperText fontSize="14px" color="#475569">Opsional. Tanpa angka 0 di depan.</Field.HelperText>
       </Field.Root>
       <Flex align="center" gap="10px">

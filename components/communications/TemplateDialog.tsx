@@ -75,7 +75,7 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
                 <Text fontSize="15px" color="#64748B">Penanda:</Text>
                 {placeholders.map((p) => (
                     <Box key={p} as="button" px="6px" py="1px" borderRadius="4px" bg="#F1F5F9" color="#475569" fontSize="15px" fontFamily="mono"
-                        onClick={() => setBody((b) => b + p)}>{p}</Box>
+                        onClick={() => { setBody((b) => b + p); if (errors.body) setErrors((e) => ({ ...e, body: undefined })) }}>{p}</Box>
                 ))}
             </Flex>
             {type === "holiday" && (
@@ -93,7 +93,7 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
             )}
             {(type === "birthday" || type === "holiday") && (
                 <Box>
-                    <Checkbox.Root checked={auto} onCheckedChange={(d) => setAuto(d.checked === true)}>
+                    <Checkbox.Root checked={auto} onCheckedChange={(d) => { setAuto(d.checked === true); if (errors.date) setErrors((p) => ({ ...p, date: undefined })) }}>
                         <Checkbox.HiddenInput /><Checkbox.Control />
                         <Checkbox.Label fontSize="15px">Kirim otomatis{type === "birthday" ? " pada hari ulang tahun nasabah perorangan" : " ke semua nasabah aktif pada tanggal kirim"}</Checkbox.Label>
                     </Checkbox.Root>
