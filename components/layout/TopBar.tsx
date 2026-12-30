@@ -6,6 +6,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { FiSettings } from "react-icons/fi"
 import { NotificationBell } from "./NotificationBell"
+import { HelpButtonInline } from "./HelpButton"
 import { getMyProfile } from "@/lib/api/user"
 import { getInitials } from "@/lib/format"
 import { PAGE_INFO } from "@/lib/glossary"
@@ -36,6 +37,7 @@ export function TopBar({ title }: { title: string }) {
         {info && <Text color="#475569" fontSize="15px" mt="2px">{info.hint}</Text>}
       </Box>
       <Flex align="center" gap="12px">
+        <HelpButtonInline />
         <NotificationBell />
         <IconButton
           asChild

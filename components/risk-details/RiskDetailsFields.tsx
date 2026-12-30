@@ -26,10 +26,10 @@ export interface RiskDetailsFieldsProps {
     error?: string
 }
 
-function Field({ label, hint, span, children }: { label: string; hint?: string; span?: number; children: ReactNode }) {
+function Field({ label, hint, span, labelMinH, children }: { label: string; hint?: string; span?: number; labelMinH?: string; children: ReactNode }) {
     return (
         <Flex flexDir="column" gap="4px" gridColumn={span ? { base: "auto", md: `span ${span}` } : undefined}>
-            <Text {...CLAIM_LABEL}>{label}</Text>
+            <Text {...CLAIM_LABEL} minH={labelMinH}>{label}</Text>
             {children}
             {hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
         </Flex>
@@ -67,10 +67,13 @@ function Extensions({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "o
     )
 }
 
+/** Reserves two lines for the label so inputs line up when one label wraps (e.g. "Tanggung Jawab Hukum Pihak Ketiga (Rp)"). */
+const LIMIT_LABEL_MIN_H = "40px"
+
 /** Optional limit: the extension is taken when a limit is filled in. */
 function LimitField({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
     return (
-        <Field label={label} hint={hint ?? "Kosongkan jika tidak diambil"}>
+        <Field label={label} hint={hint ?? "Kosongkan jika tidak diambil"} labelMinH={LIMIT_LABEL_MIN_H}>
             <MoneyInput value={value} onChange={onChange} />
         </Field>
     )
@@ -82,12 +85,12 @@ function MotorFields({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "
             <Group title="Identitas Kendaraan">
                 <Grid {...GRID}>
                     <Field label="Nomor Polisi"><Input {...CLAIM_INPUT} placeholder="B 1234 XYZ" maxLength={20} value={form.plate_number} onChange={(e) => onChange({ plate_number: e.target.value.toUpperCase() })} /></Field>
-                    <Field label="Nomor Rangka"><Input {...CLAIM_INPUT} maxLength={40} value={form.chassis_number} onChange={(e) => onChange({ chassis_number: e.target.value.toUpperCase() })} /></Field>
-                    <Field label="Nomor Mesin"><Input {...CLAIM_INPUT} maxLength={40} value={form.engine_number} onChange={(e) => onChange({ engine_number: e.target.value.toUpperCase() })} /></Field>
+                    <Field label="Nomor Rangka"><Input {...CLAIM_INPUT} placeholder="MHKV1AA2XJK123456" maxLength={40} value={form.chassis_number} onChange={(e) => onChange({ chassis_number: e.target.value.toUpperCase() })} /></Field>
+                    <Field label="Nomor Mesin"><Input {...CLAIM_INPUT} placeholder="1NR1234567" maxLength={40} value={form.engine_number} onChange={(e) => onChange({ engine_number: e.target.value.toUpperCase() })} /></Field>
                     <Field label="Merek"><Input {...CLAIM_INPUT} placeholder="Toyota" maxLength={60} value={form.vehicle_make} onChange={(e) => onChange({ vehicle_make: e.target.value })} /></Field>
                     <Field label="Model / Tipe"><Input {...CLAIM_INPUT} placeholder="Avanza 1.5 G" maxLength={80} value={form.vehicle_model} onChange={(e) => onChange({ vehicle_model: e.target.value })} /></Field>
                     <Field label="Tahun"><Input {...CLAIM_INPUT} inputMode="numeric" placeholder="2022" maxLength={4} value={form.vehicle_year} onChange={(e) => onChange({ vehicle_year: e.target.value.replace(/\D/g, "") })} /></Field>
-                    <Field label="Warna"><Input {...CLAIM_INPUT} maxLength={30} value={form.vehicle_color} onChange={(e) => onChange({ vehicle_color: e.target.value })} /></Field>
+                    <Field label="Warna"><Input {...CLAIM_INPUT} placeholder="Hitam" maxLength={30} value={form.vehicle_color} onChange={(e) => onChange({ vehicle_color: e.target.value })} /></Field>
                     <Field label="Penggunaan">
                         <SearchSelect value={form.vehicle_usage} onChange={(v) => onChange({ vehicle_usage: v as RiskForm["vehicle_usage"] })} options={USAGE_OPTIONS} placeholder="Pilih penggunaan" fontSize="14px" clearable />
                     </Field>
@@ -112,7 +115,7 @@ function MotorFields({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "
                     <LimitField label="Tanggung Jawab Hukum Pihak Ketiga (Rp)" value={form.tpl_limit} onChange={(v) => onChange({ tpl_limit: v })} />
                     <LimitField label="PA Pengemudi (Rp)" value={form.pa_driver_limit} onChange={(v) => onChange({ pa_driver_limit: v })} />
                     <LimitField label="PA Penumpang per Orang (Rp)" value={form.pa_passenger_limit} onChange={(v) => onChange({ pa_passenger_limit: v })} />
-                    <Field label="Jumlah Kursi Penumpang" hint="Wajib jika PA penumpang diambil">
+                    <Field label="Jumlah Kursi Penumpang" hint="Wajib jika PA penumpang diambil" labelMinH={LIMIT_LABEL_MIN_H}>
                         <Input {...CLAIM_INPUT} inputMode="numeric" maxLength={2} value={form.pa_passenger_seats} onChange={(e) => onChange({ pa_passenger_seats: e.target.value.replace(/\D/g, "") })} />
                     </Field>
                 </Grid>

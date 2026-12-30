@@ -16,6 +16,8 @@ import { Section } from "@/components/policy-new/shared"
 import { ErrorAlert } from "@/components/ui/error-alert"
 
 const FORM_ID = "policy-new-form"
+/** Height of the desktop TopBar (components/layout/TopBar.tsx); the form area fills the rest of the viewport. */
+const TOPBAR_HEIGHT = "76px"
 
 export default function NewPolicy() {
   const m = usePolicyForm()
@@ -26,9 +28,20 @@ export default function NewPolicy() {
   } = m
 
   return (
-    <Box bg="#F4F6F9">
+    // Desktop: the page is pinned to the visible area below the TopBar and beside the sidebar, and the form area
+    // is the scroll container, so the action bar (sticky inside it) stays at the bottom of the screen.
+    // Pinning to top/bottom instead of using 100vh keeps it correct regardless of browser chrome.
+    // Mobile keeps document scrolling.
+    <Box
+      bg="#F4F6F9"
+      position={{ md: "fixed" }} top={{ md: TOPBAR_HEIGHT }} left={{ md: "250px" }} right={{ md: 0 }} bottom={{ md: 0 }}
+      overflow={{ md: "hidden" }} display={{ md: "flex" }} flexDir="column"
+    >
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "32px" }}>
+      <Box
+        pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "32px" }}
+        flex={{ md: "1" }} minH={{ md: 0 }} overflowY={{ md: "auto" }}
+      >
 
         <Flex flexDir="column" gap="20px" p={{ base: "16px", md: "32px" }}>
 
@@ -94,30 +107,29 @@ export default function NewPolicy() {
 
         </Flex>
 
-        {/* Action bar: stays visible while the long form is scrolled */}
-        <Flex
-          position="sticky" bottom="0" zIndex={10}
-          bg="white" borderTop="1px solid" borderColor="#E2E8F0"
-          /* Right padding keeps the buttons clear of the fixed "Butuh Bantuan?" button (components/layout/HelpButton.tsx). */
-          pl={{ base: "16px", md: "32px" }} pr={{ base: "16px", md: "220px" }} py="12px"
-          justify="flex-end" align="center" gap="12px"
-        >
-          <Button
-            variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px"
-            onClick={() => router.back()} type="button"
-          >
-            Batal
-          </Button>
-          <Button
-            type="submit" form={FORM_ID}
-            bg="#0D1B3E" color="white" fontSize="14px" fontWeight="semibold"
-            loading={submitting} _hover={{ bg: "#1A2F5C" }}
-          >
-            Simpan Polis
-          </Button>
-        </Flex>
-
       </Box>
+
+      {/* Action bar: desktop = footer tetap di bawah area scroll (tidak menimpa field); mobile = sticky di bawah viewport */}
+      <Flex
+        position={{ base: "sticky", md: "static" }} bottom="0" zIndex={10} flexShrink={0}
+        bg="white" borderTop="1px solid" borderColor="#E2E8F0"
+        px={{ base: "16px", md: "32px" }} py="12px"
+        justify="flex-end" align="center" gap="12px"
+      >
+        <Button
+          variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px"
+          onClick={() => router.back()} type="button"
+        >
+          Batal
+        </Button>
+        <Button
+          type="submit" form={FORM_ID}
+          bg="#0D1B3E" color="white" fontSize="14px" fontWeight="semibold"
+          loading={submitting} _hover={{ bg: "#1A2F5C" }}
+        >
+          Simpan Polis
+        </Button>
+      </Flex>
 
     </Box>
   )

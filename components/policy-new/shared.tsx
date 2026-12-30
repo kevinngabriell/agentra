@@ -86,7 +86,7 @@ export function FField({ label, required, hint, error, block, labelMinH, childre
     <Field.Root invalid={!!error} flexDir="column" w={block ? "100%" : "auto"}>
       {/* The inner column must fill the field too, or its children shrink to their content width. */}
       <Flex flexDir="column" gap="5px" w={block ? "100%" : undefined}>
-        <Box minH={labelMinH} display="flex" alignItems="flex-end">
+        <Box minH={labelMinH} display="flex" alignItems="flex-start">
           <Text {...LBL}>
             {label.toUpperCase()}
             {required && <Text as="span" color="#DC2626"> *</Text>}
