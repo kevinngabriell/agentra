@@ -93,7 +93,7 @@ export function CustomerField({ value, onChange, error }: { value: string; onCha
   }
 
   return (
-    <FField label="Nasabah" required error={error}>
+    <FField block label="Nasabah" required error={error}>
       {value ? (
         <Flex
           align="center" justify="space-between" gap="12px" px="16px" py="14px"
@@ -119,6 +119,7 @@ export function CustomerField({ value, onChange, error }: { value: string; onCha
         </Flex>
       ) : (
         <Combobox.Root
+          w="100%"
           key={comboKey}
           collection={customerCollection}
           value={[]}

@@ -41,17 +41,25 @@ export function Section({ title, children }: { title: string; children: React.Re
   )
 }
 
-export function FField({ label, required, hint, error, children }: {
-  label: string; required?: boolean; hint?: string; error?: string; children: React.ReactNode
+export function FField({ label, required, hint, error, block, labelMinH, children }: {
+  label: string; required?: boolean; hint?: string; error?: string
+  /** Fill the width of its container (use in stacked/column layouts). Default keeps the field's own size. */
+  block?: boolean
+  /** Reserve height for the label so inputs in a row line up even when one label wraps to two lines. */
+  labelMinH?: string
+  children: React.ReactNode
 }) {
   return (
-    // Field.Root is 100% wide by default; keep the field's own size so rows of fields lay out as before.
-    <Field.Root invalid={!!error} flexDir="column" w="auto">
-      <Flex flexDir="column" gap="5px">
-        <Text {...LBL}>
-          {label.toUpperCase()}
-          {required && <Text as="span" color="#DC2626"> *</Text>}
-        </Text>
+    // Field.Root is 100% wide by default; keep the field's own size unless `block` is set.
+    <Field.Root invalid={!!error} flexDir="column" w={block ? "100%" : "auto"}>
+      {/* The inner column must fill the field too, or its children shrink to their content width. */}
+      <Flex flexDir="column" gap="5px" w={block ? "100%" : undefined}>
+        <Box minH={labelMinH} display="flex" alignItems="flex-end">
+          <Text {...LBL}>
+            {label.toUpperCase()}
+            {required && <Text as="span" color="#DC2626"> *</Text>}
+          </Text>
+        </Box>
         {children}
         {error
           ? <Field.ErrorText fontSize="13px">{error}</Field.ErrorText>

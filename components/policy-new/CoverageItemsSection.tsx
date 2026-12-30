@@ -200,8 +200,9 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
             <Dialog.Body px="24px" py="16px">
               <Flex flexDir="column" gap="14px">
 
-                <FField label="Kategori" required error={covFieldErr.coverage_type}>
+                <FField block label="Kategori" required error={covFieldErr.coverage_type}>
                   <SearchSelect
+                    w="100%"
                     invalid={!!covFieldErr.coverage_type}
                     value={covForm.coverage_type}
                     onChange={v => { setCovFieldErr(x => ({ ...x, coverage_type: undefined })); setCovForm(f => ({ ...f, coverage_type: v as ApiCoverageType })) }}
@@ -209,9 +210,9 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   />
                 </FField>
 
-                <FField label="Label (Opsional)">
+                <FField block label="Label (Opsional)">
                   <Input
-                    {...INPUT}
+                    {...INPUT} w="100%"
                     placeholder="Contoh: Stok 1, Bangunan Utama"
                     value={covForm.coverage_label}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -220,9 +221,9 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   />
                 </FField>
 
-                <FField label="Uang Pertanggungan (IDR)" required error={covFieldErr.sum_insured}>
+                <FField block label="Uang Pertanggungan (IDR)" required error={covFieldErr.sum_insured}>
                   <Input
-                    {...INPUT} {...errBorder(covFieldErr.sum_insured)} h="44px" fontSize="15px"
+                    {...INPUT} w="100%" {...errBorder(covFieldErr.sum_insured)} h="44px" fontSize="15px"
                     inputMode="numeric"
                     placeholder="0"
                     value={covForm.sum_insured}
@@ -233,9 +234,9 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
                   />
                 </FField>
 
-                <FField label="Rate (‰)" required error={covFieldErr.rate_permille}>
+                <FField block label="Rate (‰)" required error={covFieldErr.rate_permille}>
                   <Input
-                    {...INPUT} {...errBorder(covFieldErr.rate_permille)}
+                    {...INPUT} w="100%" {...errBorder(covFieldErr.rate_permille)}
                     type="number" min={0} step="0.0001" placeholder="2.28"
                     value={covForm.rate_permille}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
