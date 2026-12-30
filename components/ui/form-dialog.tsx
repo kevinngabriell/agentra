@@ -15,7 +15,7 @@ export type FormError = { message: string; requestId?: string }
  * Render it conditionally (`{x && <SomeDialog onClose={() => setX(null)} />}`). It closes through Chakra's
  * exit and calls `onClose` once that finished, see useOpenOnMount for why it cannot simply be unmounted.
  */
-export function FormDialog({ title, size = "520px", saving, error, submitLabel = "Simpan", submitDisabled = false, closed = false, onClose, onSubmit, children }: {
+export function FormDialog({ title, size = "520px", saving, error, submitLabel = "Simpan", submitDisabled = false, hideCancel = false, closed = false, onClose, onSubmit, children }: {
     title: string
     size?: string
     saving: boolean
@@ -23,6 +23,8 @@ export function FormDialog({ title, size = "520px", saving, error, submitLabel =
     submitLabel?: string
     /** Greys out the submit button until the form can be saved. */
     submitDisabled?: boolean
+    /** Hides the Batal button, for dialogs that only show something and whose submit button just closes them. */
+    hideCancel?: boolean
     /** Set to true after a successful save to close the dialog; onClose then runs once it has closed. */
     closed?: boolean
     onClose: () => void
@@ -53,7 +55,7 @@ export function FormDialog({ title, size = "520px", saving, error, submitLabel =
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="12px" gap="12px" flexWrap="wrap">
-                        <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" disabled={saving} onClick={close}>Batal</Button>
+                        {!hideCancel && <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" disabled={saving} onClick={close}>Batal</Button>}
                         <Button h="44px" px="24px" bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" _hover={{ bg: "#1A2F5C" }} loading={saving} disabled={submitDisabled} onClick={onSubmit}>{submitLabel}</Button>
                     </Dialog.Footer>
                 </Dialog.Content>

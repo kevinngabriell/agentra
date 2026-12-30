@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuMapPin, LuPencil, LuPlus, LuRadar, LuTrash2, LuTriangleAlert } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
@@ -19,6 +19,8 @@ import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { OccupationInput } from "@/components/tariffs/OccupationInput"
 import { TariffBadge } from "@/components/tariffs/TariffBadge"
 import { useConfirm } from "@/components/ui/confirm-dialog"
+import { geocodeWilayah } from "@/lib/geocode"
+import { useWilayahCascade, type RiskLocationNames, type RiskLocationPatch } from "@/lib/hooks/useWilayahCascade"
 
 const opts = <K extends string>(labels: Record<K, string>) => (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }))
 const covName = (t: string, l: string | null) => `${COVERAGE_TYPE_LABELS[t as ApiCoverageType] ?? t}${l ? ` · ${l}` : ""}`
@@ -80,7 +82,89 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
         // latitude and longitude share one message, so a change to either clears both
         const keys = Object.keys(p).flatMap((k) => (k === "latitude" || k === "longitude" ? ["latitude", "longitude"] : [k]))
         setFieldErr((e) => ({ ...e, ...Object.fromEntries(keys.map((k) => [k, undefined])) }))
+        // Typed coordinates are no longer an estimate; the hint changes back.
+        if (p.latitude !== undefined || p.longitude !== undefined) setCoordSource(null)
     }
+    // Province → city → district → village cascade from master-wilayah, same as the policy form. A level that
+    // has no master data (or fails to load) falls back to a plain text input bound to the same field.
+    const [coordSource, setCoordSource] = useState<"estimate" | null>(null)
+    const estimate = useRef<{ lat: string; lng: string } | null>(null)
+    const fRef = useRef(f)
+    useEffect(() => { fRef.current = f })
+    const wilayah = useWilayahCascade(
+        { risk_province: f.province as string, risk_city: f.city as string, risk_district: f.district as string, risk_village: f.village as string } satisfies RiskLocationNames,
+        (patch: RiskLocationPatch) => {
+            const p: Partial<Form> = {}
+            if (patch.risk_province !== undefined) p.province = patch.risk_province
+            if (patch.risk_city !== undefined) p.city = patch.risk_city
+            if (patch.risk_district !== undefined) p.district = patch.risk_district
+            if (patch.risk_village !== undefined) p.village = patch.risk_village
+            if (patch.risk_postal_code !== undefined) p.postal_code = patch.risk_postal_code
+            set(p)
+        },
+    )
+
+    // Approximate latitude/longitude from the kelurahan (kecamatan as fallback), as on the policy form.
+    // Only the estimate is replaced on a re-pick; coordinates typed by hand are never overwritten.
+    useEffect(() => {
+        const clearEstimate = () => {
+            const est = estimate.current
+            const cur = fRef.current
+            if (est && cur.latitude === est.lat && cur.longitude === est.lng) setF((x) => ({ ...x, latitude: "", longitude: "" }))
+            estimate.current = null
+            setCoordSource(null)
+        }
+        if (!f.village) { clearEstimate(); return }
+        const controller = new AbortController()
+        const timer = setTimeout(() => {
+            geocodeWilayah({ province: f.province as string, city: f.city as string, district: f.district as string, village: f.village as string }, controller.signal)
+                .then((found) => {
+                    if (controller.signal.aborted) return
+                    const cur = fRef.current
+                    const est = estimate.current
+                    const isEstimate = !!est && cur.latitude === est.lat && cur.longitude === est.lng
+                    if ((cur.latitude || cur.longitude) && !isEstimate) return
+                    if (!found) { clearEstimate(); return }
+                    const lat = found.latitude.toFixed(6)
+                    const lng = found.longitude.toFixed(6)
+                    estimate.current = { lat, lng }
+                    setF((x) => ({ ...x, latitude: lat, longitude: lng }))
+                    setCoordSource("estimate")
+                })
+                .catch(() => { /* no estimate: the coordinate fields stay as they are */ })
+        }, 400)
+        return () => { clearTimeout(timer); controller.abort() }
+        // Only the location names restart the lookup.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [f.province, f.city, f.district, f.village])
+
+    const WILAYAH_LEVELS = {
+        province: { label: "Provinsi", manual: () => wilayah.provinceManual, code: () => wilayah.provinceCode, onPick: wilayah.selectProvince,
+            options: () => wilayah.provinces.map((p) => ({ value: p.province_code, label: p.province_name })), enabled: () => true, loading: () => false, placeholder: "Pilih provinsi" },
+        city: { label: "Kota / kabupaten", manual: () => wilayah.cityManual, code: () => wilayah.cityCode, onPick: wilayah.selectCity,
+            options: () => wilayah.cities.map((c) => ({ value: c.city_code, label: c.city_name })), enabled: () => !!wilayah.provinceCode, loading: () => wilayah.cityLoading,
+            placeholder: !wilayah.provinceCode ? "Pilih provinsi dahulu" : wilayah.cityLoading ? "Memuat…" : "Pilih kota/kabupaten" },
+        district: { label: "Kecamatan", manual: () => wilayah.districtManual, code: () => wilayah.districtCode, onPick: wilayah.selectDistrict,
+            options: () => wilayah.districts.map((d) => ({ value: d.district_code, label: d.district_name })), enabled: () => !!wilayah.cityCode, loading: () => wilayah.districtLoading,
+            placeholder: !wilayah.cityCode ? "Pilih kota dahulu" : wilayah.districtLoading ? "Memuat…" : "Pilih kecamatan" },
+        village: { label: "Kelurahan / desa", manual: () => wilayah.villageManual, code: () => wilayah.villageCode, onPick: wilayah.selectVillage,
+            options: () => wilayah.villages.map((v) => ({ value: v.village_code, label: v.village_name })), enabled: () => !!wilayah.districtCode, loading: () => wilayah.villageLoading,
+            placeholder: !wilayah.districtCode ? "Pilih kecamatan dahulu" : wilayah.villageLoading ? "Memuat…" : "Pilih kelurahan/desa" },
+    } as const
+    const wField = (level: keyof typeof WILAYAH_LEVELS, max = 100) => {
+        const def = WILAYAH_LEVELS[level]
+        const label = def.label
+        if (def.manual()) return (
+            <CheckedField label={label}><Input {...CLAIM_INPUT} maxLength={max} value={String(f[level])} onChange={(e) => set({ [level]: e.target.value })} /></CheckedField>
+        )
+        return (
+            <CheckedField label={label}>
+                <SearchSelect ariaLabel={label} value={def.code()} onChange={def.onPick} options={def.options()} placeholder={def.placeholder}
+                    disabled={!def.enabled() || def.loading()} loading={def.loading()} clearable />
+            </CheckedField>
+        )
+    }
+
     const txt = (k: keyof LocationFields, label: string, max = 120, placeholder?: string) => (
         <CheckedField label={label} error={fieldErr[k as "postal_code"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "postal_code"])} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></CheckedField>
     )
@@ -111,9 +195,13 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
             <Section title="Alamat">
                 <FormRow>{txt("label", "Nama lokasi", 120, "Mis: Gudang A")}{txt("area_name", "Kawasan / kompleks", 150, "Mis: Kawasan Industri Jababeka")}</FormRow>
                 <CheckedField label="Alamat"><Textarea {...CLAIM_INPUT} placeholder="mis. Jl. Sudirman No. 1, Jakarta" rows={2} maxLength={2000} value={String(f.address)} onChange={(e) => set({ address: e.target.value })} /></CheckedField>
-                <FormRow>{txt("city", "Kota / kabupaten", 100, "mis. Jakarta Selatan")}{txt("district", "Kecamatan", 100, "mis. Kebayoran Baru")}</FormRow>
-                <FormRow>{txt("province", "Provinsi", 100, "mis. DKI Jakarta")}{txt("postal_code", "Kode pos", 5, "mis. 12345")}</FormRow>
-                <FormRow>{numIn("latitude", "Latitude", "Untuk cek akumulasi radius")}{numIn("longitude", "Longitude")}</FormRow>
+                <FormRow>{wField("province")}{wField("city")}</FormRow>
+                <FormRow>{wField("district")}{wField("village")}</FormRow>
+                <FormRow>{txt("postal_code", "Kode pos", 5, "mis. 12345")}</FormRow>
+                <FormRow>
+                    {numIn("latitude", "Latitude", coordSource === "estimate" ? "Perkiraan dari kelurahan — bisa diubah" : "Untuk cek akumulasi radius")}
+                    {numIn("longitude", "Longitude", coordSource === "estimate" ? "Perkiraan dari kelurahan — bisa diubah" : undefined)}
+                </FormRow>
             </Section>
             <Section title="Okupasi & konstruksi">
                 <FormRow>
@@ -179,7 +267,7 @@ function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: Polic
         getNearbyLocations(policyId, loc.location_id, r).then(setData).catch((err) => setError(errorInfo(err, "Gagal memuat")))
     }, [policyId, loc.location_id, radius])
     return (
-        <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" onClose={onClose} onSubmit={onClose}>
+        <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" hideCancel onClose={onClose} onSubmit={onClose}>
             <CheckedField label="Radius (km)" hint={data && !data.has_coordinates ? "Lokasi ini belum punya koordinat; hanya kawasan yang sama yang dicocokkan." : "Plus semua lokasi di kawasan yang sama"}>
                 <Input {...CLAIM_INPUT} placeholder="mis. 5" inputMode="decimal" maxLength={5} value={radius} onChange={(e) => setRadius(e.target.value.replace(/[^\d.]/g, ""))} />
             </CheckedField>
