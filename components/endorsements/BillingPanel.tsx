@@ -16,7 +16,7 @@ import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/
 import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
-import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { CLAIM_INPUT, MoneyInput, groupDigits } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
 const signed = (n: number) => (n < 0 ? `− ${fmtIDR(-n)}` : fmtIDR(n))
@@ -29,15 +29,19 @@ export interface BillingPanelProps {
 }
 
 /** Signed digits: "-" prefix kept, everything else digits only. */
+/** Rupiah input; ketik "-" di depan untuk pengurangan. */
 function SignedMoneyInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const neg = value.startsWith("-")
     const digits = value.replace(/\D/g, "")
     return (
-        <Flex gap="6px">
-            <Button size="sm" variant="outline" minW="44px" fontSize="14px" aria-label={neg ? "Pengurangan" : "Penambahan"}
-                onClick={() => onChange(neg ? digits : `-${digits}`)}>{neg ? "−" : "+"}</Button>
-            <MoneyInput value={digits} onChange={(d) => onChange(neg ? `-${d}` : d)} />
-        </Flex>
+        <Input {...CLAIM_INPUT} inputMode="numeric" placeholder="0" maxLength={18}
+            value={neg ? `-${groupDigits(digits)}` : groupDigits(digits)}
+            onChange={(e) => {
+                const raw = e.target.value.trim()
+                const isNeg = raw.startsWith("-") || raw.startsWith("−")
+                const d = raw.replace(/\D/g, "").slice(0, 13)
+                onChange(isNeg ? (d ? `-${d}` : "-") : d)
+            }} />
     )
 }
 
@@ -110,7 +114,7 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
                 </FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Perubahan premi setahun (Rp)" hint="Tekan +/− untuk penambahan / pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
+                <FormField label="Perubahan premi setahun (Rp)" hint="Isi tanda - di depan untuk pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
                     ? <CheckedField label="Premi endosemen dari penanggung (Rp)" required error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}
