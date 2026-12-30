@@ -1185,15 +1185,9 @@ function CustomerDetailForm() {
     )
 
     /** Status persetujuan PDP di kartu Verifikasi. Di mode lihat hanya tampilan; perubahan lewat dialog. */
+    // Hanya dipakai di mode tambah; mode detail mengatur persetujuan lewat dialog Preferensi & Persetujuan.
     function renderPdpStatus() {
-        if (!isEdit) return <PdpConsentBox checked={pdpConsent} onChange={togglePdpConsent} recordedAt={pdpRecordedAt} />
-        return (
-            <Text fontSize="13px" fontWeight="medium" textAlign="center" color={pdpRecordedAt ? "#16A34A" : "#B45309"}>
-                {pdpRecordedAt
-                    ? `Persetujuan PDP tercatat ${fmtDateID(pdpRecordedAt)}`
-                    : "Persetujuan PDP belum tercatat. Atur lewat Preferensi & Persetujuan."}
-            </Text>
-        )
+        return <PdpConsentBox checked={pdpConsent} onChange={togglePdpConsent} recordedAt={pdpRecordedAt} />
     }
 
     // ── Render ────────────────────────────────────────────────────────────────
@@ -1240,8 +1234,8 @@ function CustomerDetailForm() {
                     {/* ── Individual ─────────────────────────────────────────── */}
                     <Tabs.Content value="individual">
                         <Flex w="100%" gap={{ base: "16px", md: "24px" }} flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
-                            {/* Left: form (tambah) atau kartu lihat (detail) */}
-                            <Flex w={{ base: "100%", md: "70%" }} flexDir="column" gap="16px">
+                            {/* Left: form (tambah) atau kartu lihat (detail). Detail tidak punya sidebar, jadi lebarnya penuh. */}
+                            <Flex w={{ base: "100%", md: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
                                 {isEdit ? (
                                     <>
                                         <ViewSection title={SECTION_TITLE.identitas} onEdit={() => openEdit("identitas")}>
@@ -1273,7 +1267,8 @@ function CustomerDetailForm() {
                                 )}
                             </Flex>
 
-                            {/* Right sidebar */}
+                            {/* Right sidebar: hanya mode tambah. Mode detail tidak punya sidebar; upload dokumen ada di panel bawah. */}
+                            {!isEdit && (
                             <Flex w={{ base: "100%", md: "30%" }} gap="24px" flexDir="column">
                                 <Card.Root bgColor="#0D1B3E" color="white" borderRadius="12px">
                                     <Card.Body gap="16px">
@@ -1313,8 +1308,9 @@ function CustomerDetailForm() {
                                     </Card.Body>
                                 </Card.Root>
 
-                                {!isEdit && renderActionRow()}
+                                {renderActionRow()}
                             </Flex>
+                            )}
                         </Flex>
                     </Tabs.Content>
 
@@ -1409,21 +1405,16 @@ function CustomerDetailForm() {
                                         </Card.Body>
                                     </Card.Root>
 
+                                    {!isEdit && (
                                     <Flex flexDir="column" align="center" gap="8px" textAlign="center"
                                         border="2px dashed" borderColor="#CBD5E1" borderRadius="12px" p="20px">
                                         <Icon size="md" color="fg.muted"><LuUpload /></Icon>
                                         <Box fontWeight="bold" fontSize="15px" color="#1C2833">Dokumen Legal</Box>
                                         <Box color="#64748B" fontSize="13px">Akta Pendirian, NIB, NPWP, KTP Direktur — PDF, JPG, PNG (Maks. 10MB)</Box>
                                         {renderPdpStatus()}
-                                        {isEdit ? (
-                                            <Button size="sm" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="6px" fontSize="14px"
-                                                minH="44px" disabled={!pdpReady} onClick={() => setKycUpload("akta_pendirian")}>
-                                                <LuUpload size={13} /> Unggah Dokumen Legal
-                                            </Button>
-                                        ) : (
-                                            renderPendingUpload("akta_pendirian", "Pilih Akta Pendirian")
-                                        )}
+                                        {renderPendingUpload("akta_pendirian", "Pilih Akta Pendirian")}
                                     </Flex>
+                                    )}
                                 </Flex>
                         </Flex>
                     </Tabs.Content>
@@ -1464,7 +1455,7 @@ function CustomerDetailForm() {
             {isEdit && editing && (
                 <FormDialog
                     title={`Ubah ${SECTION_TITLE[editing]}`}
-                    size="560px"
+                    size="760px"
                     saving={dialogSaving}
                     error={dialogError}
                     closed={dialogSaved}
