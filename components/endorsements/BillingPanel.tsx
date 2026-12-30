@@ -114,7 +114,7 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
                 </FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Perubahan premi setahun (Rp)" hint="Isi tanda - di depan untuk pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
+                <FormField label="Perubahan premi setahun (Rp)"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
                     ? <CheckedField label="Premi endosemen dari penanggung (Rp)" required error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}

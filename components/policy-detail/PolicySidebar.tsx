@@ -64,7 +64,8 @@ export function PolicySidebar({ policy, renewing, actionError, onMarkRenewed, on
             <LuClipboard size={13} /> Endosemen Data Polis
           </Button>
           <Button
-            w="100%" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" gap="6px"
+            w="100%" h="auto" minH="40px" py="8px" whiteSpace="normal" textAlign="center" lineHeight="1.3"
+            variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" gap="6px"
             onClick={onFollowUp}
           >
             <LuMessageSquare size={13} /> Catat Hubungan dengan Nasabah
