@@ -44,7 +44,7 @@ export default function PaymentsPage() {
     useEffect(() => {
         let cancelled = false
         getOverduePremiums(scope, page)
-            .then((r) => { if (!cancelled) setResult({ id: `${scope}:${page}`, rows: r.data, summary: r.summary, totalPages: r.pagination.total_pages, error: null }) })
+            .then((r) => { if (!cancelled) setResult({ id: `${scope}:${page}`, rows: r.data, summary: r.summary, totalPages: r.pagination?.total_pages ?? 0, error: null }) })
             .catch((err: unknown) => {
                 if (!cancelled) setResult({ id: `${scope}:${page}`, totalPages: 0, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorInfo(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
