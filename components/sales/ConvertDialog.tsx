@@ -48,7 +48,6 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
         } else if (mode === "individual") {
             if (!/^\d{16}$/.test(nik)) fe.nik = "NIK harus 16 digit"
         } else {
-            if (!npwp.trim()) fe.npwp = "NPWP perusahaan wajib diisi"
             if (!picName.trim()) fe.pic_name = "Nama PIC wajib diisi"
             if (!toApiPhone(picPhone)) fe.pic_phone = "Telepon PIC wajib diisi"
             if (!toApiPhone(picWhatsapp)) fe.pic_whatsapp = "WhatsApp PIC wajib diisi"
@@ -67,7 +66,7 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
                 }
                 const created = await createCustomer(mode === "individual"
                     ? { ...base, nik, personal_phone: phone || undefined, personal_whatsapp: whatsapp || undefined, personal_email: prospect.email ?? undefined }
-                    : { ...base, company_legal_name: prospect.name, npwp_company: npwp.trim(), pic_name: picName.trim(), pic_phone: toApiPhone(picPhone), pic_whatsapp: toApiPhone(picWhatsapp),
+                    : { ...base, company_legal_name: prospect.name, npwp_company: npwp.trim() || undefined, pic_name: picName.trim(), pic_phone: toApiPhone(picPhone), pic_whatsapp: toApiPhone(picWhatsapp),
                         company_email: prospect.email ?? undefined })
                 customerId = created.customer_id
                 createdId.current = customerId
@@ -118,8 +117,8 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
             {mode === "company" && (
                 <>
                     <FormRow>
-                        <Field.Root required invalid={!!errors.npwp}>
-                            <Field.Label {...FIELD_LABEL}>NPWP perusahaan <Field.RequiredIndicator /></Field.Label>
+                        <Field.Root invalid={!!errors.npwp}>
+                            <Field.Label {...FIELD_LABEL}>NPWP perusahaan (opsional)</Field.Label>
                             <Input {...CLAIM_INPUT} maxLength={30} value={npwp} onChange={(e) => { setNpwp(e.target.value); if (errors.npwp) setErrors((p) => ({ ...p, npwp: undefined })) }} />
                             {errors.npwp && <Field.ErrorText fontSize="14px">{errors.npwp}</Field.ErrorText>}
                         </Field.Root>

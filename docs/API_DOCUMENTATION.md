@@ -561,7 +561,7 @@ Auth required.
 | customer_type | string | Yes | Must be `company` |
 | display_name | string | Yes | Brand/trade name |
 | company_legal_name | string | Yes | Legal entity name |
-| npwp_company | string | Yes | NPWP number |
+| npwp_company | string | No | NPWP number (optional for company) |
 | pic_name | string | Yes | Contact person name |
 | pic_phone | string | Yes | Contact phone |
 | pic_whatsapp | string | Yes | Contact WhatsApp |
@@ -662,7 +662,7 @@ Auth required.
 | source | No | `direct` or `referral` |
 | nik | Conditional | Required if individual |
 | company_legal_name | Conditional | Required if company |
-| npwp_company | Conditional | Required if company |
+| npwp_company | Optional | Optional for company |
 | pic_name | Conditional | Required if company |
 | pic_phone | Conditional | Required if company |
 | pic_whatsapp | Conditional | Required if company |
