@@ -145,7 +145,7 @@ function ReserveDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
             </FormRow>
             <FormRow>
                 <FormField label="Tanggal"><Input {...CLAIM_INPUT} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
-                <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+                <FormField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan (opsional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
             </FormRow>
         </FormDialog>
     )
@@ -233,10 +233,10 @@ function PaymentDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; onC
                 <FormField label="Dibayar oleh">
                     {payerOptions.length > 1
                         ? <SearchSelect value={payer} onChange={setPayer} options={payerOptions.map((p) => ({ value: p, label: p }))} />
-                        : <Input {...CLAIM_INPUT} maxLength={200} value={payer} onChange={(e) => setPayer(e.target.value)} />}
+                        : <Input {...CLAIM_INPUT} placeholder="mis. PT Asuransi Contoh" maxLength={200} value={payer} onChange={(e) => setPayer(e.target.value)} />}
                 </FormField>
             </FormRow>
-            <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
+            <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} placeholder="mis. TRF-20261230-001" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
         </FormDialog>
     )
 }
@@ -292,7 +292,7 @@ function RecoveryDialog({ claim, onClose, onSaved }: { claim: ApiClaimDetail; on
         <FormDialog title="Catat salvage / subrogasi" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
                 <FormField label="Jenis"><SearchSelect value={type} onChange={(v) => setType(v as typeof type)} options={[{ value: "salvage", label: "Salvage (sisa barang)" }, { value: "subrogation", label: "Subrogasi (pihak penyebab)" }, { value: "other", label: "Lainnya" }]} /></FormField>
-                <FormField label="Pihak"><Input {...CLAIM_INPUT} maxLength={200} value={party} onChange={(e) => setParty(e.target.value)} /></FormField>
+                <FormField label="Pihak"><Input {...CLAIM_INPUT} placeholder="mis. Nama pihak penyebab kerugian" maxLength={200} value={party} onChange={(e) => setParty(e.target.value)} /></FormField>
             </FormRow>
             <FormRow>
                 <Field.Root required invalid={!!errors.amount}>
@@ -381,21 +381,21 @@ function LargeLossDialog({ claim, motor, onClose, onSaved }: { claim: ApiClaimDe
                 <FormField label="Mata uang kerugian"><SearchSelect value={f.currency} onChange={(v) => set({ currency: v || "IDR" })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} /></FormField>
                 {f.currency !== "IDR" ? (
                     <FormRow>
-                        <FormField label="Kurs (Rp)"><Input {...CLAIM_INPUT} inputMode="decimal" value={f.exchange_rate} onChange={(e) => set({ exchange_rate: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
-                        <FormField label={`Estimasi (${f.currency})`}><Input {...CLAIM_INPUT} inputMode="decimal" value={f.estimated_loss_fc} onChange={(e) => set({ estimated_loss_fc: e.target.value.replace(/[^\d.]/g, "") })} /></FormField>
+                        <FormField label="Kurs (Rp)"><Input {...CLAIM_INPUT} placeholder="mis. 16500" inputMode="decimal" value={f.exchange_rate} onChange={(e) => set({ exchange_rate: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                        <FormField label={`Estimasi (${f.currency})`}><Input {...CLAIM_INPUT} placeholder="0" inputMode="decimal" value={f.estimated_loss_fc} onChange={(e) => set({ estimated_loss_fc: e.target.value.replace(/[^\d.]/g, "") })} /></FormField>
                     </FormRow>
                 ) : <Box />}
             </FormRow>
             <FormRow>
-                <FormField label="Perusahaan adjuster"><Input {...CLAIM_INPUT} maxLength={150} value={f.adjuster_firm} onChange={(e) => set({ adjuster_firm: e.target.value })} /></FormField>
-                <FormField label="Nama adjuster"><Input {...CLAIM_INPUT} maxLength={150} value={f.adjuster_name} onChange={(e) => set({ adjuster_name: e.target.value })} /></FormField>
+                <FormField label="Perusahaan adjuster"><Input {...CLAIM_INPUT} placeholder="mis. PT Adjuster Indonesia" maxLength={150} value={f.adjuster_firm} onChange={(e) => set({ adjuster_firm: e.target.value })} /></FormField>
+                <FormField label="Nama adjuster"><Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={150} value={f.adjuster_name} onChange={(e) => set({ adjuster_name: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>{date("adjuster_appointed_date", "Adjuster ditunjuk")}{date("prelim_report_date", "Laporan awal")}</FormRow>
             <FormRow>{date("final_report_date", "Laporan akhir")}<Box /></FormRow>
             {motor && (
                 <>
                     <FormRow>
-                        <FormField label="Bengkel"><Input {...CLAIM_INPUT} maxLength={150} value={f.workshop_name} onChange={(e) => set({ workshop_name: e.target.value })} /></FormField>
+                        <FormField label="Bengkel"><Input {...CLAIM_INPUT} placeholder="mis. Bengkel Resmi Toyota" maxLength={150} value={f.workshop_name} onChange={(e) => set({ workshop_name: e.target.value })} /></FormField>
                         <FormField label="Status perbaikan"><SearchSelect value={f.repair_status} onChange={(v) => set({ repair_status: v })} clearable placeholder="Pilih"
                             options={(Object.entries(REPAIR_STATUS_LABELS) as [RepairStatus, string][]).map(([value, label]) => ({ value, label }))} /></FormField>
                     </FormRow>

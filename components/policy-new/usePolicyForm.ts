@@ -18,7 +18,7 @@ import { getMasterProducts, getProductTypes, type ApiMasterProduct, type ApiProd
 import { useWilayahCascade } from "@/lib/hooks/useWilayahCascade"
 import { getQuote, linkQuotePolicy } from "@/lib/api/quotes"
 import { type DraftTerm } from "@/components/policy-terms"
-import { EMPTY_RISK_FORM, membersToPayload, riskFormToPayload, validateRisk, type MemberForm, type RiskForm } from "@/components/risk-details"
+import { EMPTY_RISK_FORM, PA_SEATS_REQUIRED, membersToPayload, riskFormToPayload, validateRisk, type MemberForm, type RiskForm } from "@/components/risk-details"
 import { useState, useEffect, useMemo } from "react"
 import { fmtNumberID } from "@/lib/format"
 import { uid, toIDR, rawIDR, LocalCoverage, LocalCoassurance, FALLBACK_PRODUCTS, EMPTY } from "./shared"
@@ -375,7 +375,8 @@ export function usePolicyForm() {
     const allowedRoles = riskGroup === "travel" ? ["traveller"] : riskGroup === "pa" ? ["insured", "beneficiary"] : []
     const members = riskMembers.filter(m => allowedRoles.includes(m.member_role))
     const riskProblem = riskGroup ? validateRisk(riskForm, members, riskGroup) : null
-    if (riskProblem) errs.risk_details = riskProblem
+    if (riskProblem === PA_SEATS_REQUIRED) errs.pa_passenger_seats = riskProblem
+    else if (riskProblem) errs.risk_details = riskProblem
 
     if (Object.keys(errs).length > 0) { setFieldErrors(errs); return }
     setFieldErrors({})

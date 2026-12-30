@@ -28,11 +28,11 @@ export const errBorder = (error?: string) => (error ? { borderColor: "#DC2626" }
  * field (`invalid` on Field.Root gives the red state). Use it for client-side checks; API errors stay
  * in the dialog's error box.
  */
-export function CheckedField({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
+export function CheckedField({ label, hint, error, required, children }: { label: string; hint?: string; error?: string; required?: boolean; children: ReactNode }) {
     return (
         <Field.Root invalid={!!error}>
             <Flex flexDir="column" gap="6px" w="100%">
-                <Field.Label {...FIELD_LABEL} mb={0}>{label}</Field.Label>
+                <Field.Label {...FIELD_LABEL} mb={0}>{label}{required && <Text as="span" color="#DC2626"> *</Text>}</Field.Label>
                 {children}
                 {error
                     ? <Field.ErrorText fontSize="14px">{error}</Field.ErrorText>

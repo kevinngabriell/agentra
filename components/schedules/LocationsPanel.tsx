@@ -85,7 +85,7 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
         <CheckedField label={label} error={fieldErr[k as "postal_code"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "postal_code"])} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></CheckedField>
     )
     const numIn = (k: keyof LocationFields, label: string, hint?: string) => (
-        <CheckedField label={label} hint={hint} error={fieldErr[k as "latitude"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "latitude"])} inputMode="decimal" maxLength={14} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value.replace(/[^\d.,-]/g, "") })} /></CheckedField>
+        <CheckedField label={label} hint={hint} error={fieldErr[k as "latitude"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "latitude"])} placeholder={k === "latitude" ? "mis. -6.2088" : k === "longitude" ? "mis. 106.8456" : "0"} inputMode="decimal" maxLength={14} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value.replace(/[^\d.,-]/g, "") })} /></CheckedField>
     )
     const sel = (k: keyof LocationFields, label: string, options: { value: string; label: string }[]) => (
         <CheckedField label={label}><SearchSelect value={String(f[k])} onChange={(v) => set({ [k]: v })} options={options} placeholder="Pilih" clearable /></CheckedField>
@@ -110,9 +110,9 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
         <FormDialog title={editing ? `Ubah ${editing.label ?? "lokasi"}` : "Tambah lokasi risiko"} size="720px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Section title="Alamat">
                 <FormRow>{txt("label", "Nama lokasi", 120, "Mis: Gudang A")}{txt("area_name", "Kawasan / kompleks", 150, "Mis: Kawasan Industri Jababeka")}</FormRow>
-                <CheckedField label="Alamat"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={String(f.address)} onChange={(e) => set({ address: e.target.value })} /></CheckedField>
-                <FormRow>{txt("city", "Kota / kabupaten", 100)}{txt("district", "Kecamatan", 100)}</FormRow>
-                <FormRow>{txt("province", "Provinsi", 100)}{txt("postal_code", "Kode pos", 5)}</FormRow>
+                <CheckedField label="Alamat"><Textarea {...CLAIM_INPUT} placeholder="mis. Jl. Sudirman No. 1, Jakarta" rows={2} maxLength={2000} value={String(f.address)} onChange={(e) => set({ address: e.target.value })} /></CheckedField>
+                <FormRow>{txt("city", "Kota / kabupaten", 100, "mis. Jakarta Selatan")}{txt("district", "Kecamatan", 100, "mis. Kebayoran Baru")}</FormRow>
+                <FormRow>{txt("province", "Provinsi", 100, "mis. DKI Jakarta")}{txt("postal_code", "Kode pos", 5, "mis. 12345")}</FormRow>
                 <FormRow>{numIn("latitude", "Latitude", "Untuk cek akumulasi radius")}{numIn("longitude", "Longitude")}</FormRow>
             </Section>
             <Section title="Okupasi & konstruksi">
@@ -120,14 +120,14 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
                     <CheckedField label="Kode okupasi">
                         <OccupationInput code={String(f.occupation_code)} onPick={(code, description) => set(description !== null ? { occupation_code: code, occupation_description: description } : { occupation_code: code })} />
                     </CheckedField>
-                    {txt("occupation_description", "Deskripsi okupasi", 200)}
+                    {txt("occupation_description", "Deskripsi okupasi", 200, "mis. Toko bangunan")}
                 </FormRow>
                 <FormRow>
                     {sel("construction_class", "Kelas konstruksi", [{ value: "I", label: "Kelas I" }, { value: "II", label: "Kelas II" }, { value: "III", label: "Kelas III" }])}
                     {numIn("storeys", "Jumlah lantai")}
                 </FormRow>
                 <FormRow>{txt("wall_material", "Dinding", 80, "Bata / beton")}{txt("roof_material", "Atap", 80, "Baja ringan / beton")}</FormRow>
-                <FormRow>{txt("floor_material", "Lantai", 80)}{numIn("year_built", "Tahun dibangun")}</FormRow>
+                <FormRow>{txt("floor_material", "Lantai", 80, "mis. Keramik")}{numIn("year_built", "Tahun dibangun")}</FormRow>
                 <FormRow>
                     {numIn("floor_area_m2", "Luas bangunan (m²)")}
                     <CheckedField label="Biaya bangun ulang per m² (Rp)" hint={rebuild ? `Nilai bangun ulang ≈ ${fmtIDR(rebuild)}` : "Untuk saran nilai pertanggungan bangunan"}>
@@ -153,18 +153,18 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
                 <FormRow>{sel("flood_history", "Riwayat banjir", opts(FLOOD_HISTORY_LABELS))}
                     <CheckedField label="Banjir terakhir"><Input {...CLAIM_INPUT} type="date" value={String(f.last_flood_date)} onChange={(e) => set({ last_flood_date: e.target.value })} /></CheckedField>
                 </FormRow>
-                <FormRow>{txt("adjacent_exposure", "Eksposur sekitar", 300, "Mis: pabrik kimia di sebelah")}{txt("hazardous_goods", "Barang berbahaya disimpan", 300)}</FormRow>
+                <FormRow>{txt("adjacent_exposure", "Eksposur sekitar", 300, "Mis: pabrik kimia di sebelah")}{txt("hazardous_goods", "Barang berbahaya disimpan", 300, "mis. Cat, BBM, bahan kimia")}</FormRow>
                 <FormRow>{numIn("rack_height_m", "Tinggi rak (m)")}{numIn("pml_percent", "PML (% dari TSI lokasi)", "Estimasi kerugian maksimum")}</FormRow>
             </Section>
             <Section title="Stok & hunian">
-                <FormRow>{sel("stock_ownership", "Kepemilikan stok", opts(STOCK_OWNERSHIP_LABELS))}{txt("third_party_stock_note", "Pemilik stok titipan", 300)}</FormRow>
+                <FormRow>{sel("stock_ownership", "Kepemilikan stok", opts(STOCK_OWNERSHIP_LABELS))}{txt("third_party_stock_note", "Pemilik stok titipan", 300, "mis. Stok milik pihak lain")}</FormRow>
                 <Switch.Root checked={Boolean(f.bailee_liability_covered)} onCheckedChange={(e) => set({ bailee_liability_covered: e.checked })} colorPalette="blue" size="sm">
                     <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Tanggung jawab atas barang titipan (bailee / warehouse keeper) dijamin</Switch.Label>
                 </Switch.Root>
                 <FormRow>{sel("occupancy_status", "Status hunian", opts(OCCUPANCY_LABELS))}
                     <CheckedField label="Kosong sejak"><Input {...CLAIM_INPUT} type="date" value={String(f.unoccupied_since)} onChange={(e) => set({ unoccupied_since: e.target.value })} /></CheckedField>
                 </FormRow>
-                <CheckedField label="Catatan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={String(f.notes)} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
+                <CheckedField label="Catatan"><Textarea {...CLAIM_INPUT} placeholder="Tulis catatan" rows={2} maxLength={2000} value={String(f.notes)} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
             </Section>
         </FormDialog>
     )
@@ -181,7 +181,7 @@ function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: Polic
     return (
         <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" onClose={onClose} onSubmit={onClose}>
             <CheckedField label="Radius (km)" hint={data && !data.has_coordinates ? "Lokasi ini belum punya koordinat; hanya kawasan yang sama yang dicocokkan." : "Plus semua lokasi di kawasan yang sama"}>
-                <Input {...CLAIM_INPUT} inputMode="decimal" maxLength={5} value={radius} onChange={(e) => setRadius(e.target.value.replace(/[^\d.]/g, ""))} />
+                <Input {...CLAIM_INPUT} placeholder="mis. 5" inputMode="decimal" maxLength={5} value={radius} onChange={(e) => setRadius(e.target.value.replace(/[^\d.]/g, ""))} />
             </CheckedField>
             {!data ? <Skeleton h="60px" /> : (
                 <>

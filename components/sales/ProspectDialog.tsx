@@ -85,16 +85,16 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
         <FormDialog title={`${editing ? "Ubah" : "Tambah"} ${PROSPECT_TYPE_LABELS[form.type]}`} size="560px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Field.Root required invalid={!!errors.name}>
                 <Field.Label {...FIELD_LABEL}>Nama prospek / perusahaan <Field.RequiredIndicator /></Field.Label>
-                <Input {...CLAIM_INPUT} maxLength={150} value={form.name}
+                <Input {...CLAIM_INPUT} placeholder="mis. PT Contoh Jaya atau Budi Santoso" maxLength={150} value={form.name}
                     onChange={(e) => { set({ name: e.target.value }); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
                 {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
             </Field.Root>
-            <FormField label="Nama kontak (opsional)"><Input {...CLAIM_INPUT} maxLength={150} value={form.contact_name} onChange={(e) => set({ contact_name: e.target.value })} /></FormField>
+            <FormField label="Nama kontak (opsional)"><Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={150} value={form.contact_name} onChange={(e) => set({ contact_name: e.target.value })} /></FormField>
             <FormRow>
                 <FormField label="No. WhatsApp"><PhoneInput {...CLAIM_INPUT} value={form.whatsapp} onChange={(v) => set({ whatsapp: v })} /></FormField>
                 <FormField label="No. telepon"><PhoneInput {...CLAIM_INPUT} value={form.phone} onChange={(v) => set({ phone: v })} /></FormField>
             </FormRow>
-            <FormField label="Email"><Input {...CLAIM_INPUT} type="email" maxLength={150} value={form.email} onChange={(e) => set({ email: e.target.value })} /></FormField>
+            <FormField label="Email"><Input {...CLAIM_INPUT} type="email" placeholder="mis. nama@email.com" maxLength={150} value={form.email} onChange={(e) => set({ email: e.target.value })} /></FormField>
             <FormRow>
                 <FormField label="Sumber">
                     <SearchSelect value={form.source} onChange={(v) => set({ source: v as ProspectSource })}
@@ -115,8 +115,8 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
             {isCompetitor && (
                 <>
                     <FormRow>
-                        <FormField label="Asuransi saat ini"><Input {...CLAIM_INPUT} maxLength={150} value={form.c_insurer} onChange={(e) => set({ c_insurer: e.target.value })} /></FormField>
-                        <FormField label="No. polis saat ini"><Input {...CLAIM_INPUT} maxLength={100} value={form.c_number} onChange={(e) => set({ c_number: e.target.value })} /></FormField>
+                        <FormField label="Asuransi saat ini"><Input {...CLAIM_INPUT} placeholder="mis. PT Asuransi Contoh" maxLength={150} value={form.c_insurer} onChange={(e) => set({ c_insurer: e.target.value })} /></FormField>
+                        <FormField label="No. polis saat ini"><Input {...CLAIM_INPUT} placeholder="mis. 01/001/2025/00001" maxLength={100} value={form.c_number} onChange={(e) => set({ c_number: e.target.value })} /></FormField>
                     </FormRow>
                     <FormRow>
                         <Field.Root required invalid={!!errors.c_expiry}>
@@ -130,7 +130,7 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
                 </>
             )}
             <FormField label="Tindak lanjut berikutnya"><Input {...CLAIM_INPUT} type="date" value={form.follow_up} onChange={(e) => set({ follow_up: e.target.value })} /></FormField>
-            <FormField label="Catatan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={5000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></FormField>
+            <FormField label="Catatan"><Textarea {...CLAIM_INPUT} placeholder="Tulis catatan" rows={2} maxLength={5000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></FormField>
         </FormDialog>
     )
 }

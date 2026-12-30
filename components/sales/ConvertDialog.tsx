@@ -107,7 +107,7 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
             {mode === "individual" && (
                 <Field.Root required invalid={!!errors.nik}>
                     <Field.Label {...FIELD_LABEL}>NIK (16 digit) <Field.RequiredIndicator /></Field.Label>
-                    <Input {...CLAIM_INPUT} inputMode="numeric" maxLength={16} value={nik}
+                    <Input {...CLAIM_INPUT} placeholder="mis. 3271012345678901" inputMode="numeric" maxLength={16} value={nik}
                         onChange={(e) => { setNik(e.target.value.replace(/\D/g, "")); if (errors.nik) setErrors((p) => ({ ...p, nik: undefined })) }} />
                     {errors.nik
                         ? <Field.ErrorText fontSize="14px">{errors.nik}</Field.ErrorText>
@@ -119,12 +119,12 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
                     <FormRow>
                         <Field.Root invalid={!!errors.npwp}>
                             <Field.Label {...FIELD_LABEL}>NPWP perusahaan (opsional)</Field.Label>
-                            <Input {...CLAIM_INPUT} maxLength={30} value={npwp} onChange={(e) => { setNpwp(e.target.value); if (errors.npwp) setErrors((p) => ({ ...p, npwp: undefined })) }} />
+                            <Input {...CLAIM_INPUT} placeholder="mis. 01.234.567.8-901.000" maxLength={30} value={npwp} onChange={(e) => { setNpwp(e.target.value); if (errors.npwp) setErrors((p) => ({ ...p, npwp: undefined })) }} />
                             {errors.npwp && <Field.ErrorText fontSize="14px">{errors.npwp}</Field.ErrorText>}
                         </Field.Root>
                         <Field.Root required invalid={!!errors.pic_name}>
                             <Field.Label {...FIELD_LABEL}>Nama PIC <Field.RequiredIndicator /></Field.Label>
-                            <Input {...CLAIM_INPUT} maxLength={150} value={picName} onChange={(e) => { setPicName(e.target.value); if (errors.pic_name) setErrors((p) => ({ ...p, pic_name: undefined })) }} />
+                            <Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={150} value={picName} onChange={(e) => { setPicName(e.target.value); if (errors.pic_name) setErrors((p) => ({ ...p, pic_name: undefined })) }} />
                             {errors.pic_name && <Field.ErrorText fontSize="14px">{errors.pic_name}</Field.ErrorText>}
                         </Field.Root>
                     </FormRow>

@@ -72,10 +72,11 @@ export default function NewPolicy() {
                   <Section title={RISK_GROUP_LABELS[riskGroup]}>
                     <RiskDetailsFields
                       group={riskGroup}
-                      form={riskForm} onChange={(p) => { setRiskForm(f => ({ ...f, ...p })); clearFieldErrors("risk_details") }}
+                      form={riskForm} onChange={(p) => { setRiskForm(f => ({ ...f, ...p })); clearFieldErrors("risk_details", "pa_passenger_seats") }}
                       members={riskMembers} onMembersChange={(v) => { setRiskMembers(v); clearFieldErrors("risk_details") }}
                       coverage={{ start: form.coverage_start, end: form.coverage_end }}
                       error={fieldErrors.risk_details}
+                      seatsError={fieldErrors.pa_passenger_seats}
                     />
                   </Section>
                 )}

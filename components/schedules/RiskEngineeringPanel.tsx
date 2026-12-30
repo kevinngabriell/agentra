@@ -44,7 +44,7 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
     }
     return (
         <FormDialog title={editing ? "Ubah rekomendasi" : "Tambah rekomendasi survei / warranty"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <CheckedField label="Rekomendasi" error={fieldErr.description}><Textarea {...CLAIM_INPUT} {...errBorder(fieldErr.description)} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => { setFieldErr({}); set({ description: e.target.value }) }} /></CheckedField>
+            <CheckedField label="Rekomendasi" required error={fieldErr.description}><Textarea {...CLAIM_INPUT} {...errBorder(fieldErr.description)} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => { setFieldErr({}); set({ description: e.target.value }) }} /></CheckedField>
             <FormRow>
                 <CheckedField label="Lokasi"><SearchSelect value={f.location} onChange={(v) => set({ location: v })} clearable placeholder="Seluruh polis"
                     options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} /></CheckedField>
@@ -58,7 +58,7 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
             <Switch.Root checked={f.warranty} onCheckedChange={(e) => set({ warranty: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Warranty: pelanggaran bisa membatalkan klaim</Switch.Label>
             </Switch.Root>
-            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan" maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
         </FormDialog>
     )
 }
@@ -82,12 +82,12 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
         <FormDialog title="Deklarasi stok bulanan" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
                 <CheckedField label="Bulan"><Input {...CLAIM_INPUT} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></CheckedField>
-                <CheckedField label="Nilai stok (Rp)" error={fieldErr.value}><MoneyInput value={value} onChange={(v) => { setFieldErr({}); setValue(v) }} /></CheckedField>
+                <CheckedField label="Nilai stok (Rp)" required error={fieldErr.value}><MoneyInput value={value} onChange={(v) => { setFieldErr({}); setValue(v) }} /></CheckedField>
             </FormRow>
             {locations.length > 0 && <CheckedField label="Lokasi" hint="Satu bulan bisa punya deklarasi per lokasi; nilainya dijumlah">
                 <SearchSelect value={loc} onChange={setLoc} clearable placeholder="Semua lokasi" options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} />
             </CheckedField>}
-            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></CheckedField>
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></CheckedField>
         </FormDialog>
     )
 }

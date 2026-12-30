@@ -38,7 +38,7 @@ export function LostDialog({ prospect, onClose, onSaved }: { prospect: ApiProspe
                     options={(Object.entries(LOST_REASON_LABELS) as [LostReason, string][]).map(([value, label]) => ({ value, label }))} />
                 {errors.reason && <Field.ErrorText fontSize="14px">{errors.reason}</Field.ErrorText>}
             </Field.Root>
-            <FormField label="Catatan (opsional)"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+            <FormField label="Catatan (opsional)"><Input {...CLAIM_INPUT} placeholder="Tulis catatan (opsional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
         </FormDialog>
     )
 }

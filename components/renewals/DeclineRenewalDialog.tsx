@@ -38,7 +38,7 @@ export function DeclineRenewalDialog({ data, onClose, onSaved }: { data: Renewal
                 <SearchSelect invalid={!!reasonErr} value={reason} onChange={(v) => { setReasonErr(undefined); setReason(v as RenewalLostReason) }} placeholder="Pilih alasan"
                     options={(Object.entries(RENEWAL_LOST_REASON_LABELS) as [RenewalLostReason, string][]).map(([value, label]) => ({ value, label }))} />
             </CheckedField>
-            <FormField label="Catatan (opsional)"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+            <FormField label="Catatan (opsional)"><Input {...CLAIM_INPUT} placeholder="Tulis catatan (opsional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
         </FormDialog>
     )
 }

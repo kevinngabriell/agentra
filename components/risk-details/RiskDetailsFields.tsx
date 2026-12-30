@@ -24,14 +24,16 @@ export interface RiskDetailsFieldsProps {
     coverage?: { start: string; end: string }
     /** Validation message for the group as a whole (shown under the fields, not in the error box). */
     error?: string
+    /** Inline message for "Jumlah Kursi Penumpang" (motor). */
+    seatsError?: string
 }
 
-function Field({ label, hint, span, labelMinH, children }: { label: string; hint?: string; span?: number; labelMinH?: string; children: ReactNode }) {
+function Field({ label, hint, span, labelMinH, required, error, children }: { label: string; hint?: string; span?: number; labelMinH?: string; required?: boolean; error?: string; children: ReactNode }) {
     return (
         <Flex flexDir="column" gap="4px" gridColumn={span ? { base: "auto", md: `span ${span}` } : undefined}>
-            <Text {...CLAIM_LABEL} minH={labelMinH}>{label}</Text>
+            <Text {...CLAIM_LABEL} minH={labelMinH}>{label}{required && <Text as="span" color="#DC2626"> *</Text>}</Text>
             {children}
-            {hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
+            {error ? <Text fontSize="13px" color="#DC2626">{error}</Text> : hint && <Text fontSize="13px" color="#64748B">{hint}</Text>}
         </Flex>
     )
 }
@@ -79,7 +81,7 @@ function LimitField({ label, value, onChange, hint }: { label: string; value: st
     )
 }
 
-function MotorFields({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "onChange">) {
+function MotorFields({ form, onChange, seatsError }: Pick<RiskDetailsFieldsProps, "form" | "onChange" | "seatsError">) {
     return (
         <Flex flexDir="column" gap="20px">
             <Group title="Identitas Kendaraan">
@@ -115,8 +117,8 @@ function MotorFields({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "
                     <LimitField label="Tanggung Jawab Hukum Pihak Ketiga (Rp)" value={form.tpl_limit} onChange={(v) => onChange({ tpl_limit: v })} />
                     <LimitField label="PA Pengemudi (Rp)" value={form.pa_driver_limit} onChange={(v) => onChange({ pa_driver_limit: v })} />
                     <LimitField label="PA Penumpang per Orang (Rp)" value={form.pa_passenger_limit} onChange={(v) => onChange({ pa_passenger_limit: v })} />
-                    <Field label="Jumlah Kursi Penumpang" hint="Wajib jika PA penumpang diambil" labelMinH={LIMIT_LABEL_MIN_H}>
-                        <Input {...CLAIM_INPUT} inputMode="numeric" maxLength={2} value={form.pa_passenger_seats} onChange={(e) => onChange({ pa_passenger_seats: e.target.value.replace(/\D/g, "") })} />
+                    <Field label="Jumlah Kursi Penumpang" hint="Wajib jika PA penumpang diambil" labelMinH={LIMIT_LABEL_MIN_H} required={!!form.pa_passenger_limit} error={seatsError}>
+                        <Input {...CLAIM_INPUT} {...(seatsError ? { borderColor: "#DC2626" } : {})} inputMode="numeric" placeholder="Mis: 4" maxLength={2} value={form.pa_passenger_seats} onChange={(e) => onChange({ pa_passenger_seats: e.target.value.replace(/\D/g, "") })} />
                     </Field>
                 </Grid>
             </Group>
@@ -344,18 +346,18 @@ function Warnings({ items }: { items: string[] }) {
 }
 
 /** Product-specific fields for one risk group. Pure and controlled: the page owns `form` and `members`. */
-export function RiskDetailsFields({ error, ...props }: RiskDetailsFieldsProps) {
+export function RiskDetailsFields({ error, seatsError, ...props }: RiskDetailsFieldsProps) {
     return (
         <>
-            <RiskGroupFields {...props} />
+            <RiskGroupFields {...props} seatsError={seatsError} />
             {error && <Text fontSize="13px" color="#DC2626" mt="8px">{error}</Text>}
         </>
     )
 }
 
-function RiskGroupFields({ group, form, onChange, members, onMembersChange, coverage }: Omit<RiskDetailsFieldsProps, "error">) {
+function RiskGroupFields({ group, form, onChange, members, onMembersChange, coverage, seatsError }: Omit<RiskDetailsFieldsProps, "error">) {
     switch (group) {
-        case "motor":  return <MotorFields form={form} onChange={onChange} />
+        case "motor":  return <MotorFields form={form} onChange={onChange} seatsError={seatsError} />
         case "cargo":  return <CargoFields form={form} onChange={onChange} />
         case "fire":   return <FireFields form={form} onChange={onChange} />
         case "travel":

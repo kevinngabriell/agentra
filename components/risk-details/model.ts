@@ -138,10 +138,13 @@ export function membersToPayload(members: MemberForm[]): RiskMember[] {
     }))
 }
 
+/** Shown inline under "Jumlah Kursi Penumpang" when PA penumpang is filled without seats. */
+export const PA_SEATS_REQUIRED = "Jumlah kursi penumpang wajib diisi jika PA penumpang diambil"
+
 /** Client-side checks that mirror the API, so the user sees the problem before submitting. Returns a message or null. */
 export function validateRisk(form: RiskForm, members: MemberForm[], group: RiskGroup): string | null {
     if (group === "motor") {
-        if (form.pa_passenger_limit && !form.pa_passenger_seats) return "Isi jumlah kursi penumpang untuk PA penumpang"
+        if (form.pa_passenger_limit && !form.pa_passenger_seats) return PA_SEATS_REQUIRED
         const year = Number(form.vehicle_year)
         if (form.vehicle_year && (year < 1950 || year > new Date().getFullYear() + 1)) return "Tahun kendaraan tidak valid"
     }

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
-import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
+import { FormDialog, type FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     getCustomerCrossSell, getCustomerGroups, getCustomerOverview, setCustomerGroup,
@@ -272,7 +273,8 @@ function GroupDialog({ customerId, currentGroup, groups, onClose, onSaved }: {
                 {currentGroup ? <>Saat ini: <b>{currentGroup}</b>. </> : null}
                 Nasabah dikelompokkan dengan perusahaan terkait agar ringkasan polis bisa dilihat per grup.
             </Text>
-            <FormField label="Grup">
+            <Field.Root required invalid={!!groupError}>
+                <Field.Label {...FIELD_LABEL} mb={0}>Grup <Field.RequiredIndicator /></Field.Label>
                 <SearchSelect value={picked}
                     onChange={(v) => { setPicked(v); if (v !== NEW_GROUP) setNewName(""); setGroupError(undefined) }}
                     onCreate={(name) => { setNewName(name.slice(0, 150)); setPicked(NEW_GROUP); setGroupError(undefined) }}
@@ -284,7 +286,7 @@ function GroupDialog({ customerId, currentGroup, groups, onClose, onSaved }: {
                         ...(newName ? [{ value: NEW_GROUP, label: newName }] : []),
                         ...groups.map((g) => ({ value: g.group_id, label: g.name })),
                     ]} />
-            </FormField>
+            </Field.Root>
             {groupError && <Text fontSize="14px" color="#B91C1C">{groupError}</Text>}
         </FormDialog>
     )

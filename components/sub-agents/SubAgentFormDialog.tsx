@@ -128,13 +128,13 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                             <Flex gap="12px" flexWrap="wrap">
                                 <Field.Root required invalid={!!errors.full_name} gap="4px" flex="2" minW="200px">
                                     <Text {...CLAIM_LABEL}>Nama lengkap <Required /></Text>
-                                    <Input {...CLAIM_INPUT} value={fullName} maxLength={200}
+                                    <Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" value={fullName} maxLength={200}
                                         onChange={(e) => { setFullName(e.target.value); if (errors.full_name) setErrors((p) => ({ ...p, full_name: undefined })) }} />
                                     {errors.full_name && <Field.ErrorText fontSize="14px">{errors.full_name}</Field.ErrorText>}
                                 </Field.Root>
                                 <Field.Root required invalid={!!errors.agent_code} gap="4px" flex="1" minW="120px">
                                     <Text {...CLAIM_LABEL}>Kode agen <Required /></Text>
-                                    <Input {...CLAIM_INPUT} value={code} maxLength={50}
+                                    <Input {...CLAIM_INPUT} placeholder="mis. AG-001" value={code} maxLength={50}
                                         onChange={(e) => { setCode(e.target.value); if (errors.agent_code) setErrors((p) => ({ ...p, agent_code: undefined })) }} />
                                     {errors.agent_code && <Field.ErrorText fontSize="14px">{errors.agent_code}</Field.ErrorText>}
                                 </Field.Root>
@@ -152,7 +152,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
                             <Flex gap="12px" flexWrap="wrap">
                                 <Flex flexDir="column" gap="4px" flex="1" minW="160px">
                                     <Text {...CLAIM_LABEL}>Email</Text>
-                                    <Input {...CLAIM_INPUT} type="email" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
+                                    <Input {...CLAIM_INPUT} type="email" placeholder="mis. nama@email.com" value={email} maxLength={200} onChange={(e) => setEmail(e.target.value)} />
                                 </Flex>
                                 <Flex flexDir="column" gap="4px" flex="1" minW="160px">
                                     <Text {...CLAIM_LABEL}>Tanggal bergabung</Text>
@@ -210,7 +210,7 @@ function SubAgentForm({ onClose, onSaved, agent }: SubAgentFormDialogProps) {
 
                             <Flex flexDir="column" gap="4px">
                                 <Text {...CLAIM_LABEL}>Catatan</Text>
-                                <Textarea {...CLAIM_INPUT} rows={2} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} />
+                                <Textarea {...CLAIM_INPUT} placeholder="Tulis catatan (opsional)" rows={2} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} />
                             </Flex>
                             {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>

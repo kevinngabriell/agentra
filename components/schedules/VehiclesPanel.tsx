@@ -85,23 +85,23 @@ function VehicleDialog({ policyId, editing, onClose, onSaved }: { policyId: stri
         } catch (err) { setError(errorInfo(err, "Gagal menyimpan kendaraan")); setSaving(false) }
     }
 
-    const txt = (k: keyof VForm, label: string, max: number, upper = false) => (
-        <FormField label={label}><Input {...CLAIM_INPUT} maxLength={max} value={String(f[k])} onChange={(e) => set({ [k]: upper ? e.target.value.toUpperCase() : e.target.value })} /></FormField>
+    const txt = (k: keyof VForm, label: string, max: number, placeholder: string, upper = false) => (
+        <FormField label={label}><Input {...CLAIM_INPUT} placeholder={placeholder} maxLength={max} value={String(f[k])} onChange={(e) => set({ [k]: upper ? e.target.value.toUpperCase() : e.target.value })} /></FormField>
     )
     return (
         <FormDialog title={editing ? `Ubah ${editing.plate_number ?? "kendaraan"}` : "Tambah kendaraan ke armada"} size="640px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <FormRow>{txt("plate_number", "Nomor polisi", 20, true)}{txt("chassis_number", "Nomor rangka", 40, true)}</FormRow>
-            <FormRow>{txt("engine_number", "Nomor mesin", 40, true)}{txt("vehicle_make", "Merek", 60)}</FormRow>
-            <FormRow>{txt("vehicle_model", "Model / tipe", 80)}{txt("vehicle_year", "Tahun", 4)}</FormRow>
+            <FormRow>{txt("plate_number", "Nomor polisi", 20, "mis. B 1234 XYZ", true)}{txt("chassis_number", "Nomor rangka", 40, "mis. MHKV1AA2XJK123456", true)}</FormRow>
+            <FormRow>{txt("engine_number", "Nomor mesin", 40, "mis. 1NR1234567", true)}{txt("vehicle_make", "Merek", 60, "mis. Toyota")}</FormRow>
+            <FormRow>{txt("vehicle_model", "Model / tipe", 80, "mis. Avanza 1.5 G")}{txt("vehicle_year", "Tahun", 4, "mis. 2022")}</FormRow>
             <FormRow>
                 <FormField label="Penggunaan"><SearchSelect value={f.vehicle_usage} onChange={(v) => set({ vehicle_usage: v })} options={USAGE_OPTIONS} clearable placeholder="Pilih" /></FormField>
                 <FormField label="Jenis pertanggungan"><SearchSelect value={f.motor_coverage_type} onChange={(v) => set({ motor_coverage_type: v })} options={MOTOR_COVERAGE_OPTIONS} clearable placeholder="Comprehensive / TLO" /></FormField>
             </FormRow>
             <FormField label="Wilayah tarif"><SearchSelect value={f.tariff_region} onChange={(v) => set({ tariff_region: v })} options={TARIFF_REGION_OPTIONS} clearable placeholder="Pilih wilayah" /></FormField>
             <FormRow>
-                <CheckedField label="Nilai pertanggungan (Rp)" error={fieldErr.sum_insured}><MoneyInput value={f.sum_insured} onChange={(v) => set({ sum_insured: v })} /></CheckedField>
-                <CheckedField label="Rate (%)" hint={premium > 0 ? `Premi setahun ${fmtIDR(premium)}` : undefined} error={fieldErr.rate_percent}>
-                    <Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate_percent)} inputMode="decimal" maxLength={8} value={f.rate_percent} onChange={(e) => set({ rate_percent: e.target.value.replace(/[^\d.,]/g, "") })} />
+                <CheckedField label="Nilai pertanggungan (Rp)" required error={fieldErr.sum_insured}><MoneyInput value={f.sum_insured} onChange={(v) => set({ sum_insured: v })} /></CheckedField>
+                <CheckedField label="Rate (%)" required hint={premium > 0 ? `Premi setahun ${fmtIDR(premium)}` : undefined} error={fieldErr.rate_percent}>
+                    <Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate_percent)} placeholder="mis. 1,5" inputMode="decimal" maxLength={8} value={f.rate_percent} onChange={(e) => set({ rate_percent: e.target.value.replace(/[^\d.,]/g, "") })} />
                 </CheckedField>
             </FormRow>
             <Flex gap="6px" flexWrap="wrap">

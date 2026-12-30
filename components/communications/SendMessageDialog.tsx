@@ -98,7 +98,7 @@ export function SendMessageDialog({ customer, policy, templateType, onClose, onS
             </FormField>
             <Field.Root required invalid={!!errors.body}>
                 <Field.Label {...FIELD_LABEL}>Pesan <Field.RequiredIndicator /></Field.Label>
-                <Textarea fontSize="15px" rows={6} maxLength={2000} value={body}
+                <Textarea fontSize="15px" rows={6} placeholder="Tulis pesan untuk nasabah" maxLength={2000} value={body}
                     onChange={(e) => { setBody(e.target.value); setPreview(null); if (errors.body) setErrors({}) }} />
                 {errors.body
                     ? <Field.ErrorText fontSize="14px">{errors.body}</Field.ErrorText>
