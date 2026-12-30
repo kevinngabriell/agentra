@@ -51,7 +51,7 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
             <Switch.Root checked={f.pep} onCheckedChange={(e) => set({ pep: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Nasabah adalah PEP (pejabat publik / keluarga / rekan dekat)</Switch.Label>
             </Switch.Root>
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></FormField>
+            <FormField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Contoh: dicek manual, tidak ada kecocokan" maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></FormField>
         </FormDialog>
     )
 }

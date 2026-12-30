@@ -25,7 +25,7 @@ export function MessageLog({ filter, refreshKey = 0, showCustomer = false }: { f
     useEffect(() => {
         let cancelled = false
         getMessageLog({ ...(JSON.parse(filterKey) as object), page, limit: PAGE_SIZE })
-            .then((r) => { if (!cancelled) setState({ key, rows: r.data, total: r.pagination.total, error: null }) })
+            .then((r) => { if (!cancelled) setState({ key, rows: r.data, total: r.pagination?.total ?? 0, error: null }) })
             .catch((err) => { if (!cancelled) setState({ key, rows: [], total: 0, error: errorInfo(err, "Data riwayat pesan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
     }, [filterKey, page, refreshKey, key])

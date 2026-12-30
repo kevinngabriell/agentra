@@ -238,21 +238,21 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
 
                             <Flex flexDir="column" gap="4px">
                                 <Text {...CLAIM_LABEL}>Lokasi Kejadian</Text>
-                                <Input {...CLAIM_INPUT} maxLength={300} value={location} onChange={(e) => setLocation(e.target.value)} />
+                                <Textarea {...CLAIM_INPUT} h="auto" minH="88px" rows={3} maxLength={300} placeholder="Contoh: Jl. Sudirman No. 12, Jakarta Selatan" value={location} onChange={(e) => setLocation(e.target.value)} />
                             </Flex>
 
                             <Flex flexDir="column" gap="4px">
                                 <Text {...CLAIM_LABEL}>Kronologi Kejadian</Text>
-                                <Textarea {...CLAIM_INPUT} rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                                <Textarea {...CLAIM_INPUT} h="auto" minH="140px" rows={6} maxLength={5000} placeholder="Ceritakan apa yang terjadi, kapan, dan bagaimana kerugian timbul" value={description} onChange={(e) => setDescription(e.target.value)} />
                             </Flex>
 
                             <Flex gap="12px" flexWrap="wrap">
                                 <Flex flexDir="column" gap="4px" flex="1" minW="160px">
-                                    <Text {...CLAIM_LABEL}>Estimasi Kerugian (Rp)</Text>
+                                    <Flex minH="40px" align="flex-end"><Text {...CLAIM_LABEL}>Estimasi Kerugian (Rp)</Text></Flex>
                                     <MoneyInput value={estimated} onChange={setEstimated} aria-label="Estimasi kerugian" />
                                 </Flex>
                                 <Flex flexDir="column" gap="4px" flex="1" minW="160px">
-                                    <Text {...CLAIM_LABEL}>Risiko Sendiri / Deductible (Rp)</Text>
+                                    <Flex minH="40px" align="flex-end"><Text {...CLAIM_LABEL}>Risiko Sendiri / Deductible (Rp)</Text></Flex>
                                     <MoneyInput value={deductible} onChange={setDeductible} aria-label="Risiko sendiri" placeholder="Otomatis dari polis" />
                                     {!deductible && dedPreview && (
                                         <Text color="#64748B" fontSize="13px">

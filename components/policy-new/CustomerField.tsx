@@ -36,7 +36,7 @@ export function CustomerField({ value, onChange, error }: { value: string; onCha
         .then((res) => {
           const found = res.data ?? []
           setCustomerResults(found)
-          setCustomerPage({ page: 1, totalPages: res.pagination.total_pages })
+          setCustomerPage({ page: 1, totalPages: res.pagination?.total_pages ?? 0 })
           setCustomers(prev => mergeCustomers(prev, found))
           setCustomerLoading(false)
         })
@@ -59,7 +59,7 @@ export function CustomerField({ value, onChange, error }: { value: string; onCha
         if (latestSearch.current !== queryAtStart) return
         const found = res.data ?? []
         setCustomerResults(prev => mergeCustomers(prev, found))
-        setCustomerPage({ page: next, totalPages: res.pagination.total_pages })
+        setCustomerPage({ page: next, totalPages: res.pagination?.total_pages ?? 0 })
         setCustomers(prev => mergeCustomers(prev, found))
       })
       .catch(() => { /* keep what is already listed; scrolling again retries */ })
