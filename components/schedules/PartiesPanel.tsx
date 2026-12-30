@@ -98,10 +98,16 @@ function YearsSection({ policyId, cancelled }: { policyId: string; cancelled: bo
                 <Flex flexDir="column" gap="8px">
                     <Text fontSize="13px" color="#64748B">Untuk polis jangka panjang (KPR / leasing 2–5 tahun): premi per tahun dengan nilai pertanggungan yang menyusut.</Text>
                     {!cancelled && (
-                        <Flex gap="8px" align="flex-end" flexWrap="wrap">
-                            <CheckedField label="Jumlah tahun"><Input {...CLAIM_INPUT} placeholder="mis. 5" w="110px" inputMode="numeric" maxLength={2} value={years} onChange={(e) => setYears(e.target.value.replace(/\D/g, ""))} /></CheckedField>
-                            <CheckedField label="Penyusutan / tahun (%)"><Input {...CLAIM_INPUT} placeholder="mis. 10" w="150px" inputMode="decimal" maxLength={5} value={dep} onChange={(e) => setDep(e.target.value.replace(/[^\d.,]/g, ""))} /></CheckedField>
-                            <Button size="sm" variant="outline" loading={busy} onClick={generate}>Buat jadwal</Button>
+                        <Flex flexDir="column" gap="8px" align="stretch">
+                            <Flex gap="8px" align="flex-end">
+                                <Box flex="1" minW={0}>
+                                    <CheckedField label="Jumlah tahun"><Input {...CLAIM_INPUT} placeholder="mis. 5" w="100%" inputMode="numeric" maxLength={2} value={years} onChange={(e) => setYears(e.target.value.replace(/\D/g, ""))} /></CheckedField>
+                                </Box>
+                                <Box flex="1" minW={0}>
+                                    <CheckedField label="Penyusutan / tahun (%)"><Input {...CLAIM_INPUT} placeholder="mis. 10" w="100%" inputMode="decimal" maxLength={5} value={dep} onChange={(e) => setDep(e.target.value.replace(/[^\d.,]/g, ""))} /></CheckedField>
+                                </Box>
+                            </Flex>
+                            <Flex><Button size="sm" variant="outline" loading={busy} onClick={generate}>Buat jadwal</Button></Flex>
                         </Flex>
                     )}
                 </Flex>
