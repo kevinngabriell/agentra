@@ -19,7 +19,7 @@ import verifiedImg from "@/assets/verified.png";
 import companyImg from "@/assets/company.png";
 import { SearchSelect } from "@/components/ui/search-select";
 import { SubAgentSelect } from "@/components/sub-agents";
-import { DocumentsPanel, UploadDocumentDialog } from "@/components/documents";
+import { DocumentsPanel, PdpConsentBox, UploadDocumentDialog } from "@/components/documents";
 import { ClaimsPanel } from "@/components/claims";
 import { TasksPanel } from "@/components/tasks";
 import { Customer360Panel } from "@/components/customer-360";
@@ -191,32 +191,6 @@ function FilePreview({ file }: { file: File }) {
         )
     }
     return <Image src={url} alt="Pratinjau dokumen" boxSize="44px" objectFit="cover" borderRadius="8px" flexShrink={0} />
-}
-
-// ─── PDP consent ──────────────────────────────────────────────────────────────
-// KTP, NPWP, NIB and akta are personal data (UU PDP No. 27/2022). The agent records that the customer
-// was told why the document is collected and agreed. Once recorded, the box stays checked and locked.
-
-function PdpConsentBox({ checked, onChange, recordedAt }: { checked: boolean; onChange: (v: boolean) => void; recordedAt?: string | null }) {
-    const locked = !!recordedAt
-    return (
-        <Box w="100%" textAlign="left" border="1px solid" borderColor={checked ? "#BBF7D0" : "#E2E8F0"}
-            bg={checked ? "#F0FDF4" : "#F8FAFC"} borderRadius="10px" p="12px">
-            <Checkbox.Root size="sm" checked={checked} disabled={locked} alignItems="flex-start"
-                onCheckedChange={(e) => onChange(e.checked === true)}>
-                <Checkbox.HiddenInput />
-                <Checkbox.Control />
-                <Checkbox.Label fontSize="13px" color="#1C2833" lineHeight="1.5">
-                    Nasabah sudah diberi tahu dan menyetujui pengumpulan dokumen identitas ini untuk verifikasi (KYC APU-PPT).
-                </Checkbox.Label>
-            </Checkbox.Root>
-            <Text fontSize="12px" color="#64748B" lineHeight="1.5" mt="8px">
-                Disimpan di penyimpanan privat terenkripsi, hanya diakses tim berwenang, dan dihapus sesuai kebijakan retensi.
-                Nasabah berhak meminta akses, koreksi, atau penghapusan data.
-            </Text>
-            {locked && <Text fontSize="12px" color="#16A34A" fontWeight="medium" mt="6px">Persetujuan tercatat {fmtDateID(recordedAt)}</Text>}
-        </Box>
-    )
 }
 
 // ─── Form initial states ─────────────────────────────────────────────────────
@@ -468,6 +442,11 @@ function CustomerDetailForm() {
     const [saving, setSaving]             = useState(false)
     const [saveError, setSaveError]       = useState<FormError | null>(null)
     const [saveSuccess, setSaveSuccess]   = useState(false)
+    // Error banner for create mode sits above the form, so scroll it into view when a save fails.
+    const saveErrorRef = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (saveError) saveErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    }, [saveError])
 
     const [activeTab, setActiveTab] = useState<"individual" | "corporate">("individual")
     const [ind, setInd]             = useState(initInd())
@@ -615,8 +594,6 @@ function CustomerDetailForm() {
             e.display_name = "Nama perusahaan wajib diisi"
         if (!corp.company_legal_name.trim())
             e.company_legal_name = "Nama legal perusahaan wajib diisi"
-        if (!corp.npwp_company.trim())
-            e.npwp_company = "NPWP perusahaan wajib diisi"
         if (!corp.pic_name.trim())
             e.pic_name = "Nama PIC wajib diisi"
         if (!splitCountryPhone(corp.pic_phone).national)
@@ -655,7 +632,7 @@ function CustomerDetailForm() {
             customer_type:      "company",
             display_name:       corp.display_name,
             company_legal_name: corp.company_legal_name,
-            npwp_company:       corp.npwp_company,
+            npwp_company:       opt(corp.npwp_company),
             nib:                opt(corp.nib),
             business_type:      opt(corp.business_type),
             company_email:      opt(corp.company_email),
@@ -860,7 +837,6 @@ function CustomerDetailForm() {
     // body is a new type every render, so React would remount it on every keystroke.
     const renderActionRow = (dark = false) => (
         <Flex flexDir="column" gap="10px">
-            {saveError && <ErrorAlert status="error" message={saveError.message} requestId={saveError.requestId} dark={dark} />}
             {saveSuccess && (
                 <Flex bg={dark ? "rgba(134,239,172,0.15)" : "#F0FDF4"} border="1px solid"
                     borderColor={dark ? "rgba(134,239,172,0.4)" : "#BBF7D0"}
@@ -1001,7 +977,7 @@ function CustomerDetailForm() {
 
                 <SimpleGrid columns={{ md: 2 }} gap="16px">
                     <Field.Root invalid={!!corpErr.npwp_company}>
-                        <Field.Label {...clbl}>NPWP <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Field.Label {...clbl}>NPWP</Field.Label>
                         <Input placeholder="00.000.000.0-000.000" maxLength={20} inputMode="numeric"
                             value={corp.npwp_company} onChange={(e) => updCorp("npwp_company")(e.target.value.replace(/[^\d.\-]/g, ""))} />
                         <ErrText msg={corpErr.npwp_company} />
@@ -1187,6 +1163,8 @@ function CustomerDetailForm() {
     /** Status persetujuan PDP di kartu Verifikasi. Di mode lihat hanya tampilan; perubahan lewat dialog. */
     // Hanya dipakai di mode tambah; mode detail mengatur persetujuan lewat dialog Preferensi & Persetujuan.
     function renderPdpStatus() {
+        // Mode detail: persetujuan dicatat di dialog Preferensi, atau langsung di dialog unggah dokumen KYC.
+        if (isEdit) return null
         return <PdpConsentBox checked={pdpConsent} onChange={togglePdpConsent} recordedAt={pdpRecordedAt} />
     }
 
@@ -1204,6 +1182,13 @@ function CustomerDetailForm() {
                     </Button>
                     <Text color="#1C2833" fontSize="18px" fontWeight="bold">{pageTitle}</Text>
                 </Flex>
+
+                {/* Save errors (e.g. NIK sudah terdaftar) show here, above the form, so they are visible without scrolling to the bottom sidebar. */}
+                {!isEdit && saveError && (
+                    <Box ref={saveErrorRef}>
+                        <ErrorAlert status="error" message={saveError.message} requestId={saveError.requestId} />
+                    </Box>
+                )}
 
                 <Tabs.Root
                     value={activeTab}
@@ -1300,7 +1285,7 @@ function CustomerDetailForm() {
                                             {!isEdit && renderPendingUpload("ktp", "Pilih Foto KTP")}
                                             {isEdit && (
                                                 <Button w="100%" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="8px" fontSize="14px"
-                                                    minH="44px" disabled={!pdpReady} onClick={() => setKycUpload("ktp")}>
+                                                    minH="44px" onClick={() => setKycUpload("ktp")}>
                                                     <FaRegFileImage size={15} aria-hidden="true" /> Unggah Foto KTP
                                                 </Button>
                                             )}
@@ -1317,8 +1302,8 @@ function CustomerDetailForm() {
                     {/* ── Corporate ──────────────────────────────────────────── */}
                     <Tabs.Content value="corporate">
                         <Flex gap="16px" flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
-                        {/* Left column: company + PIC. Right column: verification + legal docs, starts at the top. */}
-                        <Flex w={{ base: "100%", md: "70%" }} flexDir="column" gap="16px">
+                        {/* Left column: company + PIC. Mode detail tidak punya sidebar, jadi lebarnya penuh. */}
+                        <Flex w={{ base: "100%", md: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
                             {isEdit ? (
                                 <>
                                     <ViewSection title={SECTION_TITLE.perusahaan} onEdit={() => openEdit("perusahaan")}>
@@ -1378,7 +1363,8 @@ function CustomerDetailForm() {
                             )}
                         </Flex>
 
-                        {/* Right sidebar */}
+                        {/* Right sidebar: hanya mode tambah. Mode detail tidak punya sidebar (verifikasi dihapus). */}
+                        {!isEdit && (
                         <Flex w={{ base: "100%", md: "30%" }} gap="16px" flexDir="column">
                                     <Card.Root bgColor="#0D1B3E" color="white" borderRadius="12px">
                                         <Card.Body gap="12px">
@@ -1416,6 +1402,7 @@ function CustomerDetailForm() {
                                     </Flex>
                                     )}
                                 </Flex>
+                        )}
                         </Flex>
                     </Tabs.Content>
                 </Tabs.Root>
@@ -1471,6 +1458,7 @@ function CustomerDetailForm() {
                     open={kycUpload !== null}
                     onClose={() => setKycUpload(null)}
                     onUploaded={() => setDocsRefresh((k) => k + 1)}
+                    onConsentRecorded={reload}
                     customer={{ id: docCustomer.id, name: docCustomer.name }}
                     defaultType={kycUpload ?? undefined}
                 />

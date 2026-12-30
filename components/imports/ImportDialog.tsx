@@ -22,7 +22,7 @@ type FormErr = { message: string; requestId?: string }
 const COPY: Record<ImportKind, { title: string; hint: string; allOrNothing: boolean; columns: string[] }> = {
   customers: {
     title: "Impor nasabah",
-    hint: "Individu (wajib NIK 16 digit) dan perusahaan (wajib nama legal, NPWP, dan data PIC) dalam satu file. NIK/NPWP yang sudah terdaftar akan ditolak.",
+    hint: "Individu (wajib NIK 16 digit) dan perusahaan (wajib nama legal dan data PIC; NPWP opsional) dalam satu file. NIK/NPWP yang sudah terdaftar akan ditolak.",
     allOrNothing: false,
     columns: ["BARIS", "TIPE", "NAMA", "NIK / NPWP", "STATUS"],
   },

@@ -7,13 +7,14 @@ import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
 import { ErrorAlert } from "@/components/ui/error-alert"
-import { getCustomers, getCustomerPolicies, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
+import { getCustomers, getCustomerDetail, getCustomerPolicies, updateCustomer, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
 import {
-    DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, uploadDocument,
+    DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, KYC_DOCUMENT_TYPES, uploadDocument,
     type ApiDocument, type ApiDocumentType,
 } from "@/lib/api/documents"
 import { fmtFileSize, maskId, fmtMonthYearID } from "@/lib/format"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
+import { PdpConsentBox } from "./PdpConsentBox"
 
 const LABEL = { fontSize: "13px", color: "#5D6D7E", fontWeight: "medium" } as const
 const TYPE_OPTIONS = (Object.entries(DOCUMENT_TYPE_LABELS) as [ApiDocumentType, string][]).map(([value, label]) => ({ value, label }))
@@ -28,6 +29,10 @@ export interface UploadDocumentDialogProps {
     policy?: { id: string; number: string }
     /** Fixed claim — the API takes the policy and customer from it. `requirement` is the checklist item being filled. */
     claim?: { id: string; number: string; requirement?: { key: string; label: string } }
+    /** Customer id when the picker is hidden (claim or policy context), so KYC consent can still be checked. */
+    customerId?: string
+    /** Called after the PDP consent was recorded from this dialog, so the caller can refresh its customer data. */
+    onConsentRecorded?: () => void
     defaultType?: ApiDocumentType
 }
 
@@ -37,7 +42,7 @@ export function UploadDocumentDialog(props: UploadDocumentDialogProps) {
     return <UploadDocumentForm {...props} />
 }
 
-function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defaultType }: UploadDocumentDialogProps) {
+function UploadDocumentForm({ onClose, onUploaded, onConsentRecorded, customer, customerId, policy, claim, defaultType }: UploadDocumentDialogProps) {
     const [file, setFile]                 = useState<File | null>(null)
     const [dragging, setDragging]         = useState(false)
     const [documentType, setDocumentType] = useState<ApiDocumentType>(defaultType ?? (claim ? "claim" : policy ? "policy" : "other"))
@@ -51,6 +56,21 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
     const [error, setError]               = useState<FormError | null>(null)
     const [errors, setErrors]             = useState<Record<string, string | undefined>>({})
     const inputRef = useRef<HTMLInputElement>(null)
+
+    // Persetujuan PDP: hanya relevan untuk dokumen KYC, dan dicek terhadap nasabah yang sudah diketahui.
+    const consentCustomerId = customer?.id ?? pickedCustomer?.id ?? customerId ?? null
+    const [consent, setConsent] = useState<{ customerId: string; recordedAt: string | null } | null>(null)
+    const [consentChecked, setConsentChecked] = useState(false)
+    useEffect(() => {
+        if (!consentCustomerId) return
+        let cancelled = false
+        getCustomerDetail(consentCustomerId)
+            .then((d) => { if (!cancelled) setConsent({ customerId: consentCustomerId, recordedAt: d.pdp_consent_at ?? null }) })
+            .catch(() => { /* Tidak dicek di sini; API tetap menolak unggahan tanpa persetujuan. */ })
+        return () => { cancelled = true }
+    }, [consentCustomerId])
+    const consentPending = !!consentCustomerId && consent?.customerId === consentCustomerId && !consent.recordedAt
+    const needsConsent = consentPending && KYC_DOCUMENT_TYPES.includes(documentType)
 
     function pickFile(f: File | undefined) {
         if (!f) return
@@ -67,12 +87,19 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
         if (yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > new Date().getFullYear() + 5)) {
             next.year = "Tahun tidak valid."
         }
+        if (needsConsent && !consentChecked) next.pdp = "Centang persetujuan PDP nasabah sebelum mengunggah dokumen KYC."
         if (!file || Object.keys(next).length) { setErrors(next); return }
         setErrors({})
         setSaving(true)
         setProgress(0)
         setError(null)
         try {
+            // Persetujuan dicatat dulu (sekali per nasabah), baru file diunggah; API menolak KYC tanpa persetujuan.
+            if (needsConsent && consentCustomerId) {
+                await updateCustomer(consentCustomerId, { pdp_consent: true })
+                setConsent({ customerId: consentCustomerId, recordedAt: new Date().toISOString() })
+                onConsentRecorded?.()
+            }
             const doc = await uploadDocument({
                 file,
                 onProgress: setProgress,
@@ -153,6 +180,14 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 <SearchSelect value={documentType} onChange={(v) => v && setDocumentType(v as ApiDocumentType)}
                                     options={TYPE_OPTIONS} ariaLabel="Jenis dokumen" />
                             </Flex>
+
+                            {needsConsent && (
+                                <Flex flexDir="column" gap="4px">
+                                    <PdpConsentBox checked={consentChecked}
+                                        onChange={(v) => { setConsentChecked(v); if (errors.pdp) setErrors((p) => ({ ...p, pdp: undefined })) }} />
+                                    {errors.pdp && <Field.ErrorText fontSize="13px">{errors.pdp}</Field.ErrorText>}
+                                </Flex>
+                            )}
 
                             {!policy && !customer && !claim && (
                                 <Field.Root required invalid={!!errors.customer} gap="4px">

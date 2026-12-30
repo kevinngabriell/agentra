@@ -288,6 +288,7 @@ export default function ClaimDetailPage() {
                                 open={upload !== null}
                                 onClose={() => setUpload(null)}
                                 onUploaded={refresh}
+                                customerId={c.customer_id}
                                 claim={{
                                     id: c.claim_id, number: c.claim_number,
                                     requirement: upload?.requirement ? { key: upload.requirement.key, label: upload.requirement.label } : undefined,
