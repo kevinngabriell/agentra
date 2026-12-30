@@ -38,6 +38,13 @@ export interface SearchSelectProps
   ariaLabel?: string
   /** Red border, for a failed validation. */
   invalid?: boolean
+  /**
+   * When set, a typed name that matches no option gets a "create" row. Choosing it calls
+   * onCreate(name) instead of onChange, and the value is left as it was.
+   */
+  onCreate?: (name: string) => void
+  /** Label of the create row. Defaults to: Buat "name". */
+  createLabel?: (name: string) => string
 }
 
 // zag-js drops falsy item values, so an option whose value is "" (e.g.
@@ -45,6 +52,8 @@ export interface SearchSelectProps
 const EMPTY = "__search_select_empty__"
 const toItemValue = (v: string) => (v === "" ? EMPTY : v)
 const fromItemValue = (v: string | undefined) => (!v || v === EMPTY ? "" : v)
+// Value of the "create" row (see onCreate). Never reaches onChange.
+const CREATE = "__search_select_create__"
 
 // Case- and accent-insensitive "contains". A plain module function (rather than
 // Chakra's useFilter) keeps the memoized collection below from rebuilding on every render.
@@ -78,6 +87,8 @@ export function SearchSelect({
   positioning,
   ariaLabel,
   invalid = false,
+  onCreate,
+  createLabel,
   ...rootProps
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false)
@@ -94,16 +105,21 @@ export function SearchSelect({
     if (selected && !visible.some((o) => o.value === selected.value) && matches.includes(selected)) {
       visible = [...visible, selected]
     }
+    const typed = (query ?? "").trim()
+    const canCreate = !!onCreate && typed !== "" && !options.some((o) => normalize(o.label) === normalize(typed))
+    const createItems = canCreate
+      ? [{ value: CREATE, label: createLabel ? createLabel(typed) : `Buat "${typed}"`, disabled: false }]
+      : []
     return {
       truncated: matches.length > visible.length,
       collection: createListCollection({
-        items: visible.map((o) => ({ ...o, value: toItemValue(o.value) })),
+        items: [...visible.map((o) => ({ ...o, value: toItemValue(o.value) })), ...createItems],
         itemToString: (o) => o.label,
         itemToValue: (o) => o.value,
         isItemDisabled: (o) => Boolean(o.disabled),
       }),
     }
-  }, [options, searching, query, selected])
+  }, [options, searching, query, selected, onCreate, createLabel])
 
   // While the list is open and untouched, show the current label as a hint so
   // typing starts from an empty field instead of appending to the label.
@@ -114,7 +130,16 @@ export function SearchSelect({
     <Combobox.Root
       collection={collection}
       value={selected ? [toItemValue(value)] : []}
-      onValueChange={({ value: next }) => onChange(fromItemValue(next[0]))}
+      onValueChange={({ value: next }) => {
+        if (next[0] === CREATE) {
+          const name = (query ?? "").trim()
+          setQuery(null)
+          setOpen(false)
+          if (onCreate && name) onCreate(name)
+          return
+        }
+        onChange(fromItemValue(next[0]))
+      }}
       inputValue={inputValue}
       onInputValueChange={({ inputValue: next, reason }) => {
         if (reason === "input-change") setQuery(next)

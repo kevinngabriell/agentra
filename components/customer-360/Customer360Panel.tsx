@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Badge, Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
-import { CLAIM_INPUT } from "@/components/claims/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     getCustomerCrossSell, getCustomerGroups, getCustomerOverview, setCustomerGroup,
@@ -99,13 +98,17 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                 {!overview && !error && <Skeleton h="120px" borderRadius="8px" />}
 
                 {/* Group */}
-                <Flex align="center" gap="10px" flexWrap="wrap">
-                    <LuUsers size={15} color="#64748B" aria-hidden="true" />
-                    <Text fontSize="15px" color="#475569">
-                        {group ? <>Grup: <b>{group}</b></> : "Belum masuk grup perusahaan terkait"}
-                    </Text>
-                    <Button size="xs" variant="outline" fontSize="15px" onClick={openGroupDialog}>{group ? "Ubah grup" : "Atur grup"}</Button>
-                    {group && <Button size="xs" variant="ghost" color="#DC2626" fontSize="15px" disabled={saving} loading={saving} onClick={() => void removeFromGroup()}>Keluarkan dari grup</Button>}
+                <Flex align="center" justify="space-between" gap="10px" flexWrap="wrap">
+                    <Flex align="center" gap="10px" flexWrap="wrap">
+                        <LuUsers size={15} color="#64748B" aria-hidden="true" />
+                        <Text fontSize="15px" color="#475569">
+                            {group ? <>Grup: <b>{group}</b></> : "Belum masuk grup perusahaan terkait"}
+                        </Text>
+                    </Flex>
+                    <Flex align="center" gap="8px" flexWrap="wrap">
+                        {group && <Button size="xs" variant="ghost" color="#DC2626" fontSize="15px" disabled={saving} loading={saving} onClick={() => void removeFromGroup()}>Keluarkan dari grup</Button>}
+                        <Button size="xs" variant="outline" fontSize="15px" onClick={openGroupDialog}>{group ? "Ubah grup" : "Atur grup"}</Button>
+                    </Flex>
                 </Flex>
 
                 {overview && (
@@ -234,22 +237,28 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
     )
 }
 
-/** Puts the customer in an existing group, or creates a new group by name. */
+// Option value for the group typed by the user, which does not exist yet.
+const NEW_GROUP = "__new_group__"
+
+/**
+ * Puts the customer in a related-company group. One combobox: search an existing group, or type a
+ * name that matches none and pick the "create" row to make it.
+ */
 function GroupDialog({ customerId, currentGroup, groups, onClose, onSaved }: {
     customerId: string; currentGroup: string | null | undefined; groups: CustomerGroup[]; onClose: () => void; onSaved: () => void
 }) {
-    const [pickedGroup, setPickedGroup] = useState("")
-    const [newGroup, setNewGroup]       = useState("")
+    const [picked, setPicked]   = useState("")  // a group_id, NEW_GROUP, or "" while nothing is chosen
+    const [newName, setNewName] = useState("")  // the name for NEW_GROUP
     const [saving, setSaving]           = useState(false)
     const [error, setError]             = useState<FormError | null>(null)
     const [groupError, setGroupError]   = useState<string | undefined>()
 
     async function submit() {
-        if (!pickedGroup && !newGroup.trim()) { setGroupError("Pilih grup yang ada atau isi nama grup baru"); return }
+        if (!picked) { setGroupError("Pilih grup yang ada atau buat grup baru"); return }
         setGroupError(undefined)
         setSaving(true); setError(null)
         try {
-            await setCustomerGroup(customerId, pickedGroup ? { group_id: pickedGroup } : { group_name: newGroup.trim() })
+            await setCustomerGroup(customerId, picked === NEW_GROUP ? { group_name: newName } : { group_id: picked })
             onSaved()
         } catch (err) {
             setError(errorInfo(err, "Gagal menyimpan grup"))
@@ -258,20 +267,23 @@ function GroupDialog({ customerId, currentGroup, groups, onClose, onSaved }: {
     }
 
     return (
-        <FormDialog title="Grup perusahaan terkait" saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
+        <FormDialog title="Grup perusahaan terkait" saving={saving} error={error} submitLabel="Simpan" submitDisabled={!picked} onClose={onClose} onSubmit={submit}>
             <Text fontSize="14px" color="#64748B">
                 {currentGroup ? <>Saat ini: <b>{currentGroup}</b>. </> : null}
                 Nasabah dikelompokkan dengan perusahaan terkait agar ringkasan polis bisa dilihat per grup.
             </Text>
-            <FormField label="Grup yang sudah ada">
-                <SearchSelect value={pickedGroup}
-                    onChange={(v) => { setPickedGroup(v); setNewGroup(""); setGroupError(undefined) }}
-                    placeholder="Pilih grup yang ada"
-                    options={groups.map((g) => ({ value: g.group_id, label: `${g.name} (${g.member_count})` }))} />
-            </FormField>
-            <FormField label="Atau buat grup baru">
-                <Input {...CLAIM_INPUT} maxLength={150} placeholder="Nama grup baru" value={newGroup}
-                    onChange={(e) => { setNewGroup(e.target.value); setPickedGroup(""); setGroupError(undefined) }} />
+            <FormField label="Grup">
+                <SearchSelect value={picked}
+                    onChange={(v) => { setPicked(v); if (v !== NEW_GROUP) setNewName(""); setGroupError(undefined) }}
+                    onCreate={(name) => { setNewName(name.slice(0, 150)); setPicked(NEW_GROUP); setGroupError(undefined) }}
+                    createLabel={(name) => `Buat grup baru "${name}"`}
+                    placeholder="Cari grup atau ketik nama grup baru"
+                    ariaLabel="Grup perusahaan terkait"
+                    invalid={!!groupError}
+                    options={[
+                        ...(newName ? [{ value: NEW_GROUP, label: newName }] : []),
+                        ...groups.map((g) => ({ value: g.group_id, label: g.name })),
+                    ]} />
             </FormField>
             {groupError && <Text fontSize="14px" color="#B91C1C">{groupError}</Text>}
         </FormDialog>
