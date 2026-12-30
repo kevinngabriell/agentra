@@ -43,7 +43,7 @@ export function ExtraSections({ m }: { m: PolicyForm }) {
             </>
           )}
           <FField block label="No. covernote">
-            <Input w="100%" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px" fontSize="14px" maxLength={60}
+            <Input w="100%" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="8px" fontSize="14px" maxLength={60} placeholder="mis. CN-2026-001"
               value={form.covernote_number} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("covernote_number", e.target.value)} />
           </FField>
           <FField block label="Tanggal covernote">

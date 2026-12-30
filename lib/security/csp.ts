@@ -22,6 +22,8 @@ function apiOrigin(): string {
   }
 }
 
+const GEOCODE_ORIGIN = "https://nominatim.openstreetmap.org";
+
 // Document previews load a short-lived signed URL straight from object storage, so its origin
 // must be allowed in img-src / frame-src. Set NEXT_PUBLIC_STORAGE_URL (comma-separated for several).
 function storageOrigins(): string {
@@ -49,7 +51,8 @@ export function buildCsp(nonce?: string): string {
     "font-src 'self' data:",
     // The browser talks to the API directly, so connect-src allows exactly that origin
     // (not any https: host, which would let injected script exfiltrate tokens).
-    `connect-src 'self' ${apiOrigin()} ${storageOrigins()}${isDev ? " ws: http://localhost:*" : ""}`.trim(),
+    // GEOCODE_ORIGIN: the kelurahan coordinate lookup in the policy form (lib/geocode.ts). Exact origin only.
+    `connect-src 'self' ${apiOrigin()} ${GEOCODE_ORIGIN} ${storageOrigins()}${isDev ? " ws: http://localhost:*" : ""}`.trim(),
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
