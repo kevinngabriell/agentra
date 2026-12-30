@@ -22,14 +22,14 @@ type FormErr = { message: string; requestId?: string }
 const COPY: Record<ImportKind, { title: string; hint: string; allOrNothing: boolean; columns: string[] }> = {
   customers: {
     title: "Impor nasabah",
-    hint: "Individu (wajib NIK 16 digit) dan perusahaan (wajib nama legal dan data PIC; NPWP opsional) dalam satu file. NIK/NPWP yang sudah terdaftar akan ditolak.",
-    allOrNothing: false,
+    hint: "Individu (wajib NIK 16 digit) dan perusahaan (wajib nama legal dan data PIC; NPWP opsional) dalam satu file. NIK/NPWP yang sudah terdaftar akan ditolak. Satu baris salah membatalkan seluruh file.",
+    allOrNothing: true,
     columns: ["BARIS", "TIPE", "NAMA", "NIK / NPWP", "STATUS"],
   },
   policies: {
     title: "Impor polis",
-    hint: "Customer dicocokkan lewat NIK/NPWP (kolom customer_identifier) atau nama persis; penanggung lewat nama singkat, kode agen, atau nama lengkap. Impor customer terlebih dahulu. Komisi dihitung dari aturan produk jika commission_rate dikosongkan.",
-    allOrNothing: false,
+    hint: "Customer dicocokkan lewat NIK/NPWP (kolom customer_identifier) atau nama persis; penanggung lewat nama singkat, kode agen, atau nama lengkap. Impor customer terlebih dahulu. Komisi dihitung dari aturan produk jika commission_rate dikosongkan. Satu baris salah membatalkan seluruh file.",
+    allOrNothing: true,
     columns: ["BARIS", "NO. POLIS", "CUSTOMER", "PENANGGUNG", "PRODUK", "PREMI", "STATUS"],
   },
   occupations: {
@@ -46,7 +46,7 @@ const cell = { px: "12px", py: "6px" } as const
 /**
  * Import dialog shared by nasabah, polis and kode okupasi. Steps: 1 template, 2 file, 3 check (preview) and import.
  * The file is checked on the server before anything is saved (dry run); a row error is shown per row.
- * Customers and policies skip invalid rows. Occupation codes are all-or-nothing, so the import is blocked while any row is invalid.
+ * Every import is all-or-nothing: the import is blocked while any row is invalid, and the server rejects such a file too.
  * Policies run as a background job and the dialog polls it. Closing the dialog does not stop a job that is already queued.
  */
 export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onClose: () => void; onDone: (inserted: number) => void }) {
