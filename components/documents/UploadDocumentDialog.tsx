@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Box, Button, Dialog, Field, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Progress, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
@@ -47,6 +47,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
     const [year, setYear]                 = useState("")
     const [notes, setNotes]               = useState("")
     const [saving, setSaving]             = useState(false)
+    const [progress, setProgress]         = useState(0)
     const [error, setError]               = useState<FormError | null>(null)
     const [errors, setErrors]             = useState<Record<string, string | undefined>>({})
     const inputRef = useRef<HTMLInputElement>(null)
@@ -69,10 +70,12 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
         if (!file || Object.keys(next).length) { setErrors(next); return }
         setErrors({})
         setSaving(true)
+        setProgress(0)
         setError(null)
         try {
             const doc = await uploadDocument({
                 file,
+                onProgress: setProgress,
                 document_type: documentType,
                 claim_id: claim?.id,
                 claim_requirement: claim?.requirement?.key,
@@ -88,6 +91,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
             setError(errorInfo(err, "Gagal mengunggah dokumen"))
         } finally {
             setSaving(false)
+            setProgress(0)
         }
     }
 
@@ -113,9 +117,9 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                             {/* File */}
                             <input ref={inputRef} type="file" accept={DOCUMENT_ACCEPT} hidden
                                 onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = "" }} />
-                            <Field.Root invalid={!!errors.file}>
+                            <Field.Root invalid={!!errors.file} w="100%">
                             {file ? (
-                                <Flex align="center" gap="10px" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
+                                <Flex align="center" gap="10px" w="100%" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
                                     <Box color="#0D1B3E" flexShrink={0}>{file.type.startsWith("image/") ? <LuImage size={20} /> : <LuFileText size={20} />}</Box>
                                     <Flex flexDir="column" minW="0" flex="1">
                                         <Text color="#1C2833" fontSize="14px" fontWeight="medium" truncate>{file.name}</Text>
@@ -127,7 +131,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 </Flex>
                             ) : (
                                 <Flex
-                                    as="button" flexDir="column" align="center" gap="6px" py="22px" px="16px"
+                                    as="button" flexDir="column" align="center" gap="6px" w="100%" py="22px" px="16px"
                                     border="2px dashed" borderColor={dragging ? "#3B82F6" : "#CBD5E1"} borderRadius="10px"
                                     bg={dragging ? "#EFF6FF" : "#F8FAFC"} cursor="pointer" textAlign="center"
                                     _hover={{ borderColor: "#3B82F6" }}
@@ -188,6 +192,17 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     value={notes} onChange={(e) => setNotes(e.target.value)} />
                             </Flex>
 
+                            {saving && (
+                                <Progress.Root value={progress} max={100} size="sm" w="100%" aria-label="Progres unggah">
+                                    <Flex justify="space-between" align="center" mb="6px">
+                                        <Text color="#64748B" fontSize="13px">Mengunggah file</Text>
+                                        <Text color="#1C2833" fontSize="13px" fontWeight="medium">{progress}%</Text>
+                                    </Flex>
+                                    <Progress.Track borderRadius="full" bg="#E2E8F0">
+                                        <Progress.Range bg="#0D1B3E" />
+                                    </Progress.Track>
+                                </Progress.Root>
+                            )}
                             {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>

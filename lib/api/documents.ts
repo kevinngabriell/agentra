@@ -1,4 +1,4 @@
-import { apiFetch, apiPath, withQuery } from "@/lib/api/client"
+import { apiFetch, apiPath, apiUpload, withQuery } from "@/lib/api/client"
 
 export type ApiDocumentType =
     | 'policy' | 'endorsement' | 'sppa'
@@ -119,6 +119,8 @@ export interface UploadDocumentPayload {
     title?: string
     notes?: string
     document_year?: number
+    /** 0–100 while the file is sent; see apiUpload. */
+    onProgress?: (percent: number) => void
 }
 
 export async function uploadDocument(payload: UploadDocumentPayload): Promise<ApiDocument> {
@@ -132,7 +134,7 @@ export async function uploadDocument(payload: UploadDocumentPayload): Promise<Ap
     if (payload.title) form.append('title', payload.title)
     if (payload.notes) form.append('notes', payload.notes)
     if (payload.document_year) form.append('document_year', String(payload.document_year))
-    return apiFetch<ApiDocument>('/documents', { method: 'POST', body: form, errorMessage: 'Gagal mengunggah dokumen' })
+    return apiUpload<ApiDocument>('/documents', form, { errorMessage: 'Gagal mengunggah dokumen', onProgress: payload.onProgress })
 }
 
 export interface UpdateDocumentPayload {

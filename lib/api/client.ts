@@ -1,5 +1,5 @@
 import { getAccessToken, requestAccessToken, saveAccessToken, isOtherAccount, endServerSession, clearTokens, isTokenExpired, onSessionEndedElsewhere } from "@/lib/auth/session"
-import { ApiError, NETWORK_ERROR, errorFromBody, rawFetch, safeParse, translateApiMessage, unwrapList } from "./http"
+import { ApiError, NETWORK_ERROR, TIMEOUT_ERROR, baseUrl, errorFromBody, rawFetch, safeParse, translateApiMessage, unwrapList } from "./http"
 
 export { ApiError, translateApiMessage, unwrapList }
 
@@ -233,6 +233,57 @@ export async function apiFetch<T>(path: string, opts: ApiRequestOptions = {}): P
   }
   const json = safeParse(await res.text())
   return json.data as T
+}
+
+export interface ApiUploadOptions {
+  /** Message used when the API returns an error without one. */
+  errorMessage?: string
+  /** Called with 0–100 as the request body is sent, and 100 once it is fully sent (the server may still be working). */
+  onProgress?: (percent: number) => void
+}
+
+/**
+ * Sends a FormData upload with the same auth as apiRequest (refresh and retry once on 401), and reports
+ * upload progress. fetch cannot report upload progress, so this uses XMLHttpRequest. Resolves to the `data` field.
+ */
+export async function apiUpload<T>(path: string, form: FormData, opts: ApiUploadOptions = {}): Promise<T> {
+  const token = await getValidToken()
+  if (!token) throw endSession()
+
+  let res = await sendUpload(path, form, token, opts)
+  if (res.status === 401) {
+    const fresh = await refreshAccessToken(token)
+    if (!fresh) throw endSession()
+    res = await sendUpload(path, form, fresh, opts)
+    if (res.status === 401) throw endSession()
+  }
+
+  const json = safeParse(res.text)
+  if (res.status < 200 || res.status >= 300) {
+    announcePlanLimit(json)
+    throw errorFromBody(json, res.status, opts.errorMessage)
+  }
+  return json.data as T
+}
+
+function sendUpload(path: string, form: FormData, bearer: string, opts: ApiUploadOptions): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", `${baseUrl()}/api/v1${path}`)
+    xhr.setRequestHeader("Authorization", `Bearer ${bearer}`)
+    // Same budget as a form request in apiRequest: uploads can take longer than a JSON call.
+    xhr.timeout = 120_000
+    xhr.responseType = "text"
+    opts.onProgress?.(0)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) opts.onProgress?.(Math.min(100, Math.round((e.loaded / e.total) * 100)))
+    }
+    xhr.upload.onload = () => opts.onProgress?.(100)
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+    xhr.onerror = () => reject(new ApiError(NETWORK_ERROR, 0))
+    xhr.ontimeout = () => reject(new ApiError(TIMEOUT_ERROR, 0))
+    xhr.send(form)
+  })
 }
 
 /** Error code of a list endpoint with no matching rows. Keep in step with listResponse() in agentra_api/general.php. */
