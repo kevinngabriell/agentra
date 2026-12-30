@@ -45,6 +45,8 @@ export interface ApiCustomerDetail {
     display_name: string
     status: ApiCustomerStatus
     source?: string
+    /** When the customer's PDP consent for KYC documents was recorded (null = not yet). */
+    pdp_consent_at?: string | null
     /** sub_agents.sub_agent_id of the referring sub-agent, when source is 'referral'. */
     referred_by_agent_id?: string | null
     /** customer_groups.group_id, when the customer belongs to a group of related customers. */

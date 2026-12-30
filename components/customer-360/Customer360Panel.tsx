@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { Badge, Box, Button, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
-import type { FormError } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
+import { CLAIM_INPUT } from "@/components/claims/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     getCustomerCrossSell, getCustomerGroups, getCustomerOverview, setCustomerGroup,
@@ -33,9 +34,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
     const [suggestions, setSuggestions] = useState<CrossSellSuggestion[]>([])
     const [groups, setGroups]       = useState<CustomerGroup[]>([])
     const [error, setError]         = useState<FormError | null>(null)
-    const [editingGroup, setEditingGroup] = useState(false)
-    const [pickedGroup, setPickedGroup]   = useState("")
-    const [newGroup, setNewGroup]   = useState("")
+    const [groupDialog, setGroupDialog] = useState(false)
     const [saving, setSaving]       = useState(false)
     const [reload, setReload]       = useState(0)
     const [showAll, setShowAll]     = useState(false)
@@ -48,20 +47,24 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
         return () => { cancelled = true }
     }, [customerId, scope, reload])
 
-    const startEditGroup = useCallback(() => {
-        setEditingGroup(true)
+    const openGroupDialog = useCallback(() => {
+        setGroupDialog(true)
         getCustomerGroups().then(setGroups).catch(() => setGroups([]))
     }, [])
 
-    async function saveGroup(data: { group_id?: string | null; group_name?: string }) {
+    const groupSaved = () => {
+        setGroupDialog(false)
+        setScope("customer")
+        setReload((k) => k + 1)
+    }
+
+    async function removeFromGroup() {
         setSaving(true); setError(null)
         try {
-            await setCustomerGroup(customerId, data)
-            setEditingGroup(false); setPickedGroup(""); setNewGroup("")
-            setScope("customer")
-            setReload((k) => k + 1)
+            await setCustomerGroup(customerId, { group_id: null })
+            groupSaved()
         } catch (err) {
-            setError(errorInfo(err, "Gagal menyimpan grup"))
+            setError(errorInfo(err, "Gagal mengeluarkan nasabah dari grup"))
         } finally {
             setSaving(false)
         }
@@ -98,28 +101,11 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                 {/* Group */}
                 <Flex align="center" gap="10px" flexWrap="wrap">
                     <LuUsers size={15} color="#64748B" aria-hidden="true" />
-                    {!editingGroup ? (
-                        <>
-                            <Text fontSize="15px" color="#475569">
-                                {group ? <>Grup: <b>{group}</b></> : "Belum masuk grup perusahaan terkait"}
-                            </Text>
-                            <Button size="xs" variant="outline" fontSize="15px" onClick={startEditGroup}>{group ? "Ubah grup" : "Atur grup"}</Button>
-                            {group && <Button size="xs" variant="ghost" color="#DC2626" fontSize="15px" disabled={saving} onClick={() => void saveGroup({ group_id: null })}>Keluarkan dari grup</Button>}
-                        </>
-                    ) : (
-                        <Flex gap="8px" align="center" flexWrap="wrap">
-                            <Box minW="200px">
-                                <SearchSelect value={pickedGroup} onChange={(v) => { setPickedGroup(v); setNewGroup("") }} placeholder="Pilih grup yang ada"
-                                    options={groups.map((g) => ({ value: g.group_id, label: `${g.name} (${g.member_count})` }))} />
-                            </Box>
-                            <Button size="xs" bg="#0D1B3E" color="white" disabled={!pickedGroup || saving} loading={saving} onClick={() => void saveGroup({ group_id: pickedGroup })}>Pindahkan</Button>
-                            <Text fontSize="15px" color="#64748B">atau</Text>
-                            <Input size="sm" w="190px" fontSize="15px" placeholder="Nama grup baru" maxLength={150} value={newGroup}
-                                onChange={(e) => { setNewGroup(e.target.value); setPickedGroup("") }} />
-                            <Button size="xs" bg="#0D1B3E" color="white" disabled={!newGroup.trim() || saving} loading={saving} onClick={() => void saveGroup({ group_name: newGroup.trim() })}>Buat &amp; masukkan</Button>
-                            <Button size="xs" variant="ghost" onClick={() => setEditingGroup(false)}>Batal</Button>
-                        </Flex>
-                    )}
+                    <Text fontSize="15px" color="#475569">
+                        {group ? <>Grup: <b>{group}</b></> : "Belum masuk grup perusahaan terkait"}
+                    </Text>
+                    <Button size="xs" variant="outline" fontSize="15px" onClick={openGroupDialog}>{group ? "Ubah grup" : "Atur grup"}</Button>
+                    {group && <Button size="xs" variant="ghost" color="#DC2626" fontSize="15px" disabled={saving} loading={saving} onClick={() => void removeFromGroup()}>Keluarkan dari grup</Button>}
                 </Flex>
 
                 {overview && (
@@ -240,6 +226,54 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                     </>
                 )}
             </Flex>
+            {groupDialog && (
+                <GroupDialog customerId={customerId} currentGroup={group} groups={groups}
+                    onClose={() => setGroupDialog(false)} onSaved={groupSaved} />
+            )}
         </Box>
+    )
+}
+
+/** Puts the customer in an existing group, or creates a new group by name. */
+function GroupDialog({ customerId, currentGroup, groups, onClose, onSaved }: {
+    customerId: string; currentGroup: string | null | undefined; groups: CustomerGroup[]; onClose: () => void; onSaved: () => void
+}) {
+    const [pickedGroup, setPickedGroup] = useState("")
+    const [newGroup, setNewGroup]       = useState("")
+    const [saving, setSaving]           = useState(false)
+    const [error, setError]             = useState<FormError | null>(null)
+    const [groupError, setGroupError]   = useState<string | undefined>()
+
+    async function submit() {
+        if (!pickedGroup && !newGroup.trim()) { setGroupError("Pilih grup yang ada atau isi nama grup baru"); return }
+        setGroupError(undefined)
+        setSaving(true); setError(null)
+        try {
+            await setCustomerGroup(customerId, pickedGroup ? { group_id: pickedGroup } : { group_name: newGroup.trim() })
+            onSaved()
+        } catch (err) {
+            setError(errorInfo(err, "Gagal menyimpan grup"))
+            setSaving(false)
+        }
+    }
+
+    return (
+        <FormDialog title="Grup perusahaan terkait" saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
+            <Text fontSize="14px" color="#64748B">
+                {currentGroup ? <>Saat ini: <b>{currentGroup}</b>. </> : null}
+                Nasabah dikelompokkan dengan perusahaan terkait agar ringkasan polis bisa dilihat per grup.
+            </Text>
+            <FormField label="Grup yang sudah ada">
+                <SearchSelect value={pickedGroup}
+                    onChange={(v) => { setPickedGroup(v); setNewGroup(""); setGroupError(undefined) }}
+                    placeholder="Pilih grup yang ada"
+                    options={groups.map((g) => ({ value: g.group_id, label: `${g.name} (${g.member_count})` }))} />
+            </FormField>
+            <FormField label="Atau buat grup baru">
+                <Input {...CLAIM_INPUT} maxLength={150} placeholder="Nama grup baru" value={newGroup}
+                    onChange={(e) => { setNewGroup(e.target.value); setPickedGroup(""); setGroupError(undefined) }} />
+            </FormField>
+            {groupError && <Text fontSize="14px" color="#B91C1C">{groupError}</Text>}
+        </FormDialog>
     )
 }

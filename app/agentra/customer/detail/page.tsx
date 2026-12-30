@@ -1,19 +1,20 @@
 "use client"
 
-import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerPolicy } from "@/lib/api/customers";
+import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerDetail, type ApiCustomerPolicy } from "@/lib/api/customers";
 import { errorInfo, errorStatus } from "@/lib/api/client";
-import type { FormError } from "@/components/ui/form-dialog";
+import { FormDialog, type FormError } from "@/components/ui/form-dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
-import { fmtIDR, fmtFileSize, formatLocalPhone, toApiPhone, fmtDateID } from "@/lib/format";
-import { PhoneInput as SharedPhoneInput } from "@/components/ui/phone-input";
+import { fmtIDR, fmtFileSize, fmtDateID, fmtDateLongID } from "@/lib/format";
+import { PhoneCountryInput } from "@/components/ui/phone-country-input";
+import { PHONE_NATIONAL_MAX, formatNational, joinCountryPhone, splitCountryPhone } from "@/lib/phone-country";
 import {
     Badge, Box, Button, Card, Checkbox, Field, Flex, Icon, Image,
     Input, List, SimpleGrid, Skeleton, Table, Tabs, Text, Textarea,
 } from "@chakra-ui/react";
 import { FaInfoCircle, FaArrowRight, FaRegFileImage, FaArrowLeft, FaEye } from "react-icons/fa";
-import { LuUpload, LuUser, LuFileText, LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuUpload, LuUser, LuFileText, LuChevronLeft, LuChevronRight, LuPencil } from "react-icons/lu";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import verifiedImg from "@/assets/verified.png";
 import companyImg from "@/assets/company.png";
 import { SearchSelect } from "@/components/ui/search-select";
@@ -25,9 +26,12 @@ import { Customer360Panel } from "@/components/customer-360";
 import { CompliancePanel } from "@/components/customer-360/CompliancePanel";
 import { useProductOptions } from "@/lib/hooks/useProductOptions";
 import { CustomerMessagesPanel } from "@/components/communications";
-import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, uploadDocument, type ApiDocumentType } from "@/lib/api/documents";
+import { DOCUMENT_MAX_BYTES, uploadDocument, type ApiDocumentType } from "@/lib/api/documents";
 
 // ─── Style constants ────────────────────────────────────────────────────────
+
+// Dokumen identitas (KTP, NPWP, NIB, akta) hanya gambar atau PDF.
+const KYC_FILE_ACCEPT = "image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf";
 
 const lbl  = { color: "#5D6D7E", fontSize: "13px", fontWeight: "semibold" } as const;
 const clbl = { color: "#1C2833", fontSize: "15px", fontWeight: "medium"   } as const;
@@ -45,9 +49,77 @@ const BUSINESS_TYPE_OPTIONS = ["PT", "CV", "Firma", "Koperasi"].map(v => ({ valu
 
 // ─── Phone helpers ───────────────────────────────────────────────────────────
 
-function toDisplay(raw?: string | null) { return formatLocalPhone(raw) }
-// Same 62… format as prospects, settings and sub-agents, so one number is never stored two ways (FF-09).
-function toApi(v: string) { return toApiPhone(v) }
+// Nilai telepon di form sudah dalam bentuk API (kode negara + digit, mis. "628114411307"), jadi
+// format yang sama dipakai di form dan di API; satu nomor tidak pernah tersimpan dengan dua bentuk (FF-09).
+// Nomor lama "08…" dibaca sebagai Indonesia dan dinormalisasi ke "62…".
+function toDisplay(raw?: string | null) { const { dial, national } = splitCountryPhone(raw); return joinCountryPhone(dial, national) }
+function toApi(v: string) { return v }
+
+// ─── Field rules (dipakai saat mengetik dan saat simpan) ─────────────────────
+// Aturan format berjalan saat mengetik. Kolom yang dikosongkan langsung bebas dari pesan error;
+// "wajib diisi" hanya dicek saat simpan.
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_MIN_DIGITS = 8
+
+const emailRule = (v: string) => (EMAIL_RE.test(v) ? undefined : "Format email tidak valid")
+const npwpRule = (v: string) => {
+    const n = v.replace(/\D/g, "").length
+    return n === 15 || n === 16 ? undefined : "NPWP harus 15 digit (atau 16 digit NIK)"
+}
+// Nomor dengan pilihan kode negara: yang dihitung hanya digit nasional (tanpa kode negara).
+const phoneRule = (label: string) => (v: string) => {
+    const n = splitCountryPhone(v).national.length
+    if (n === 0) return undefined
+    if (n < PHONE_MIN_DIGITS) return `${label} minimal ${PHONE_MIN_DIGITS} digit`
+    if (n > PHONE_NATIONAL_MAX) return `${label} maksimal ${PHONE_NATIONAL_MAX} digit`
+    return undefined
+}
+// Nomor biasa (telepon kantor): hitung digit saja, karena boleh berisi kurung atau spasi.
+const digitsPhoneRule = (label: string) => (v: string) => {
+    const n = v.replace(/\D/g, "").length
+    if (n === 0) return undefined
+    if (n < PHONE_MIN_DIGITS) return `${label} minimal ${PHONE_MIN_DIGITS} digit`
+    if (n > PHONE_NATIONAL_MAX) return `${label} maksimal ${PHONE_NATIONAL_MAX} digit`
+    return undefined
+}
+
+const FIELD_RULES: Record<string, (v: string) => string | undefined> = {
+    nik:               (v) => (/^\d{16}$/.test(v.trim()) ? undefined : "NIK harus terdiri dari 16 digit angka"),
+    npwp_personal:     npwpRule,
+    npwp_company:      npwpRule,
+    personal_email:    emailRule,
+    company_email:     emailRule,
+    personal_phone:    phoneRule("No. Telepon"),
+    personal_whatsapp: phoneRule("No. WhatsApp"),
+    pic_phone:         phoneRule("No. HP PIC"),
+    pic_whatsapp:      phoneRule("No. WA PIC"),
+    company_phone:     digitsPhoneRule("No. Telp Kantor"),
+}
+
+/** Pesan error format untuk satu field; kosong berarti tidak ada error. */
+function ruleError(k: string, v: string): string | undefined {
+    if (!v.trim()) return undefined
+    return FIELD_RULES[k]?.(v)
+}
+
+/** Ganti (atau hapus) pesan error satu field tanpa mengubah field lain. */
+function withErr(e: Record<string, string>, k: string, msg: string | undefined): Record<string, string> {
+    const n = { ...e }
+    if (msg) n[k] = msg
+    else delete n[k]
+    return n
+}
+
+/** Jalankan aturan format untuk daftar field tertentu; hanya field yang gagal yang masuk hasil. */
+function ruleErrors(values: Record<string, string>, keys: string[]): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const k of keys) {
+        const m = ruleError(k, values[k] ?? "")
+        if (m) out[k] = m
+    }
+    return out
+}
 
 // ─── Friendly API error parser ───────────────────────────────────────────────
 
@@ -95,7 +167,56 @@ interface PhoneProps {
     invalid?: boolean
 }
 function PhoneInput({ value, onChange, placeholder, disabled, invalid }: PhoneProps) {
-    return <SharedPhoneInput value={value} onChange={onChange} placeholder={placeholder} disabled={disabled} invalid={invalid} />
+    return <PhoneCountryInput value={value} onChange={onChange} placeholder={placeholder} disabled={disabled} invalid={invalid} />
+}
+
+// ─── Pending file preview ─────────────────────────────────────────────────────
+// Thumbnail for a picked image (the file is only uploaded after save). PDFs get an icon instead.
+
+function FilePreview({ file }: { file: File }) {
+    // URL dibuat dan dicabut di dalam effect yang sama. Dulu URL dibuat di useMemo dan dicabut saat cleanup;
+    // di StrictMode effect jalan dua kali, jadi URL tercabut sebelum gambar sempat dimuat.
+    const [url, setUrl] = useState<string | null>(null)
+    useEffect(() => {
+        if (!file.type.startsWith("image/")) return
+        const next = URL.createObjectURL(file)
+        setUrl(next)
+        return () => URL.revokeObjectURL(next)
+    }, [file])
+    if (!url) {
+        return (
+            <Flex boxSize="44px" align="center" justify="center" bg="#F1F5F9" borderRadius="8px" flexShrink={0}>
+                <FaRegFileImage size={16} color="#64748B" aria-hidden="true" />
+            </Flex>
+        )
+    }
+    return <Image src={url} alt="Pratinjau dokumen" boxSize="44px" objectFit="cover" borderRadius="8px" flexShrink={0} />
+}
+
+// ─── PDP consent ──────────────────────────────────────────────────────────────
+// KTP, NPWP, NIB and akta are personal data (UU PDP No. 27/2022). The agent records that the customer
+// was told why the document is collected and agreed. Once recorded, the box stays checked and locked.
+
+function PdpConsentBox({ checked, onChange, recordedAt }: { checked: boolean; onChange: (v: boolean) => void; recordedAt?: string | null }) {
+    const locked = !!recordedAt
+    return (
+        <Box w="100%" textAlign="left" border="1px solid" borderColor={checked ? "#BBF7D0" : "#E2E8F0"}
+            bg={checked ? "#F0FDF4" : "#F8FAFC"} borderRadius="10px" p="12px">
+            <Checkbox.Root size="sm" checked={checked} disabled={locked} alignItems="flex-start"
+                onCheckedChange={(e) => onChange(e.checked === true)}>
+                <Checkbox.HiddenInput />
+                <Checkbox.Control />
+                <Checkbox.Label fontSize="13px" color="#1C2833" lineHeight="1.5">
+                    Nasabah sudah diberi tahu dan menyetujui pengumpulan dokumen identitas ini untuk verifikasi (KYC APU-PPT).
+                </Checkbox.Label>
+            </Checkbox.Root>
+            <Text fontSize="12px" color="#64748B" lineHeight="1.5" mt="8px">
+                Disimpan di penyimpanan privat terenkripsi, hanya diakses tim berwenang, dan dihapus sesuai kebijakan retensi.
+                Nasabah berhak meminta akses, koreksi, atau penghapusan data.
+            </Text>
+            {locked && <Text fontSize="12px" color="#16A34A" fontWeight="medium" mt="6px">Persetujuan tercatat {fmtDateID(recordedAt)}</Text>}
+        </Box>
+    )
 }
 
 // ─── Form initial states ─────────────────────────────────────────────────────
@@ -258,6 +379,82 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
     )
 }
 
+// ─── Mode lihat: bagian yang bisa diubah lewat dialog ────────────────────────
+
+type EditSection = "identitas" | "perusahaan" | "kontak" | "pic" | "status" | "preferensi"
+
+const SECTION_TITLE: Record<EditSection, string> = {
+    identitas:  "Data Identitas",
+    perusahaan: "Informasi Perusahaan",
+    kontak:     "Kontak & Alamat",
+    pic:        "Informasi PIC",
+    status:     "Status & Sumber",
+    preferensi: "Preferensi & Persetujuan",
+}
+
+// Field yang divalidasi per bagian: dialog hanya memeriksa dan menyimpan field miliknya.
+const SECTION_KEYS: Record<EditSection, string[]> = {
+    identitas:  ["display_name", "nik", "npwp_personal", "date_of_birth"],
+    perusahaan: ["display_name", "company_legal_name", "npwp_company", "nib", "business_type"],
+    kontak:     ["personal_email", "personal_phone", "personal_whatsapp", "personal_address",
+                 "company_email", "company_phone", "operational_address", "legal_address"],
+    pic:        ["pic_name", "pic_role", "pic_phone", "pic_whatsapp"],
+    status:     ["status", "source", "referred_by_agent_id"],
+    preferensi: [],
+}
+
+/** Salinan form saat dialog dibuka; dipulihkan kalau dialog dibatalkan. */
+type FormSnapshot = {
+    ind: ReturnType<typeof initInd>
+    corp: ReturnType<typeof initCorp>
+    sameWaInd: boolean
+    sameWaCorp: boolean
+    waOptOut: boolean
+    pdpConsent: boolean
+}
+
+const statusLabel = (v?: string) => STATUS_OPTIONS.find((o) => o.value === v)?.label
+const sourceLabel = (v?: string) => SOURCE_OPTIONS.find((o) => o.value === v)?.label
+const phoneView = (raw?: string | null) => {
+    const { dial, national } = splitCountryPhone(raw)
+    return national ? `+${dial} ${formatNational(dial, national)}` : undefined
+}
+const dateView = (iso?: string | null) => (iso ? fmtDateLongID(iso) : undefined)
+
+/** Satu pasangan label dan nilai di mode lihat. Nilai kosong ditampilkan sebagai "Belum diisi". */
+function ViewField({ label, value, span = false }: { label: string; value?: string | null; span?: boolean }) {
+    return (
+        <Flex flexDir="column" gap="4px" minW="0" gridColumn={span ? { md: "span 2" } : undefined}>
+            <Text {...lbl}>{label}</Text>
+            {value ? (
+                <Text fontSize="15px" color="#1C2833" whiteSpace="pre-line" wordBreak="break-word">{value}</Text>
+            ) : (
+                <Text fontSize="14px" color="#94A3B8" fontStyle="italic">Belum diisi</Text>
+            )}
+        </Flex>
+    )
+}
+
+/** Kartu satu bagian di mode lihat, dengan tombol Ubah yang membuka dialog. */
+function ViewSection({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
+    return (
+        <Card.Root borderRadius="12px" border="1px solid" borderColor="#F1F5F9">
+            <Card.Body gap="16px" p={{ base: "16px", md: "24px" }}>
+                <Flex justify="space-between" align="center" gap="12px">
+                    <Flex borderLeft="4px solid" borderColor="#0D1B3E" pl="12px">
+                        <Text color="#0D1B3E" fontSize="17px" fontWeight="semibold">{title}</Text>
+                    </Flex>
+                    <Button size="sm" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="6px" fontSize="14px"
+                        minH={{ base: "44px", md: "36px" }} px="14px" onClick={onEdit} aria-label={`Ubah ${title}`}>
+                        <LuPencil size={13} aria-hidden="true" /> Ubah
+                    </Button>
+                </Flex>
+                <SimpleGrid columns={{ md: 2 }} gap="16px 24px">{children}</SimpleGrid>
+            </Card.Body>
+        </Card.Root>
+    )
+}
+
 // ─── Main form ────────────────────────────────────────────────────────────────
 
 function CustomerDetailForm() {
@@ -285,64 +482,88 @@ function CustomerDetailForm() {
     const [sameWaInd, setSameWaInd]   = useState(false)
     const [sameWaCorp, setSameWaCorp] = useState(false)
     const [waOptOut, setWaOptOut]     = useState(false)
+    // Persetujuan PDP untuk dokumen KYC. pdpRecordedAt terisi di mode lihat kalau sudah pernah dicatat.
+    const [pdpConsent, setPdpConsent]       = useState(false)
+    const [pdpRecordedAt, setPdpRecordedAt] = useState<string | null>(null)
 
     const [indErr,  setIndErr]  = useState<Record<string, string>>({})
     const [corpErr, setCorpErr] = useState<Record<string, string>>({})
 
-    // ── Fetch on edit ──────────────────────────────────────────────────────────
+    // Mode lihat: bagian yang sedang dibuka di dialog, status simpan dialog, dan salinan form untuk dibatalkan.
+    const [editing, setEditing]           = useState<EditSection | null>(null)
+    const [dialogSaving, setDialogSaving] = useState(false)
+    const [dialogError, setDialogError]   = useState<FormError | null>(null)
+    const [dialogSaved, setDialogSaved]   = useState(false)
+    const snapRef  = useRef<FormSnapshot | null>(null)
+    const savedRef = useRef(false)
+
+    // ── Load detail (edit) ─────────────────────────────────────────────────────
+
+    const applyDetail = useCallback((d: ApiCustomerDetail) => {
+        setWaOptOut(Number(d.wa_opt_out) === 1)
+        setPdpRecordedAt(d.pdp_consent_at ?? null)
+        setPdpConsent(!!d.pdp_consent_at)
+        if (d.customer_type === "individual") {
+            setActiveTab("individual")
+            const phone = toDisplay(d.personal_phone)
+            const wa    = toDisplay(d.personal_whatsapp)
+            setSameWaInd(!!phone && phone === wa)
+            setInd({
+                nik:               d.nik ?? "",
+                npwp_personal:     d.npwp_personal ?? "",
+                display_name:      d.display_name,
+                date_of_birth:     d.date_of_birth ?? "",
+                personal_email:    d.personal_email ?? "",
+                personal_phone:    phone,
+                personal_whatsapp: wa,
+                personal_address:  d.personal_address ?? "",
+                status:            d.status,
+                source:            d.source ?? "direct",
+                referred_by_agent_id: d.referred_by_agent_id ?? "",
+                notes:             d.notes ?? "",
+            })
+        } else {
+            setActiveTab("corporate")
+            const picPhone = toDisplay(d.pic_phone)
+            const picWa    = toDisplay(d.pic_whatsapp)
+            setSameWaCorp(!!picPhone && picPhone === picWa)
+            setCorp({
+                display_name:       d.display_name,
+                company_legal_name: d.company_legal_name ?? "",
+                npwp_company:       d.npwp_company ?? "",
+                nib:                d.nib ?? "",
+                business_type:      d.business_type ?? "",
+                company_email:      d.company_email ?? "",
+                company_phone:      d.company_phone ?? "",
+                operational_address: d.operational_address ?? "",
+                legal_address:      d.legal_address ?? "",
+                pic_name:           d.pic_name ?? "",
+                pic_role:           d.pic_role ?? "",
+                pic_phone:          picPhone,
+                pic_whatsapp:       picWa,
+                status:             d.status,
+                source:             d.source ?? "direct",
+                referred_by_agent_id: d.referred_by_agent_id ?? "",
+            })
+        }
+    }, [])
+
+    const reload = useCallback(async () => {
+        if (customerId) applyDetail(await getCustomerDetail(customerId))
+    }, [customerId, applyDetail])
 
     useEffect(() => {
         if (!isEdit || !customerId) return
 
         let cancelled = false
         getCustomerDetail(customerId)
-            .then((d) => {
-                if (cancelled) return
-                setWaOptOut(Number(d.wa_opt_out) === 1)
-                if (d.customer_type === "individual") {
-                    setActiveTab("individual")
-                    setInd({
-                        nik:               d.nik ?? "",
-                        npwp_personal:     d.npwp_personal ?? "",
-                        display_name:      d.display_name,
-                        date_of_birth:     d.date_of_birth ?? "",
-                        personal_email:    d.personal_email ?? "",
-                        personal_phone:    toDisplay(d.personal_phone),
-                        personal_whatsapp: toDisplay(d.personal_whatsapp),
-                        personal_address:  d.personal_address ?? "",
-                        status:            d.status,
-                        source:            d.source ?? "direct",
-                        referred_by_agent_id: d.referred_by_agent_id ?? "",
-                        notes:             d.notes ?? "",
-                    })
-                } else {
-                    setActiveTab("corporate")
-                    setCorp({
-                        display_name:       d.display_name,
-                        company_legal_name: d.company_legal_name ?? "",
-                        npwp_company:       d.npwp_company ?? "",
-                        nib:                d.nib ?? "",
-                        business_type:      d.business_type ?? "",
-                        company_email:      d.company_email ?? "",
-                        company_phone:      d.company_phone ?? "",
-                        operational_address: d.operational_address ?? "",
-                        legal_address:      d.legal_address ?? "",
-                        pic_name:           d.pic_name ?? "",
-                        pic_role:           d.pic_role ?? "",
-                        pic_phone:          toDisplay(d.pic_phone),
-                        pic_whatsapp:       toDisplay(d.pic_whatsapp),
-                        status:             d.status,
-                        source:             d.source ?? "direct",
-                        referred_by_agent_id: d.referred_by_agent_id ?? "",
-                    })
-                }
-            })
+            .then((d) => { if (!cancelled) applyDetail(d) })
             .catch((err: unknown) => {
                 if (!cancelled && errorStatus(err) !== 401) setFetchError(errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
             })
             .finally(() => { if (!cancelled) setFetchLoading(false) })
         return () => { cancelled = true }
-    }, [customerId, isEdit, router])
+    }, [customerId, isEdit, router, applyDetail])
 
     // ── WA mirror ─────────────────────────────────────────────────────────────
     // "Sama" copies the phone into WhatsApp when ticked and keeps it in sync while
@@ -352,7 +573,7 @@ function CustomerDetailForm() {
         setSameWaInd(checked)
         if (checked) {
             setInd(f => ({ ...f, personal_whatsapp: f.personal_phone }))
-            setIndErr(e => { const n = { ...e }; delete n.personal_whatsapp; return n })
+            setIndErr(e => withErr(e, "personal_whatsapp", ruleError("personal_whatsapp", ind.personal_phone)))
         }
     }
 
@@ -360,19 +581,20 @@ function CustomerDetailForm() {
         setSameWaCorp(checked)
         if (checked) {
             setCorp(f => ({ ...f, pic_whatsapp: f.pic_phone }))
-            setCorpErr(e => { const n = { ...e }; delete n.pic_whatsapp; return n })
+            setCorpErr(e => withErr(e, "pic_whatsapp", ruleError("pic_whatsapp", corp.pic_phone)))
         }
     }
 
     // ── Field update helpers (clears error on change) ─────────────────────────
 
+    // Validasi format berjalan saat mengetik: pesan muncul atau hilang mengikuti isian.
     const updInd = (k: keyof typeof ind) => (v: string) => {
         setInd(f => ({ ...f, [k]: v }))
-        setIndErr(e => { const n = { ...e }; delete n[k]; return n })
+        setIndErr(e => withErr(e, k, ruleError(k, v)))
     }
     const updCorp = (k: keyof typeof corp) => (v: string) => {
         setCorp(f => ({ ...f, [k]: v }))
-        setCorpErr(e => { const n = { ...e }; delete n[k]; return n })
+        setCorpErr(e => withErr(e, k, ruleError(k, v)))
     }
 
     // ── Validation ────────────────────────────────────────────────────────────
@@ -383,14 +605,7 @@ function CustomerDetailForm() {
             e.display_name = "Nama lengkap wajib diisi"
         if (!ind.nik.trim())
             e.nik = "NIK wajib diisi"
-        else if (!/^\d{16}$/.test(ind.nik.trim()))
-            e.nik = "NIK harus terdiri dari 16 digit angka"
-        if (ind.personal_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ind.personal_email))
-            e.personal_email = "Format email tidak valid"
-        if (ind.personal_phone && ind.personal_phone.length < 7)
-            e.personal_phone = "Nomor telepon terlalu pendek"
-        if (ind.personal_whatsapp && ind.personal_whatsapp.length < 7)
-            e.personal_whatsapp = "Nomor WhatsApp terlalu pendek"
+        Object.assign(e, ruleErrors(ind, ["nik", "npwp_personal", "personal_email", "personal_phone", "personal_whatsapp"]))
         return e
     }
 
@@ -404,16 +619,62 @@ function CustomerDetailForm() {
             e.npwp_company = "NPWP perusahaan wajib diisi"
         if (!corp.pic_name.trim())
             e.pic_name = "Nama PIC wajib diisi"
-        if (!corp.pic_phone.trim())
+        if (!splitCountryPhone(corp.pic_phone).national)
             e.pic_phone = "No. HP PIC wajib diisi"
-        if (!corp.pic_whatsapp.trim())
+        if (!splitCountryPhone(corp.pic_whatsapp).national)
             e.pic_whatsapp = "No. WA PIC wajib diisi"
-        if (corp.company_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(corp.company_email))
-            e.company_email = "Format email tidak valid"
+        Object.assign(e, ruleErrors(corp, ["npwp_company", "company_email", "company_phone", "pic_phone", "pic_whatsapp"]))
         return e
     }
 
-    // ── Save ──────────────────────────────────────────────────────────────────
+    // ── Payload (dipakai tambah nasabah dan dialog mode lihat) ─────────────────
+
+    function buildPayload(): Record<string, unknown> {
+        // On edit an emptied optional field is sent as "" so the API clears it; omitting the key would keep the old value (FF-08).
+        const opt = (v: string | undefined | null) => v || (isEdit ? "" : undefined)
+        if (activeTab === "individual") {
+            return {
+                customer_type:     "individual",
+                display_name:      ind.display_name,
+                nik:               ind.nik,
+                npwp_personal:     opt(ind.npwp_personal),
+                date_of_birth:     opt(ind.date_of_birth),
+                personal_email:    opt(ind.personal_email),
+                personal_phone:    ind.personal_phone    ? toApi(ind.personal_phone)    : opt(""),
+                personal_whatsapp: ind.personal_whatsapp ? toApi(ind.personal_whatsapp) : opt(""),
+                personal_address:  opt(ind.personal_address),
+                status:            ind.status,
+                source:            ind.source,
+                referred_by_agent_id: ind.source === "referral" ? ind.referred_by_agent_id : "",
+                notes:             opt(ind.notes),
+                wa_opt_out:        waOptOut,
+                pdp_consent:       pdpConsent,
+            }
+        }
+        return {
+            customer_type:      "company",
+            display_name:       corp.display_name,
+            company_legal_name: corp.company_legal_name,
+            npwp_company:       corp.npwp_company,
+            nib:                opt(corp.nib),
+            business_type:      opt(corp.business_type),
+            company_email:      opt(corp.company_email),
+            company_phone:      opt(corp.company_phone),
+            operational_address: opt(corp.operational_address),
+            legal_address:      opt(corp.legal_address),
+            pic_name:           corp.pic_name,
+            pic_role:           opt(corp.pic_role),
+            pic_phone:          corp.pic_phone    ? toApi(corp.pic_phone)    : "",
+            pic_whatsapp:       corp.pic_whatsapp ? toApi(corp.pic_whatsapp) : undefined,
+            status:             corp.status,
+            source:             corp.source,
+            referred_by_agent_id: corp.source === "referral" ? corp.referred_by_agent_id : "",
+            wa_opt_out:         waOptOut,
+            pdp_consent:        pdpConsent,
+        }
+    }
+
+    // ── Save (tambah nasabah) ─────────────────────────────────────────────────
 
     async function handleSave() {
         // FE validation first
@@ -427,65 +688,19 @@ function CustomerDetailForm() {
             return
         }
 
-
         setSaving(true); setSaveError(null)
 
         try {
-            // On edit an emptied optional field is sent as "" so the API clears it; omitting the key would keep the old value (FF-08).
-            const opt = (v: string | undefined | null) => v || (isEdit ? "" : undefined)
-            let newCustomerId: string | undefined
-            if (activeTab === "individual") {
-                const payload = {
-                    customer_type:     "individual",
-                    display_name:      ind.display_name,
-                    nik:               ind.nik,
-                    npwp_personal:     opt(ind.npwp_personal),
-                    date_of_birth:     opt(ind.date_of_birth),
-                    personal_email:    opt(ind.personal_email),
-                    personal_phone:    ind.personal_phone    ? toApi(ind.personal_phone)    : opt(""),
-                    personal_whatsapp: ind.personal_whatsapp ? toApi(ind.personal_whatsapp) : opt(""),
-                    personal_address:  opt(ind.personal_address),
-                    status:            ind.status,
-                    source:            ind.source,
-                    referred_by_agent_id: ind.source === "referral" ? ind.referred_by_agent_id : "",
-                    notes:             opt(ind.notes),
-                    wa_opt_out:        waOptOut,
-                }
-                if (isEdit && customerId) await updateCustomer(customerId, payload)
-                else newCustomerId = (await createCustomer(payload)).customer_id
-            } else {
-                const payload = {
-                    customer_type:      "company",
-                    display_name:       corp.display_name,
-                    company_legal_name: corp.company_legal_name,
-                    npwp_company:       corp.npwp_company,
-                    nib:                opt(corp.nib),
-                    business_type:      opt(corp.business_type),
-                    company_email:      opt(corp.company_email),
-                    company_phone:      opt(corp.company_phone),
-                    operational_address: opt(corp.operational_address),
-                    legal_address:      opt(corp.legal_address),
-                    pic_name:           corp.pic_name,
-                    pic_role:           opt(corp.pic_role),
-                    pic_phone:          corp.pic_phone    ? toApi(corp.pic_phone)    : "",
-                    pic_whatsapp:       corp.pic_whatsapp ? toApi(corp.pic_whatsapp) : undefined,
-                    status:             corp.status,
-                    source:             corp.source,
-                    referred_by_agent_id: corp.source === "referral" ? corp.referred_by_agent_id : "",
-                    wa_opt_out:         waOptOut,
-                }
-                if (isEdit && customerId) await updateCustomer(customerId, payload)
-                else newCustomerId = (await createCustomer(payload)).customer_id
-            }
+            const newCustomerId = (await createCustomer(buildPayload())).customer_id
 
-            if (newCustomerId && pendingDoc && pendingDoc.type === (activeTab === "individual" ? "ktp" : "akta_pendirian")) {
+            if (pendingDoc && pendingDoc.type === (activeTab === "individual" ? "ktp" : "akta_pendirian")) {
                 try {
                     await uploadDocument({ file: pendingDoc.file, document_type: pendingDoc.type, customer_id: newCustomerId })
                 } catch (err: unknown) {
                     // The customer is already saved — send them to its page to retry the upload instead of re-submitting.
                     const uploadErr = errorInfo(err, "Gagal mengunggah dokumen")
                     setSaveError({ message: `Nasabah tersimpan, tetapi dokumen gagal diunggah: ${uploadErr.message}. Mengalihkan ke halaman nasabah...`, requestId: uploadErr.requestId })
-                    setTimeout(() => router.push(`/agentra/customer/detail?id=${encodeURIComponent(newCustomerId!)}`), 2500)
+                    setTimeout(() => router.push(`/agentra/customer/detail?id=${encodeURIComponent(newCustomerId)}`), 2500)
                     return
                 }
             }
@@ -500,6 +715,54 @@ function CustomerDetailForm() {
         }
     }
 
+    // ── Dialog per bagian (mode lihat) ────────────────────────────────────────
+
+    function openEdit(section: EditSection) {
+        snapRef.current = { ind, corp, sameWaInd, sameWaCorp, waOptOut, pdpConsent }
+        savedRef.current = false
+        setIndErr({}); setCorpErr({})
+        setDialogError(null); setDialogSaved(false)
+        setEditing(section)
+    }
+
+    // Dipanggil setelah dialog selesai ditutup. Kalau dibatalkan, form dikembalikan ke kondisi sebelum dibuka.
+    function closeEdit() {
+        const snap = snapRef.current
+        if (snap && !savedRef.current) {
+            setInd(snap.ind); setCorp(snap.corp)
+            setSameWaInd(snap.sameWaInd); setSameWaCorp(snap.sameWaCorp)
+            setWaOptOut(snap.waOptOut); setPdpConsent(snap.pdpConsent)
+        }
+        snapRef.current = null
+        setEditing(null)
+    }
+
+    async function saveSection(section: EditSection) {
+        if (!customerId) return
+        // Hanya error dari bagian ini yang ditampilkan; bagian lain tidak ikut diperiksa.
+        const all = activeTab === "individual" ? validateInd() : validateCorp()
+        const scoped = Object.fromEntries(Object.entries(all).filter(([k]) => SECTION_KEYS[section].includes(k)))
+        if (Object.keys(scoped).length > 0) {
+            if (activeTab === "individual") setIndErr(scoped)
+            else setCorpErr(scoped)
+            return
+        }
+
+        setDialogSaving(true); setDialogError(null)
+        try {
+            await updateCustomer(customerId, buildPayload())
+            // Data sudah tersimpan; dari sini batal tidak boleh mengembalikan isian lama.
+            savedRef.current = true
+            await reload()
+            setDialogSaved(true)
+        } catch (err: unknown) {
+            const e = errorInfo(err, "Gagal menyimpan data")
+            setDialogError({ message: friendlyError(e.message), requestId: e.requestId })
+        } finally {
+            setDialogSaving(false)
+        }
+    }
+
     function pickPendingDoc(f: File | undefined) {
         if (!f) return
         if (f.size > DOCUMENT_MAX_BYTES) { setPendingErr({ message: "File terlalu besar. Maksimal 10MB." }); return }
@@ -507,23 +770,37 @@ function CustomerDetailForm() {
         setPendingDoc({ file: f, type: pendingTypeRef.current })
     }
 
+    // Persetujuan PDP dicabut sebelum save → file yang sudah dipilih ikut dibuang, tidak ikut terunggah.
+    function togglePdpConsent(checked: boolean) {
+        setPdpConsent(checked)
+        if (!checked) setPendingDoc(null)
+    }
+
+    // Create mode: file bisa dipilih setelah persetujuan dicentang. Edit mode: upload baru bisa dilakukan
+    // setelah persetujuan tercatat (dicatat lewat dialog Preferensi & Persetujuan).
+    const pdpReady = isEdit ? !!pdpRecordedAt : pdpConsent
+
     function renderPendingUpload(type: ApiDocumentType, label: string) {
         const chosen = pendingDoc?.type === type ? pendingDoc : null
         return (
             <>
                 {chosen ? (
-                    <Flex w="100%" align="center" gap="8px" px="10px" py="8px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px" bg="white">
-                        <Flex flexDir="column" minW="0" flex="1">
+                    <Flex w="100%" align="center" gap="10px" p="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="10px" bg="white">
+                        <FilePreview file={chosen.file} />
+                        <Flex flexDir="column" minW="0" flex="1" textAlign="left">
                             <Text color="#1C2833" fontSize="13px" fontWeight="medium" truncate>{chosen.file.name}</Text>
-                            <Text color="#64748B" fontSize="13px">{fmtFileSize(chosen.file.size)} · diunggah saat disimpan</Text>
+                            <Text color="#64748B" fontSize="12px">{fmtFileSize(chosen.file.size)} · diunggah saat disimpan</Text>
                         </Flex>
-                        <Button size="xs" variant="ghost" color="#64748B" disabled={saving} onClick={() => setPendingDoc(null)}>Hapus</Button>
+                        <Button size="xs" variant="ghost" color="#64748B" disabled={saving} onClick={() => setPendingDoc(null)}>Ganti</Button>
                     </Flex>
                 ) : (
-                    <Button w="100%" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="8px" fontSize="14px" disabled={saving}
+                    <Button w="100%" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="8px" fontSize="14px" disabled={saving || !pdpReady}
                         onClick={() => { pendingTypeRef.current = type; pendingInputRef.current?.click() }}>
                         <FaRegFileImage size={15} aria-hidden="true" /> {label}
                     </Button>
+                )}
+                {!pdpReady && !chosen && (
+                    <Text fontSize="12px" color="#64748B" textAlign="center">Centang persetujuan di atas untuk memilih file.</Text>
                 )}
                 {pendingErr && <ErrorAlert status="error" message={pendingErr.message} requestId={pendingErr.requestId} />}
             </>
@@ -577,7 +854,7 @@ function CustomerDetailForm() {
         )
     }
 
-    // ── Save/Cancel action block ──────────────────────────────────────────────
+    // ── Save/Cancel action block (tambah nasabah only) ─────────────────────────
 
     // A render helper, not a nested component: a component declared inside the render
     // body is a new type every render, so React would remount it on every keystroke.
@@ -589,7 +866,7 @@ function CustomerDetailForm() {
                     borderColor={dark ? "rgba(134,239,172,0.4)" : "#BBF7D0"}
                     borderRadius="8px" px="12px" py="10px">
                     <Text fontSize="13px" color={dark ? "#86EFAC" : "#16A34A"}>
-                        Data berhasil {isEdit ? "diperbarui" : "disimpan"}! Mengalihkan...
+                        Data berhasil disimpan! Mengalihkan...
                     </Text>
                 </Flex>
             )}
@@ -606,7 +883,7 @@ function CustomerDetailForm() {
                 fontSize="15px" fontWeight="bold" py="16px" borderRadius="10px" gap="8px"
                 onClick={handleSave} loading={saving} disabled={saving || saveSuccess}
             >
-                {isEdit ? "Perbarui Data" : "Simpan Data Nasabah"} <FaArrowRight />
+                Simpan Data Nasabah <FaArrowRight />
             </Button>
             <Button
                 bg={dark ? "transparent" : "white"}
@@ -620,6 +897,304 @@ function CustomerDetailForm() {
             </Button>
         </Flex>
     )
+
+    // ── Field blocks (dipakai tambah nasabah dan dialog mode lihat) ────────────
+
+    function renderIndIdentitas() {
+        return (
+            <>
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!indErr.nik}>
+                        <Field.Label {...lbl}>NOMOR INDUK KEPENDUDUKAN (NIK) <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Input placeholder="Contoh: 3273012345678901" maxLength={16} inputMode="numeric"
+                            value={ind.nik} onChange={(e) => updInd("nik")(e.target.value.replace(/\D/g, ""))} />
+                        {!indErr.nik && <Field.HelperText fontSize="12px" color="#64748B">Sesuai E-KTP, 16 digit angka.</Field.HelperText>}
+                        <ErrText msg={indErr.nik} />
+                    </Field.Root>
+                    <Field.Root invalid={!!indErr.npwp_personal}>
+                        <Field.Label {...lbl}>NPWP (OPSIONAL)</Field.Label>
+                        <Input placeholder="00.000.000.0-000.000" maxLength={20} inputMode="numeric"
+                            value={ind.npwp_personal} onChange={(e) => updInd("npwp_personal")(e.target.value.replace(/[^\d.\-]/g, ""))} />
+                        <ErrText msg={indErr.npwp_personal} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <Field.Root invalid={!!indErr.display_name}>
+                    <Field.Label {...lbl}>NAMA LENGKAP (SESUAI KTP) <Text as="span" color="#DC2626">*</Text></Field.Label>
+                    <Input placeholder="Masukkan nama lengkap"
+                        value={ind.display_name} onChange={(e) => updInd("display_name")(e.target.value)} />
+                    <ErrText msg={indErr.display_name} />
+                </Field.Root>
+
+                <Field.Root>
+                    <Field.Label {...lbl}>TANGGAL LAHIR</Field.Label>
+                    <Input type="date"
+                        value={ind.date_of_birth} onChange={(e) => updInd("date_of_birth")(e.target.value)} />
+                </Field.Root>
+            </>
+        )
+    }
+
+    function renderIndKontak() {
+        return (
+            <>
+                <Field.Root invalid={!!indErr.personal_email}>
+                    <Field.Label {...lbl}>EMAIL</Field.Label>
+                    <Input placeholder="nama@email.com"
+                        value={ind.personal_email} onChange={(e) => updInd("personal_email")(e.target.value)} />
+                    <ErrText msg={indErr.personal_email} />
+                </Field.Root>
+
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!indErr.personal_phone}>
+                        <Field.Label {...lbl}>NO. TELEPON (HP)</Field.Label>
+                        <PhoneInput value={ind.personal_phone}
+                            onChange={(v) => { updInd("personal_phone")(v); if (sameWaInd) updInd("personal_whatsapp")(v) }}
+                            invalid={!!indErr.personal_phone} />
+                        <ErrText msg={indErr.personal_phone} />
+                    </Field.Root>
+                    <Field.Root invalid={!!indErr.personal_whatsapp}>
+                        <Flex justify="space-between" align="center" gap="8px">
+                            <Field.Label {...lbl} mb="0">NO. WHATSAPP</Field.Label>
+                            <Checkbox.Root size="sm" checked={sameWaInd}
+                                onCheckedChange={(e) => toggleSameWaInd(!!e.checked)} colorPalette="green">
+                                <Checkbox.HiddenInput />
+                                <Checkbox.Control />
+                                <Checkbox.Label fontSize="13px" color="#5D6D7E" whiteSpace="nowrap">Sama dengan HP</Checkbox.Label>
+                            </Checkbox.Root>
+                        </Flex>
+                        <PhoneInput value={ind.personal_whatsapp}
+                            onChange={updInd("personal_whatsapp")}
+                            disabled={sameWaInd}
+                            invalid={!!indErr.personal_whatsapp} />
+                        {!indErr.personal_whatsapp && <Field.HelperText fontSize="12px" color="#64748B">Dipakai untuk mengirim e-Polis.</Field.HelperText>}
+                        <ErrText msg={indErr.personal_whatsapp} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <Field.Root>
+                    <Field.Label {...lbl}>ALAMAT LENGKAP</Field.Label>
+                    <Textarea placeholder="Contoh: Jl. Sudirman No. 123, Kebayoran Baru, Jakarta Selatan"
+                        value={ind.personal_address} onChange={(e) => updInd("personal_address")(e.target.value)} />
+                </Field.Root>
+            </>
+        )
+    }
+
+    function renderCorpPerusahaan() {
+        return (
+            <>
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!corpErr.display_name}>
+                        <Field.Label {...clbl}>Nama Perusahaan <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Input placeholder="Contoh: PT Teknologi Maju Jaya"
+                            value={corp.display_name} onChange={(e) => updCorp("display_name")(e.target.value)} />
+                        <ErrText msg={corpErr.display_name} />
+                    </Field.Root>
+                    <Field.Root invalid={!!corpErr.company_legal_name}>
+                        <Field.Label {...clbl}>Nama Legal <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Input placeholder="Sesuai Akta Notaris"
+                            value={corp.company_legal_name} onChange={(e) => updCorp("company_legal_name")(e.target.value)} />
+                        <ErrText msg={corpErr.company_legal_name} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!corpErr.npwp_company}>
+                        <Field.Label {...clbl}>NPWP <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Input placeholder="00.000.000.0-000.000" maxLength={20} inputMode="numeric"
+                            value={corp.npwp_company} onChange={(e) => updCorp("npwp_company")(e.target.value.replace(/[^\d.\-]/g, ""))} />
+                        <ErrText msg={corpErr.npwp_company} />
+                    </Field.Root>
+                    <Field.Root>
+                        <Field.Label {...clbl}>NIB</Field.Label>
+                        <Input placeholder="Nomor Induk Berusaha"
+                            value={corp.nib} onChange={(e) => updCorp("nib")(e.target.value)} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <Field.Root>
+                    <Field.Label {...clbl}>Tipe Bisnis</Field.Label>
+                    <SearchSelect
+                        placeholder="Pilih Tipe Bisnis"
+                        value={corp.business_type} onChange={updCorp("business_type")}
+                        options={BUSINESS_TYPE_OPTIONS} clearable />
+                </Field.Root>
+            </>
+        )
+    }
+
+    function renderCorpKontak() {
+        return (
+            <>
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!corpErr.company_email}>
+                        <Field.Label {...clbl}>Email Kantor</Field.Label>
+                        <Input placeholder="corporate@company.com"
+                            value={corp.company_email} onChange={(e) => updCorp("company_email")(e.target.value)} />
+                        <ErrText msg={corpErr.company_email} />
+                    </Field.Root>
+                    <Field.Root invalid={!!corpErr.company_phone}>
+                        <Field.Label {...clbl}>No. Telp Kantor</Field.Label>
+                        <Input placeholder="(021) 1234567"
+                            value={corp.company_phone} onChange={(e) => updCorp("company_phone")(e.target.value)} />
+                        <ErrText msg={corpErr.company_phone} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <Field.Root>
+                    <Field.Label {...clbl}>Alamat Operasional</Field.Label>
+                    <Textarea rows={3} placeholder="Alamat lengkap operasional saat ini..."
+                        value={corp.operational_address} onChange={(e) => updCorp("operational_address")(e.target.value)} />
+                </Field.Root>
+
+                <Field.Root>
+                    <Flex justify="space-between" align="center">
+                        <Field.Label {...clbl} mb="0">Alamat Legal (Sesuai Domisili/NPWP)</Field.Label>
+                        <Button type="button" variant="plain" h="auto" minW="0" p="0" fontWeight="normal" color="#3B82F6" fontSize="13px" cursor="pointer"
+                            onClick={() => updCorp("legal_address")(corp.operational_address)}>
+                            ⟳ Samakan dengan Operasional
+                        </Button>
+                    </Flex>
+                    <Textarea rows={3} placeholder="Alamat sesuai dokumen hukum..." mt="2"
+                        value={corp.legal_address} onChange={(e) => updCorp("legal_address")(e.target.value)} />
+                </Field.Root>
+            </>
+        )
+    }
+
+    function renderCorpPic() {
+        return (
+            <>
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!corpErr.pic_name}>
+                        <Field.Label {...clbl}>Nama PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <Input placeholder="Nama Lengkap PIC"
+                            value={corp.pic_name} onChange={(e) => updCorp("pic_name")(e.target.value)} />
+                        <ErrText msg={corpErr.pic_name} />
+                    </Field.Root>
+                    <Field.Root>
+                        <Field.Label {...clbl}>Jabatan PIC</Field.Label>
+                        <Input placeholder="Contoh: Direktur Keuangan"
+                            value={corp.pic_role} onChange={(e) => updCorp("pic_role")(e.target.value)} />
+                    </Field.Root>
+                </SimpleGrid>
+
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root invalid={!!corpErr.pic_phone}>
+                        <Field.Label {...clbl}>No. HP PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
+                        <PhoneInput value={corp.pic_phone}
+                            onChange={(v) => { updCorp("pic_phone")(v); if (sameWaCorp) updCorp("pic_whatsapp")(v) }}
+                            invalid={!!corpErr.pic_phone} />
+                        <ErrText msg={corpErr.pic_phone} />
+                    </Field.Root>
+                    <Field.Root invalid={!!corpErr.pic_whatsapp}>
+                        <Flex justify="space-between" align="center" gap="8px">
+                            <Field.Label {...clbl} mb="0">No. WA PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
+                            <Checkbox.Root size="sm" checked={sameWaCorp}
+                                onCheckedChange={(e) => toggleSameWaCorp(!!e.checked)} colorPalette="green">
+                                <Checkbox.HiddenInput />
+                                <Checkbox.Control />
+                                <Checkbox.Label fontSize="13px" color="#5D6D7E" whiteSpace="nowrap">Sama dengan HP</Checkbox.Label>
+                            </Checkbox.Root>
+                        </Flex>
+                        <PhoneInput value={corp.pic_whatsapp}
+                            onChange={updCorp("pic_whatsapp")}
+                            disabled={sameWaCorp}
+                            invalid={!!corpErr.pic_whatsapp} />
+                        <ErrText msg={corpErr.pic_whatsapp} />
+                    </Field.Root>
+                </SimpleGrid>
+            </>
+        )
+    }
+
+    /** Status dan sumber nasabah; berlaku untuk perorangan maupun perusahaan. */
+    function renderStatus() {
+        const isInd = activeTab === "individual"
+        const cur = isInd ? ind : corp
+        const set = (k: string) => (v: string) =>
+            isInd ? updInd(k as keyof typeof ind)(v) : updCorp(k as keyof typeof corp)(v)
+        return (
+            <>
+                <SimpleGrid columns={{ md: 2 }} gap="16px">
+                    <Field.Root>
+                        <Field.Label {...lbl}>STATUS</Field.Label>
+                        <SearchSelect value={cur.status} onChange={set("status")} options={STATUS_OPTIONS} />
+                    </Field.Root>
+                    <Field.Root>
+                        <Field.Label {...lbl}>SUMBER</Field.Label>
+                        <SearchSelect value={cur.source} onChange={set("source")} options={SOURCE_OPTIONS} />
+                    </Field.Root>
+                </SimpleGrid>
+                {cur.source === "referral" && (
+                    <Field.Root>
+                        <Field.Label {...lbl}>SUB-AGEN PEREFERENSI</Field.Label>
+                        <SubAgentSelect value={cur.referred_by_agent_id} onChange={set("referred_by_agent_id")} ariaLabel="Sub-agen pereferensi" />
+                    </Field.Root>
+                )}
+            </>
+        )
+    }
+
+    /** Isi dialog Preferensi & Persetujuan: opt-out WhatsApp dan persetujuan PDP. */
+    function renderPreferensi() {
+        return (
+            <>
+                <Checkbox.Root size="sm" checked={waOptOut} onCheckedChange={(e) => setWaOptOut(e.checked === true)} alignItems="flex-start">
+                    <Checkbox.HiddenInput />
+                    <Checkbox.Control />
+                    <Checkbox.Label fontSize="14px" color="#1C2833" lineHeight="1.5">
+                        Nasabah tidak mau menerima broadcast dan ucapan WhatsApp
+                    </Checkbox.Label>
+                </Checkbox.Root>
+                <PdpConsentBox checked={pdpConsent} onChange={togglePdpConsent} recordedAt={pdpRecordedAt} />
+            </>
+        )
+    }
+
+    function renderSectionBody(section: EditSection): ReactNode {
+        if (section === "preferensi") return renderPreferensi()
+        if (section === "status") return renderStatus()
+        if (activeTab === "individual") return section === "identitas" ? renderIndIdentitas() : renderIndKontak()
+        if (section === "perusahaan") return renderCorpPerusahaan()
+        if (section === "kontak") return renderCorpKontak()
+        return renderCorpPic()
+    }
+
+    // ── Mode lihat: kartu read-only per bagian ─────────────────────────────────
+
+    const renderStatusView = () => {
+        const cur = activeTab === "individual" ? ind : corp
+        return (
+            <ViewSection title={SECTION_TITLE.status} onEdit={() => openEdit("status")}>
+                <ViewField label="Status" value={statusLabel(cur.status)} />
+                <ViewField label="Sumber" value={sourceLabel(cur.source)} />
+                {cur.source === "referral" && (
+                    <ViewField label="Sub-agen Pereferensi" value={cur.referred_by_agent_id ? "Tercatat" : undefined} span />
+                )}
+            </ViewSection>
+        )
+    }
+
+    const renderPreferensiView = () => (
+        <ViewSection title={SECTION_TITLE.preferensi} onEdit={() => openEdit("preferensi")}>
+            <ViewField label="Broadcast & ucapan WhatsApp" value={waOptOut ? "Tidak menerima" : "Menerima"} />
+            <ViewField label="Persetujuan PDP (KYC)" value={pdpRecordedAt ? `Tercatat ${fmtDateID(pdpRecordedAt)}` : "Belum tercatat"} />
+        </ViewSection>
+    )
+
+    /** Status persetujuan PDP di kartu Verifikasi. Di mode lihat hanya tampilan; perubahan lewat dialog. */
+    function renderPdpStatus() {
+        if (!isEdit) return <PdpConsentBox checked={pdpConsent} onChange={togglePdpConsent} recordedAt={pdpRecordedAt} />
+        return (
+            <Text fontSize="13px" fontWeight="medium" textAlign="center" color={pdpRecordedAt ? "#16A34A" : "#B45309"}>
+                {pdpRecordedAt
+                    ? `Persetujuan PDP tercatat ${fmtDateID(pdpRecordedAt)}`
+                    : "Persetujuan PDP belum tercatat. Atur lewat Preferensi & Persetujuan."}
+            </Text>
+        )
+    }
 
     // ── Render ────────────────────────────────────────────────────────────────
 
@@ -664,100 +1239,38 @@ function CustomerDetailForm() {
 
                     {/* ── Individual ─────────────────────────────────────────── */}
                     <Tabs.Content value="individual">
-                        <Flex w="100%" gap={{ base: "24px", md: "32px" }} flexDir={{ base: "column", md: "row" }}>
-                            {/* Left form */}
-                            <Flex w={{ base: "100%", md: "70%" }}>
-                                <Card.Root w="100%" border="1px solid" borderColor="#F1F5F9" borderRadius="12px">
-                                    <Card.Body gap="24px" p={{ base: "16px", md: "32px" }}>
-                                        <Flex borderLeft="4px solid" borderColor="#0D1B3E" pl="12px">
-                                            <Text color="#0D1B3E" fontSize="17px" fontWeight="semibold">Data Identitas</Text>
-                                        </Flex>
-
-                                        <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                            <Field.Root invalid={!!indErr.nik}>
-                                                <Field.Label {...lbl}>NOMOR INDUK KEPENDUDUKAN (NIK) <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                                <Input placeholder="Contoh: 3273012345678901" maxLength={16}
-                                                    value={ind.nik} onChange={(e) => updInd("nik")(e.target.value)} />
-                                                <ErrText msg={indErr.nik} />
-                                            </Field.Root>
-                                            <Field.Root>
-                                                <Field.Label {...lbl}>NPWP (OPSIONAL)</Field.Label>
-                                                <Input placeholder="00.000.000.0-000.000"
-                                                    value={ind.npwp_personal} onChange={(e) => updInd("npwp_personal")(e.target.value)} />
-                                            </Field.Root>
-                                        </SimpleGrid>
-
-                                        <Field.Root invalid={!!indErr.display_name}>
-                                            <Field.Label {...lbl}>NAMA LENGKAP (SESUAI KTP) <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                            <Input placeholder="Masukkan nama lengkap"
-                                                value={ind.display_name} onChange={(e) => updInd("display_name")(e.target.value)} />
-                                            <ErrText msg={indErr.display_name} />
-                                        </Field.Root>
-
-                                        <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                            <Field.Root>
-                                                <Field.Label {...lbl}>TANGGAL LAHIR</Field.Label>
-                                                <Input type="date"
-                                                    value={ind.date_of_birth} onChange={(e) => updInd("date_of_birth")(e.target.value)} />
-                                            </Field.Root>
-                                            <Field.Root invalid={!!indErr.personal_email}>
-                                                <Field.Label {...lbl}>EMAIL</Field.Label>
-                                                <Input placeholder="nama@email.com"
-                                                    value={ind.personal_email} onChange={(e) => updInd("personal_email")(e.target.value)} />
-                                                <ErrText msg={indErr.personal_email} />
-                                            </Field.Root>
-                                        </SimpleGrid>
-
-                                        <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                            <Field.Root invalid={!!indErr.personal_phone}>
-                                                <Field.Label {...lbl}>NO. TELEPON (HP)</Field.Label>
-                                                <PhoneInput value={ind.personal_phone}
-                                                    onChange={(v) => { updInd("personal_phone")(v); if (sameWaInd) updInd("personal_whatsapp")(v) }}
-                                                    invalid={!!indErr.personal_phone} />
-                                                <ErrText msg={indErr.personal_phone} />
-                                            </Field.Root>
-                                            <Field.Root invalid={!!indErr.personal_whatsapp}>
-                                                <Field.Label {...lbl}>NO. WHATSAPP</Field.Label>
-                                                <Flex gap="8px" align="center">
-                                                    <PhoneInput value={ind.personal_whatsapp}
-                                                        onChange={updInd("personal_whatsapp")}
-                                                        disabled={sameWaInd}
-                                                        invalid={!!indErr.personal_whatsapp} />
-                                                    <Checkbox.Root size="sm" checked={sameWaInd}
-                                                        onCheckedChange={(e) => toggleSameWaInd(!!e.checked)} colorPalette="green">
-                                                        <Checkbox.HiddenInput />
-                                                        <Checkbox.Control />
-                                                        <Checkbox.Label fontSize="13px" color="#5D6D7E" whiteSpace="nowrap">Sama</Checkbox.Label>
-                                                    </Checkbox.Root>
-                                                </Flex>
-                                                <ErrText msg={indErr.personal_whatsapp} />
-                                            </Field.Root>
-                                        </SimpleGrid>
-
-                                        <Field.Root>
-                                            <Field.Label {...lbl}>ALAMAT LENGKAP</Field.Label>
-                                            <Textarea placeholder="Contoh: Jl. Sudirman No. 123, Kebayoran Baru, Jakarta Selatan"
-                                                value={ind.personal_address} onChange={(e) => updInd("personal_address")(e.target.value)} />
-                                        </Field.Root>
-
-                                        <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                            <Field.Root>
-                                                <Field.Label {...lbl}>STATUS</Field.Label>
-                                                <SearchSelect value={ind.status} onChange={updInd("status")} options={STATUS_OPTIONS} />
-                                            </Field.Root>
-                                            <Field.Root>
-                                                <Field.Label {...lbl}>SUMBER</Field.Label>
-                                                <SearchSelect value={ind.source} onChange={updInd("source")} options={SOURCE_OPTIONS} />
-                                            </Field.Root>
-                                        </SimpleGrid>
-                                        {ind.source === "referral" && (
-                                            <Field.Root>
-                                                <Field.Label {...lbl}>SUB-AGEN PEREFERENSI</Field.Label>
-                                                <SubAgentSelect value={ind.referred_by_agent_id} onChange={updInd("referred_by_agent_id")} ariaLabel="Sub-agen pereferensi" />
-                                            </Field.Root>
-                                        )}
-                                    </Card.Body>
-                                </Card.Root>
+                        <Flex w="100%" gap={{ base: "16px", md: "24px" }} flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
+                            {/* Left: form (tambah) atau kartu lihat (detail) */}
+                            <Flex w={{ base: "100%", md: "70%" }} flexDir="column" gap="16px">
+                                {isEdit ? (
+                                    <>
+                                        <ViewSection title={SECTION_TITLE.identitas} onEdit={() => openEdit("identitas")}>
+                                            <ViewField label="NIK" value={ind.nik} />
+                                            <ViewField label="NPWP" value={ind.npwp_personal} />
+                                            <ViewField label="Nama Lengkap (sesuai KTP)" value={ind.display_name} />
+                                            <ViewField label="Tanggal Lahir" value={dateView(ind.date_of_birth)} />
+                                        </ViewSection>
+                                        <ViewSection title={SECTION_TITLE.kontak} onEdit={() => openEdit("kontak")}>
+                                            <ViewField label="Email" value={ind.personal_email} />
+                                            <ViewField label="No. Telepon (HP)" value={phoneView(ind.personal_phone)} />
+                                            <ViewField label="No. WhatsApp" value={phoneView(ind.personal_whatsapp)} />
+                                            <ViewField label="Alamat Lengkap" value={ind.personal_address} span />
+                                        </ViewSection>
+                                        {renderStatusView()}
+                                        {renderPreferensiView()}
+                                    </>
+                                ) : (
+                                    <Card.Root w="100%" border="1px solid" borderColor="#F1F5F9" borderRadius="12px">
+                                        <Card.Body gap="16px" p={{ base: "16px", md: "24px" }}>
+                                            <Flex borderLeft="4px solid" borderColor="#0D1B3E" pl="12px">
+                                                <Text color="#0D1B3E" fontSize="17px" fontWeight="semibold">Data Identitas</Text>
+                                            </Flex>
+                                            {renderIndIdentitas()}
+                                            {renderIndKontak()}
+                                            {renderStatus()}
+                                        </Card.Body>
+                                    </Card.Root>
+                                )}
                             </Flex>
 
                             {/* Right sidebar */}
@@ -788,10 +1301,11 @@ function CustomerDetailForm() {
                                                     ? "Unggah KTP untuk melengkapi dokumen KYC (APU-PPT)"
                                                     : "Pilih foto KTP, akan diunggah otomatis saat data nasabah disimpan"}
                                             </Text>
+                                            {renderPdpStatus()}
                                             {!isEdit && renderPendingUpload("ktp", "Pilih Foto KTP")}
                                             {isEdit && (
                                                 <Button w="100%" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="8px" fontSize="14px"
-                                                    onClick={() => setKycUpload("ktp")}>
+                                                    minH="44px" disabled={!pdpReady} onClick={() => setKycUpload("ktp")}>
                                                     <FaRegFileImage size={15} aria-hidden="true" /> Unggah Foto KTP
                                                 </Button>
                                             )}
@@ -799,116 +1313,61 @@ function CustomerDetailForm() {
                                     </Card.Body>
                                 </Card.Root>
 
-                                {renderActionRow()}
+                                {!isEdit && renderActionRow()}
                             </Flex>
                         </Flex>
                     </Tabs.Content>
 
                     {/* ── Corporate ──────────────────────────────────────────── */}
                     <Tabs.Content value="corporate">
-                        <Flex gap="32px" flexDir="column">
-                            {/* Company info */}
-                            <Card.Root borderRadius="12px" border="1px solid" borderColor="#F1F5F9">
-                                <Card.Body gap="24px" p={{ base: "16px", md: "32px" }}>
-                                    <Flex gap="12px" align="center">
-                                        <Image src={companyImg.src} alt="" w="40px" h="40px" />
-                                        <Flex flexDir="column">
-                                            <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Informasi Perusahaan</Text>
-                                            <Text color="#5D6D7E" fontSize="13px">Lengkapi detail legalitas dan operasional perusahaan nasabah</Text>
-                                        </Flex>
-                                    </Flex>
+                        <Flex gap="16px" flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
+                        {/* Left column: company + PIC. Right column: verification + legal docs, starts at the top. */}
+                        <Flex w={{ base: "100%", md: "70%" }} flexDir="column" gap="16px">
+                            {isEdit ? (
+                                <>
+                                    <ViewSection title={SECTION_TITLE.perusahaan} onEdit={() => openEdit("perusahaan")}>
+                                        <ViewField label="Nama Perusahaan" value={corp.display_name} />
+                                        <ViewField label="Nama Legal" value={corp.company_legal_name} />
+                                        <ViewField label="NPWP" value={corp.npwp_company} />
+                                        <ViewField label="NIB" value={corp.nib} />
+                                        <ViewField label="Tipe Bisnis" value={corp.business_type} />
+                                    </ViewSection>
+                                    <ViewSection title={SECTION_TITLE.kontak} onEdit={() => openEdit("kontak")}>
+                                        <ViewField label="Email Kantor" value={corp.company_email} />
+                                        <ViewField label="No. Telp Kantor" value={corp.company_phone} />
+                                        <ViewField label="Alamat Operasional" value={corp.operational_address} span />
+                                        <ViewField label="Alamat Legal (sesuai domisili/NPWP)" value={corp.legal_address} span />
+                                    </ViewSection>
+                                    <ViewSection title={SECTION_TITLE.pic} onEdit={() => openEdit("pic")}>
+                                        <ViewField label="Nama PIC" value={corp.pic_name} />
+                                        <ViewField label="Jabatan PIC" value={corp.pic_role} />
+                                        <ViewField label="No. HP PIC" value={phoneView(corp.pic_phone)} />
+                                        <ViewField label="No. WA PIC" value={phoneView(corp.pic_whatsapp)} />
+                                    </ViewSection>
+                                    {renderStatusView()}
+                                    {renderPreferensiView()}
+                                </>
+                            ) : (
+                                <>
+                                    {/* Company info */}
+                                    <Card.Root borderRadius="12px" border="1px solid" borderColor="#F1F5F9">
+                                        <Card.Body gap="16px" p={{ base: "16px", md: "24px" }}>
+                                            <Flex gap="12px" align="center">
+                                                <Image src={companyImg.src} alt="" w="40px" h="40px" />
+                                                <Flex flexDir="column">
+                                                    <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Informasi Perusahaan</Text>
+                                                    <Text color="#5D6D7E" fontSize="13px">Lengkapi detail legalitas dan operasional perusahaan nasabah</Text>
+                                                </Flex>
+                                            </Flex>
+                                            {renderCorpPerusahaan()}
+                                            {renderCorpKontak()}
+                                            {renderStatus()}
+                                        </Card.Body>
+                                    </Card.Root>
 
-                                    <SimpleGrid columns={{ lg: 3 }} gap="24px">
-                                        <Field.Root invalid={!!corpErr.display_name}>
-                                            <Field.Label {...clbl}>Nama Perusahaan <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                            <Input placeholder="Contoh: PT Teknologi Maju Jaya"
-                                                value={corp.display_name} onChange={(e) => updCorp("display_name")(e.target.value)} />
-                                            <ErrText msg={corpErr.display_name} />
-                                        </Field.Root>
-                                        <Field.Root invalid={!!corpErr.company_legal_name}>
-                                            <Field.Label {...clbl}>Nama Legal <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                            <Input placeholder="Sesuai Akta Notaris"
-                                                value={corp.company_legal_name} onChange={(e) => updCorp("company_legal_name")(e.target.value)} />
-                                            <ErrText msg={corpErr.company_legal_name} />
-                                        </Field.Root>
-                                        <Field.Root invalid={!!corpErr.npwp_company}>
-                                            <Field.Label {...clbl}>NPWP <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                            <Input placeholder="00.000.000.0-000.000"
-                                                value={corp.npwp_company} onChange={(e) => updCorp("npwp_company")(e.target.value)} />
-                                            <ErrText msg={corpErr.npwp_company} />
-                                        </Field.Root>
-                                    </SimpleGrid>
-
-                                    <SimpleGrid columns={{ lg: 3 }} gap="24px">
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>NIB</Field.Label>
-                                            <Input placeholder="Nomor Induk Berusaha"
-                                                value={corp.nib} onChange={(e) => updCorp("nib")(e.target.value)} />
-                                        </Field.Root>
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>Tipe Bisnis</Field.Label>
-                                            <SearchSelect
-                                                placeholder="Pilih Tipe Bisnis"
-                                                value={corp.business_type} onChange={updCorp("business_type")}
-                                                options={BUSINESS_TYPE_OPTIONS} clearable />
-                                        </Field.Root>
-                                        <Field.Root invalid={!!corpErr.company_email}>
-                                            <Field.Label {...clbl}>Email Kantor</Field.Label>
-                                            <Input placeholder="corporate@company.com"
-                                                value={corp.company_email} onChange={(e) => updCorp("company_email")(e.target.value)} />
-                                            <ErrText msg={corpErr.company_email} />
-                                        </Field.Root>
-                                    </SimpleGrid>
-
-                                    <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>No. Telp Kantor</Field.Label>
-                                            <Input placeholder="(021) 1234567"
-                                                value={corp.company_phone} onChange={(e) => updCorp("company_phone")(e.target.value)} />
-                                        </Field.Root>
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>Alamat Operasional</Field.Label>
-                                            <Input placeholder="Alamat lengkap operasional saat ini..."
-                                                value={corp.operational_address} onChange={(e) => updCorp("operational_address")(e.target.value)} />
-                                        </Field.Root>
-                                    </SimpleGrid>
-
-                                    <Field.Root>
-                                        <Flex justify="space-between" align="center">
-                                            <Field.Label {...clbl} mb="0">Alamat Legal (Sesuai Domisili/NPWP)</Field.Label>
-                                            <Button type="button" variant="plain" h="auto" minW="0" p="0" fontWeight="normal" color="#3B82F6" fontSize="13px" cursor="pointer"
-                                                onClick={() => updCorp("legal_address")(corp.operational_address)}>
-                                                ⟳ Samakan dengan Operasional
-                                            </Button>
-                                        </Flex>
-                                        <Input placeholder="Alamat sesuai dokumen hukum..." mt="2"
-                                            value={corp.legal_address} onChange={(e) => updCorp("legal_address")(e.target.value)} />
-                                    </Field.Root>
-
-                                    <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>STATUS</Field.Label>
-                                            <SearchSelect value={corp.status} onChange={updCorp("status")} options={STATUS_OPTIONS} />
-                                        </Field.Root>
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>SUMBER</Field.Label>
-                                            <SearchSelect value={corp.source} onChange={updCorp("source")} options={SOURCE_OPTIONS} />
-                                        </Field.Root>
-                                    </SimpleGrid>
-                                    {corp.source === "referral" && (
-                                        <Field.Root>
-                                            <Field.Label {...clbl}>SUB-AGEN PEREFERENSI</Field.Label>
-                                            <SubAgentSelect value={corp.referred_by_agent_id} onChange={updCorp("referred_by_agent_id")} ariaLabel="Sub-agen pereferensi" />
-                                        </Field.Root>
-                                    )}
-                                </Card.Body>
-                            </Card.Root>
-
-                            {/* PIC + right sidebar */}
-                            <Flex w="100%" gap={{ base: "24px", md: "32px" }} flexDir={{ base: "column", md: "row" }}>
-                                <Flex w={{ base: "100%", md: "70%" }}>
+                                    {/* PIC */}
                                     <Card.Root w="100%" borderRadius="12px" border="1px solid" borderColor="#F1F5F9">
-                                        <Card.Body gap="24px" p={{ base: "16px", md: "32px" }}>
+                                        <Card.Body gap="16px" p={{ base: "16px", md: "24px" }}>
                                             <Flex gap="12px" align="center">
                                                 <Box p="8px" bg="#EFF6FF" borderRadius="8px" color="#0D1B3E"><LuUser size={20} /></Box>
                                                 <Flex flexDir="column">
@@ -916,52 +1375,15 @@ function CustomerDetailForm() {
                                                     <Text color="#5D6D7E" fontSize="13px">Detail orang yang bertanggung jawab (Person In Charge).</Text>
                                                 </Flex>
                                             </Flex>
-
-                                            <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                                <Field.Root invalid={!!corpErr.pic_name}>
-                                                    <Field.Label {...clbl}>Nama PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                                    <Input placeholder="Nama Lengkap PIC"
-                                                        value={corp.pic_name} onChange={(e) => updCorp("pic_name")(e.target.value)} />
-                                                    <ErrText msg={corpErr.pic_name} />
-                                                </Field.Root>
-                                                <Field.Root>
-                                                    <Field.Label {...clbl}>Jabatan PIC</Field.Label>
-                                                    <Input placeholder="Contoh: Direktur Keuangan"
-                                                        value={corp.pic_role} onChange={(e) => updCorp("pic_role")(e.target.value)} />
-                                                </Field.Root>
-                                            </SimpleGrid>
-
-                                            <SimpleGrid columns={{ md: 2 }} gap="24px">
-                                                <Field.Root invalid={!!corpErr.pic_phone}>
-                                                    <Field.Label {...clbl}>No. HP PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                                    <PhoneInput value={corp.pic_phone}
-                                                        onChange={(v) => { updCorp("pic_phone")(v); if (sameWaCorp) updCorp("pic_whatsapp")(v) }}
-                                                        invalid={!!corpErr.pic_phone} />
-                                                    <ErrText msg={corpErr.pic_phone} />
-                                                </Field.Root>
-                                                <Field.Root invalid={!!corpErr.pic_whatsapp}>
-                                                    <Field.Label {...clbl}>No. WA PIC <Text as="span" color="#DC2626">*</Text></Field.Label>
-                                                    <Flex gap="8px" align="center">
-                                                        <PhoneInput value={corp.pic_whatsapp}
-                                                            onChange={updCorp("pic_whatsapp")}
-                                                            disabled={sameWaCorp}
-                                                            invalid={!!corpErr.pic_whatsapp} />
-                                                        <Checkbox.Root size="sm" checked={sameWaCorp}
-                                                            onCheckedChange={(e) => toggleSameWaCorp(!!e.checked)} colorPalette="green">
-                                                            <Checkbox.HiddenInput />
-                                                            <Checkbox.Control />
-                                                            <Checkbox.Label fontSize="13px" color="#5D6D7E" whiteSpace="nowrap">Sama</Checkbox.Label>
-                                                        </Checkbox.Root>
-                                                    </Flex>
-                                                    <ErrText msg={corpErr.pic_whatsapp} />
-                                                </Field.Root>
-                                            </SimpleGrid>
+                                            {renderCorpPic()}
                                         </Card.Body>
                                     </Card.Root>
-                                </Flex>
+                                </>
+                            )}
+                        </Flex>
 
-                                {/* Right sidebar */}
-                                <Flex w={{ base: "100%", md: "30%" }} gap="24px" flexDir="column">
+                        {/* Right sidebar */}
+                        <Flex w={{ base: "100%", md: "30%" }} gap="16px" flexDir="column">
                                     <Card.Root bgColor="#0D1B3E" color="white" borderRadius="12px">
                                         <Card.Body gap="12px">
                                             <Text fontSize="15px" fontWeight="semibold">Verifikasi Data</Text>
@@ -983,7 +1405,7 @@ function CustomerDetailForm() {
                                                     </Flex>
                                                 ))}
                                             </Flex>
-                                            {renderActionRow(true)}
+                                            {!isEdit && renderActionRow(true)}
                                         </Card.Body>
                                     </Card.Root>
 
@@ -992,9 +1414,10 @@ function CustomerDetailForm() {
                                         <Icon size="md" color="fg.muted"><LuUpload /></Icon>
                                         <Box fontWeight="bold" fontSize="15px" color="#1C2833">Dokumen Legal</Box>
                                         <Box color="#64748B" fontSize="13px">Akta Pendirian, NIB, NPWP, KTP Direktur — PDF, JPG, PNG (Maks. 10MB)</Box>
+                                        {renderPdpStatus()}
                                         {isEdit ? (
                                             <Button size="sm" variant="outline" borderColor="#0D1B3E" color="#0D1B3E" gap="6px" fontSize="14px"
-                                                onClick={() => setKycUpload("akta_pendirian")}>
+                                                minH="44px" disabled={!pdpReady} onClick={() => setKycUpload("akta_pendirian")}>
                                                 <LuUpload size={13} /> Unggah Dokumen Legal
                                             </Button>
                                         ) : (
@@ -1002,7 +1425,6 @@ function CustomerDetailForm() {
                                         )}
                                     </Flex>
                                 </Flex>
-                            </Flex>
                         </Flex>
                     </Tabs.Content>
                 </Tabs.Root>
@@ -1036,8 +1458,22 @@ function CustomerDetailForm() {
                 )}
             </Flex>
 
-            <input ref={pendingInputRef} type="file" accept={DOCUMENT_ACCEPT} hidden
+            <input ref={pendingInputRef} type="file" accept={KYC_FILE_ACCEPT} hidden
                 onChange={(e) => { pickPendingDoc(e.target.files?.[0]); e.target.value = "" }} />
+
+            {isEdit && editing && (
+                <FormDialog
+                    title={`Ubah ${SECTION_TITLE[editing]}`}
+                    size="560px"
+                    saving={dialogSaving}
+                    error={dialogError}
+                    closed={dialogSaved}
+                    onClose={closeEdit}
+                    onSubmit={() => saveSection(editing)}
+                >
+                    {renderSectionBody(editing)}
+                </FormDialog>
+            )}
 
             {docCustomer && (
                 <UploadDocumentDialog
