@@ -229,19 +229,19 @@ function FireFields({ form, onChange }: Pick<RiskDetailsFieldsProps, "form" | "o
             </Group>
             <Group title="Gangguan Usaha (Business Interruption)">
                 <Grid {...GRID}>
-                    <Field label="Laba Kotor Dipertanggungkan (Rp)" hint="Kosongkan jika BI tidak diambil"><MoneyInput value={form.bi_gross_profit} onChange={(v) => onChange({ bi_gross_profit: v })} /></Field>
-                    <Field label="Periode Ganti Rugi (bulan)"><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={2} value={form.bi_indemnity_months} onChange={(e) => onChange({ bi_indemnity_months: e.target.value.replace(/\D/g, "") })} /></Field>
-                    <Field label="Risiko Sendiri Waktu (hari)"><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={3} value={form.bi_time_deductible_days} onChange={(e) => onChange({ bi_time_deductible_days: e.target.value.replace(/\D/g, "") })} /></Field>
+                    <Field label="Laba Kotor Dipertanggungkan (Rp)" hint="Kosongkan jika BI tidak diambil" labelMinH={LIMIT_LABEL_MIN_H}><MoneyInput value={form.bi_gross_profit} onChange={(v) => onChange({ bi_gross_profit: v })} /></Field>
+                    <Field label="Periode Ganti Rugi (bulan)" labelMinH={LIMIT_LABEL_MIN_H}><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={2} placeholder="mis. 12" value={form.bi_indemnity_months} onChange={(e) => onChange({ bi_indemnity_months: e.target.value.replace(/\D/g, "") })} /></Field>
+                    <Field label="Risiko Sendiri Waktu (hari)" labelMinH={LIMIT_LABEL_MIN_H}><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={3} placeholder="mis. 30" value={form.bi_time_deductible_days} onChange={(e) => onChange({ bi_time_deductible_days: e.target.value.replace(/\D/g, "") })} /></Field>
                 </Grid>
             </Group>
             <Group title="Stok Deklarasi (Adjustable)">
                 <Toggle label="Polis stok deklarasi: premi deposit, deklarasi bulanan, penyesuaian di akhir periode" checked={form.is_stock_declaration} onChange={(v) => onChange({ is_stock_declaration: v })} />
                 {form.is_stock_declaration && (
                     <Grid {...GRID}>
-                        <Field label="Nilai Stok Maksimum (Rp)"><MoneyInput value={form.stock_max_sum_insured} onChange={(v) => onChange({ stock_max_sum_insured: v })} /></Field>
-                        <Field label="Rate Stok (‰)"><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={9} value={form.stock_rate_permille} onChange={(e) => onChange({ stock_rate_permille: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
-                        <Field label="Premi Deposit (Rp)"><MoneyInput value={form.stock_deposit_premium} onChange={(v) => onChange({ stock_deposit_premium: v })} /></Field>
-                        <Field label="Batas Pengembalian (% deposit)" hint="Umumnya 50% sesuai wording"><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={6} placeholder="50" value={form.stock_refund_cap_percent} onChange={(e) => onChange({ stock_refund_cap_percent: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
+                        <Field label="Nilai Stok Maksimum (Rp)" labelMinH={LIMIT_LABEL_MIN_H}><MoneyInput value={form.stock_max_sum_insured} onChange={(v) => onChange({ stock_max_sum_insured: v })} /></Field>
+                        <Field label="Rate Stok (‰)" labelMinH={LIMIT_LABEL_MIN_H}><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={9} placeholder="mis. 0.5" value={form.stock_rate_permille} onChange={(e) => onChange({ stock_rate_permille: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
+                        <Field label="Premi Deposit (Rp)" labelMinH={LIMIT_LABEL_MIN_H}><MoneyInput value={form.stock_deposit_premium} onChange={(v) => onChange({ stock_deposit_premium: v })} /></Field>
+                        <Field label="Batas Pengembalian (% deposit)" hint="Umumnya 50% sesuai wording" labelMinH={LIMIT_LABEL_MIN_H}><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={6} placeholder="50" value={form.stock_refund_cap_percent} onChange={(e) => onChange({ stock_refund_cap_percent: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
                     </Grid>
                 )}
             </Group>

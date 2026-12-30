@@ -1,9 +1,29 @@
 "use client"
 
-import { Box, Flex, Input } from "@chakra-ui/react"
+import { useLayoutEffect, useRef } from "react"
+import { Box, Flex, Input, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { INPUT, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
+
+const ADDRESS_MAX_LINES = 5
+
+/** Textarea that grows with its content, up to ADDRESS_MAX_LINES, then scrolls. */
+function AutoTextarea(props: React.ComponentProps<typeof Textarea>) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = "auto"
+    const style = getComputedStyle(el)
+    const lineH = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5
+    const pad = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+    const max = lineH * ADDRESS_MAX_LINES + pad
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`
+    el.style.overflowY = el.scrollHeight > max ? "auto" : "hidden"
+  }, [props.value])
+  return <Textarea ref={ref} {...props} />
+}
 
 /** Address of the insured property (fire products). */
 export function RiskLocationSection({ m }: { m: PolicyForm }) {
@@ -12,12 +32,13 @@ export function RiskLocationSection({ m }: { m: PolicyForm }) {
   return (
     <Section title="Lokasi Risiko">
       <Flex flexDir="column" gap="16px">
-        <FField label="Alamat Lokasi Risiko" hint="Alamat properti yang dipertanggungkan" required error={fieldErrors.risk_address}>
-          <Input
+        <FField block label="Alamat Lokasi Risiko" hint="Alamat properti yang dipertanggungkan" required error={fieldErrors.risk_address}>
+          <AutoTextarea
             {...INPUT} {...errBorder(fieldErrors.risk_address)}
+            h="auto" resize="none" w="100%" py="8px" rows={2}
             placeholder="Contoh: Jl. Industri No. 5, RT 003/RW 002"
             value={form.risk_address}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("risk_address", e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => set("risk_address", e.target.value)}
           />
         </FField>
         <Flex gap="12px">
