@@ -61,13 +61,13 @@ export function TemplateDialog({ template, placeholders, onClose, onSaved }: {
             )}
             <Field.Root required invalid={!!errors.name}>
                 <Field.Label {...FIELD_LABEL}>Nama <Field.RequiredIndicator /></Field.Label>
-                <Input {...CLAIM_INPUT} maxLength={150} value={name}
+                <Input {...CLAIM_INPUT} placeholder="mis. Pengingat jatuh tempo" maxLength={150} value={name}
                     onChange={(e) => { setName(e.target.value); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
                 {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
             </Field.Root>
             <Field.Root required invalid={!!errors.body}>
                 <Field.Label {...FIELD_LABEL}>Isi pesan <Field.RequiredIndicator /></Field.Label>
-                <Textarea fontSize="15px" rows={6} maxLength={2000} value={body}
+                <Textarea fontSize="15px" rows={6} placeholder="Tulis isi pesan, mis. Halo {customer_name}, polis Anda akan jatuh tempo pada {due_date}." maxLength={2000} value={body}
                     onChange={(e) => { setBody(e.target.value); if (errors.body) setErrors((p) => ({ ...p, body: undefined })) }} />
                 {errors.body && <Field.ErrorText fontSize="14px">{errors.body}</Field.ErrorText>}
             </Field.Root>

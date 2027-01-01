@@ -16,6 +16,8 @@ import { fmtFileSize, fmtIDR } from "@/lib/format"
 const MAX_BYTES = 5 * 1024 * 1024
 // How often the dialog asks for a policy import job's status.
 const JOB_POLL_MS = 2000
+// How long a finished job stays on screen at 100% before the result panel replaces it.
+const FINISH_HOLD_MS = 1200
 
 type FormErr = { message: string; requestId?: string }
 
@@ -57,7 +59,9 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
   const pickId = useRef(0)
   // The job poll reads the latest onDone without restarting the poll.
   const onDoneRef = useRef(onDone)
-  onDoneRef.current = onDone
+  useEffect(() => {
+    onDoneRef.current = onDone
+  })
 
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -70,7 +74,9 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
   const [result, setResult] = useState<ImportResult | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
   const [job, setJob] = useState<PolicyImportJob | null>(null)
+  const finishTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const jobRunning = job !== null && (job.status === "queued" || job.status === "running")
+  useEffect(() => () => clearTimeout(finishTimer.current), [])
   const busy = checking || importing
 
   // Creeps toward 95% while the server works on a synchronous import; the answer moves it to 100%.
@@ -90,11 +96,15 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
         const j = await getPolicyImportJob(jobId!)
         if (cancelled) return
         if (j.status === "done") {
+          // Keep the job on screen at 100% for a moment, so the finish is visible before the result panel replaces it.
           const r: ImportResult = { dry_run: false, total: j.total_rows, inserted: j.inserted_count, failed_count: j.failed_count, failed: j.failed }
-          setResult(r)
-          setJob(null)
+          setJob({ ...j, processed_rows: j.total_rows })
           setJobId(null)
-          onDoneRef.current(j.inserted_count)
+          finishTimer.current = setTimeout(() => {
+            setResult(r)
+            setJob(null)
+            onDoneRef.current(j.inserted_count)
+          }, FINISH_HOLD_MS)
           return
         }
         if (j.status === "failed") {
@@ -315,16 +325,20 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
                     </Box>
                   )}
 
-                  {jobRunning && job && (
+                  {job && job.status !== "failed" && (
                     <Box mt="8px">
                       <Flex justify="space-between" mb="6px" fontSize="14px" color="#475569" gap="8px" flexWrap="wrap">
-                        <Text>{job.status === "queued" ? "Menunggu diproses…" : "Mengimpor di latar belakang…"}</Text>
+                        <Text fontWeight={job.status === "done" ? "bold" : undefined} color={job.status === "done" ? "#16A34A" : undefined}>
+                          {job.status === "done" ? "Impor selesai" : job.status === "queued" ? "Menunggu diproses…" : "Mengimpor di latar belakang…"}
+                        </Text>
                         <Text>{job.processed_rows} dari {job.total_rows} baris</Text>
                       </Flex>
-                      <Bar pct={job.total_rows > 0 ? Math.min(100, Math.round((job.processed_rows / job.total_rows) * 100)) : 0} label="Progres impor polis" />
-                      <Text mt="6px" fontSize="13px" color="#64748B">
-                        Import berjalan di latar belakang. Worker memproses antrean sekitar setiap menit, jadi proses bisa menunggu hingga 1 menit sebelum dimulai. Dialog ini memperbarui progres otomatis.
-                      </Text>
+                      <Bar pct={job.status === "done" ? 100 : job.total_rows > 0 ? Math.min(100, Math.round((job.processed_rows / job.total_rows) * 100)) : 0} label="Progres impor polis" />
+                      {jobRunning && (
+                        <Text mt="6px" fontSize="13px" color="#64748B">
+                          Import berjalan di latar belakang. Worker memproses antrean sekitar setiap menit, jadi proses bisa menunggu hingga 1 menit sebelum dimulai. Dialog ini memperbarui progres otomatis.
+                        </Text>
+                      )}
                     </Box>
                   )}
 
@@ -340,7 +354,7 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
                     </Box>
                   )}
 
-                  {result && <ResultView result={result} />}
+                  {result && <ResultView kind={kind} result={result} />}
 
                   {error && <Box mt="8px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
                 </Box>
@@ -354,9 +368,9 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
                 </Button>
               )}
               <Button variant="outline" h="44px" px="24px" fontSize="15px" color="#111827" borderColor="#94A3B8" disabled={busy} onClick={close}>
-                {finished || jobRunning ? "Tutup" : "Batal"}
+                {finished || job !== null ? "Tutup" : "Batal"}
               </Button>
-              {!finished && !jobRunning && (
+              {!finished && job === null && (
                 <Button h="44px" px="24px" bg="#0D1B3E" color="white" fontSize="15px" fontWeight="semibold" _hover={{ bg: "#1A2F5C" }}
                   loading={importing} loadingText="Mengimpor..." disabled={!canImport || busy} onClick={confirmImport}>
                   {preview ? `Impor ${preview.valid_count} baris valid` : "Impor"}
@@ -378,7 +392,7 @@ function Bar({ pct, label }: { pct: number; label: string }) {
   return (
     <Box h="10px" bg="#E2E8F0" borderRadius="full" overflow="hidden" role="progressbar" aria-label={label}
       aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-      <Box h="100%" bg="#0D1B3E" borderRadius="full" transition="width 0.25s" w={`${Math.round(pct)}%`} />
+      <Box h="100%" bg={pct >= 100 ? "#16A34A" : "#0D1B3E"} borderRadius="full" transition="width 0.6s ease-out, background-color 0.3s" w={`${Math.round(pct)}%`} />
     </Box>
   )
 }
@@ -412,12 +426,24 @@ function PreviewRow({ kind, r }: { kind: ImportKind; r: ImportPreviewRow }) {
   )
 }
 
-function ResultView({ result }: { result: ImportResult }) {
+const NOUN: Record<ImportKind, string> = { customers: "nasabah", policies: "polis", occupations: "kode okupasi" }
+
+function ResultView({ kind, result }: { kind: ImportKind; result: ImportResult }) {
+  const allOk = result.inserted > 0 && result.failed_count === 0
   return (
     <Box>
-      <Flex align="center" gap="8px" mb="6px" color={result.inserted ? "#16A34A" : "#D97706"}>
-        <LuCircleCheck size={16} />
-        <Text fontSize="15px" fontWeight="bold">{result.inserted} dari {result.total} baris berhasil diimpor</Text>
+      <Flex align="flex-start" gap="10px" mb="8px" p="12px" borderRadius="10px"
+        bg={allOk ? "#DCFCE7" : "#FFFBEB"} color={allOk ? "#166534" : "#92400E"} role="status">
+        <LuCircleCheck size={20} />
+        <Box>
+          <Text fontSize="15px" fontWeight="bold">
+            {allOk ? "Impor berhasil" : result.inserted ? "Impor selesai dengan catatan" : "Tidak ada yang diimpor"}
+          </Text>
+          <Text fontSize="14px">
+            {result.inserted} {NOUN[kind]} diimpor dari {result.total} baris
+            {result.failed_count > 0 ? `, ${result.failed_count} baris dilewati` : ""}.
+          </Text>
+        </Box>
       </Flex>
       {result.failed.length > 0 && (
         <Box>

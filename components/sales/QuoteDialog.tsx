@@ -210,7 +210,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                 </Box>
             )}
             <FormField label="Objek yang dipertanggungkan" hint="Contoh: Toyota Avanza 2022 B 1234 XYZ, Gudang di Cikarang">
-                <Input {...CLAIM_INPUT} maxLength={500} value={object} onChange={(e) => setObject(e.target.value)} />
+                <Input {...CLAIM_INPUT} placeholder="mis. Toyota Avanza 2022 B 1234 XYZ" maxLength={500} value={object} onChange={(e) => setObject(e.target.value)} />
             </FormField>
             <FormRow>
                 <FormField label="Periode mulai"><Input {...CLAIM_INPUT} type="date" value={start} onChange={(e) => { setStart(e.target.value); if (errors.end) setErrors((p) => ({ ...p, end: undefined })); if (e.target.value && !end) setEnd(addToISODate(e.target.value, { years: 1, days: -1 })) }} /></FormField>
@@ -226,7 +226,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                     <FormField label="Mata uang"><SearchSelect value={currency} onChange={setCurrency} options={CURRENCIES.map(c => ({ value: c, label: c }))} /></FormField>
                     {currency !== "IDR" && <Field.Root required invalid={!!errors.fx}>
                         <Field.Label {...FIELD_LABEL}>Kurs (Rp) <Field.RequiredIndicator /></Field.Label>
-                        <Input {...CLAIM_INPUT} inputMode="decimal" value={fx} onChange={(e) => { setFx(e.target.value.replace(/[^\d.,]/g, "")); if (errors.fx) setErrors((p) => ({ ...p, fx: undefined })) }} />
+                        <Input {...CLAIM_INPUT} placeholder="mis. 16500" inputMode="decimal" value={fx} onChange={(e) => { setFx(e.target.value.replace(/[^\d.,]/g, "")); if (errors.fx) setErrors((p) => ({ ...p, fx: undefined })) }} />
                         {errors.fx && <Field.ErrorText fontSize="14px">{errors.fx}</Field.ErrorText>}
                     </Field.Root>}
                 </FormRow>
@@ -283,7 +283,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                                             <Box key={it.key} flex="1" minW="140px">
                                                 <Field.Root invalid={!!errors[`rate_${o.key}_${i2}`]}>
                                                     <Field.Label {...FIELD_LABEL}>{`Rate ‰ · ${it.label || COVERAGE_TYPE_LABELS[it.coverage_type as ApiCoverageType] || it.coverage_type}`}</Field.Label>
-                                                    <Input {...CLAIM_INPUT} inputMode="decimal" maxLength={8} value={o.item_rates[i2] ?? ""}
+                                                    <Input {...CLAIM_INPUT} placeholder="Tulis alasan penolakan" inputMode="decimal" maxLength={8} value={o.item_rates[i2] ?? ""}
                                                         onChange={(e) => { patch(o.key, { item_rates: { ...o.item_rates, [i2]: e.target.value.replace(/[^\d.,]/g, "") } }); setErrors((p) => ({ ...p, [`rate_${o.key}`]: undefined, [`rate_${o.key}_${i2}`]: undefined })) }} />
                                                     {p !== null && <Field.HelperText fontSize="14px" color="#475569">{fmtIDR(p)}</Field.HelperText>}
                                                 </Field.Root>
@@ -328,7 +328,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                                         options={[{ value: "fixed", label: "Nominal tetap" }, { value: "percent_claim", label: "% klaim (min.)" }, { value: "percent_sum_insured", label: "% TSI (min.)" }]} />
                                 </FormField>
                                 <FormRow>
-                                    {o.dType && o.dType !== "fixed" && <FormField label="%"><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={6} value={o.dPercent} onChange={(e) => patch(o.key, { dPercent: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>}
+                                    {o.dType && o.dType !== "fixed" && <FormField label="%"><Input {...CLAIM_INPUT} placeholder="mis. 10" inputMode="decimal" maxLength={6} value={o.dPercent} onChange={(e) => patch(o.key, { dPercent: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>}
                                     {o.dType && <FormField label={o.dType === "fixed" ? "Nominal" : "Minimum"}><MoneyInput value={o.dAmount} onChange={(v) => patch(o.key, { dAmount: v })} /></FormField>}
                                 </FormRow>
                             </FormRow>
@@ -348,7 +348,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                     </Box>
                 )
             })}
-            <FormField label="Catatan untuk nasabah"><Textarea {...CLAIM_INPUT} rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
+            <FormField label="Catatan untuk nasabah"><Textarea {...CLAIM_INPUT} placeholder="Tulis catatan untuk nasabah" rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
         </FormDialog>
     )
 }

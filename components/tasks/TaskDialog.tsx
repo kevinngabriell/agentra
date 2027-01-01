@@ -72,7 +72,7 @@ export function TaskDialog({ task, link, onClose, onSaved }: {
                 {errors.due && <Field.ErrorText fontSize="14px">{errors.due}</Field.ErrorText>}
             </Field.Root>
             <FormField label="Catatan (opsional)">
-                <Textarea {...CLAIM_INPUT} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                <Textarea {...CLAIM_INPUT} placeholder="Tulis catatan (opsional)" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </FormField>
         </FormDialog>
     )

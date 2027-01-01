@@ -18,12 +18,13 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
 
         <CustomerField value={form.customer_id} onChange={(v) => set("customer_id", v)} error={fieldErrors.customer_id} />
 
-        <FField label="Sub-Agen" hint="Opsional — terisi otomatis dari sub-agen yang merujuk nasabah ini">
+        <FField block label="Sub-Agen" hint="Opsional — terisi otomatis dari sub-agen yang merujuk nasabah ini">
           <SubAgentSelect value={form.issuing_agent_id} onChange={(v) => set("issuing_agent_id", v)} />
         </FField>
 
-        <FField label="Perusahaan Asuransi" required error={fieldErrors.insurer_id}>
+        <FField block label="Perusahaan Asuransi" required error={fieldErrors.insurer_id}>
           <SearchSelect
+            w="100%"
             invalid={!!fieldErrors.insurer_id}
             value={form.insurer_id}
             onChange={v => handleInsurerChange(v)}
@@ -33,9 +34,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
           />
         </FField>
 
-        <FField label="Nomor Polis" required error={fieldErrors.policy_number}>
+        <FField block label="Nomor Polis" required error={fieldErrors.policy_number}>
           <Input
-            {...INPUT} {...errBorder(fieldErrors.policy_number)}
+            {...INPUT} w="100%" {...errBorder(fieldErrors.policy_number)}
             placeholder="Contoh: 01/001/2024/00001"
             value={form.policy_number}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handlePolicyNumber(e.target.value)}
@@ -60,19 +61,21 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
 
         <Flex gap="12px" w="100%">
           <Box flex="1" minW="0">
-            <FField label="Jenis Produk" required error={fieldErrors.product_type}>
+            <FField block label="Jenis Produk" required error={fieldErrors.product_type}>
               <SearchSelect
+                w="100%"
                 invalid={!!fieldErrors.product_type}
+                disabled={!form.insurer_id}
                 value={form.product_type}
                 onChange={handleProductChange}
-                placeholder="Pilih produk"
+                placeholder={form.insurer_id ? "Pilih produk" : "Pilih insurer dulu"}
                 options={productOptions.map(p => ({ value: p.product_code, label: p.product_name }))}
                 clearable
               />
             </FField>
           </Box>
           <Box w="72px" flexShrink={0}>
-            <FField label="Tahun">
+            <FField block label="Tahun">
               <Input
                 {...INPUT} w="100%" type="number" min={1} max={10}
                 value={form.policy_year}
@@ -83,8 +86,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
         </Flex>
 
         {isFireProduct && (
-          <FField label="Kelas Konstruksi Bangunan" hint="Wajib untuk produk kebakaran">
+          <FField block label="Kelas Konstruksi Bangunan" hint="Wajib untuk produk kebakaran">
             <SearchSelect
+              w="100%"
               value={form.construction_class}
               onChange={v => set("construction_class", v)}
               placeholder="Pilih kelas konstruksi"
@@ -95,9 +99,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
         )}
 
         {!isFireProduct && (
-          <FField label="Objek Pertanggungan">
+          <FField block label="Objek Pertanggungan">
             <Input
-              {...INPUT}
+              {...INPUT} w="100%"
               placeholder="Mis: Honda Civic 2020 B 1234 ABC"
               value={form.object_insured}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("object_insured", e.target.value)}
@@ -105,9 +109,9 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
           </FField>
         )}
 
-        <FField label="Nama Tertanggung" hint="Opsional — kosongkan untuk memakai nama nasabah">
+        <FField block label="Nama Tertanggung" hint="Opsional — kosongkan untuk memakai nama nasabah">
           <Input
-            {...INPUT}
+            {...INPUT} w="100%"
             placeholder="Kosongkan untuk memakai nama nasabah"
             value={form.insured_name}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => set("insured_name", e.target.value)}

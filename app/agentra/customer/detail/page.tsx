@@ -177,9 +177,11 @@ function FilePreview({ file }: { file: File }) {
     // URL dibuat dan dicabut di dalam effect yang sama. Dulu URL dibuat di useMemo dan dicabut saat cleanup;
     // di StrictMode effect jalan dua kali, jadi URL tercabut sebelum gambar sempat dimuat.
     const [url, setUrl] = useState<string | null>(null)
+    // The object URL lives outside React, so syncing it into state from the effect is the intended pattern.
     useEffect(() => {
         if (!file.type.startsWith("image/")) return
         const next = URL.createObjectURL(file)
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- object URL is external state; see comment above
         setUrl(next)
         return () => URL.revokeObjectURL(next)
     }, [file])

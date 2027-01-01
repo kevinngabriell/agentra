@@ -38,7 +38,7 @@ export function ChangeKindFields({ value, onChange, billing = false, reasonError
             {value.change_kind === "correction" ? (
                 <Field.Root required invalid={!!reasonError}>
                     <Field.Label {...FIELD_LABEL}>Alasan koreksi <Field.RequiredIndicator /></Field.Label>
-                    <Textarea {...CLAIM_INPUT} rows={2} maxLength={500} value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
+                    <Textarea {...CLAIM_INPUT} rows={2} placeholder="Tulis alasan koreksi" maxLength={500} value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
                     {reasonError
                         ? <Field.ErrorText fontSize="14px">{reasonError}</Field.ErrorText>
                         : <Field.HelperText fontSize="14px" color="#475569">Contoh: salah pilih nasabah, salah ketik uang pertanggungan.</Field.HelperText>}
@@ -46,12 +46,14 @@ export function ChangeKindFields({ value, onChange, billing = false, reasonError
             ) : (
                 <>
                 <FormRow>
-                    <FormField label="Nomor endosemen">
-                        <Input {...CLAIM_INPUT} maxLength={60} value={value.endorsement_number} onChange={(e) => set({ endorsement_number: e.target.value })} />
-                    </FormField>
-                    <FormField label="Tanggal efektif">
+                    <Field.Root required>
+                        <Field.Label {...FIELD_LABEL}>Nomor endosemen <Field.RequiredIndicator /></Field.Label>
+                        <Input {...CLAIM_INPUT} placeholder="mis. END-2026-001" maxLength={60} value={value.endorsement_number} onChange={(e) => set({ endorsement_number: e.target.value })} />
+                    </Field.Root>
+                    <Field.Root required>
+                        <Field.Label {...FIELD_LABEL}>Tanggal efektif <Field.RequiredIndicator /></Field.Label>
                         <Input {...CLAIM_INPUT} type="date" value={value.effective_date} onChange={(e) => set({ effective_date: e.target.value })} />
-                    </FormField>
+                    </Field.Root>
                 </FormRow>
                 {billing && (
                     <>

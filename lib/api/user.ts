@@ -72,6 +72,7 @@ export interface NotificationSettingsPayload {
     renewal_reminder_enabled?: boolean
     renewal_reminder_days?: number
     renewal_wa_message_template?: string
+    customer_renewal_wa_enabled?: boolean
 }
 
 export interface NotificationSettings {
@@ -88,6 +89,7 @@ export interface NotificationSettings {
     renewal_reminder_enabled?: boolean
     renewal_reminder_days: number
     renewal_wa_message_template: string | null
+    customer_renewal_wa_enabled?: boolean
     updated_by?: string
     updated_at?: string
 }

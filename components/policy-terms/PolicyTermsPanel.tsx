@@ -140,16 +140,16 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                             options={(Object.entries(DEDUCTIBLE_TYPE_LABELS) as [DeductibleType, string][]).map(([value, label]) => ({ value, label }))} />
                     </FormField>
                     {form.dType !== "fixed" && (
-                        <CheckedField label="Persentase (%)" error={errs.percent}>
+                        <CheckedField label="Persentase (%)" required error={errs.percent}>
                             <Input {...CLAIM_INPUT} {...errBorder(errs.percent)} inputMode="decimal" placeholder="10" maxLength={7} value={form.percent}
                                 onChange={(e) => set({ percent: e.target.value.replace(/[^\d.,]/g, "") })} />
                         </CheckedField>
                     )}
-                    <CheckedField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"} error={errs.amount}>
+                    <CheckedField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"} required={form.dType === "fixed"} error={errs.amount}>
                         <MoneyInput value={form.amount} onChange={(v) => set({ amount: v })} />
                     </CheckedField>
                     <FormField label="Judul (opsional)" hint="Contoh: Risiko sendiri kendaraan, Risiko sendiri banjir. Kosong = Risiko Sendiri.">
-                        <Input {...CLAIM_INPUT} maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
+                        <Input {...CLAIM_INPUT} placeholder="Kosongkan untuk Risiko Sendiri" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
                     </FormField>
                 </>
             ) : (
@@ -158,14 +158,14 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                         <SearchSelect value={form.pick} onChange={pickCatalog} placeholder="Pilih atau tulis sendiri"
                             options={[...catalogFor(type).map(e => ({ value: e.code, label: e.label })), { value: FREE_TEXT, label: "Lainnya (tulis sendiri)" }]} />
                     </FormField>
-                    <CheckedField label="Nama" error={errs.title}>
-                        <Input {...CLAIM_INPUT} {...errBorder(errs.title)} maxLength={200} value={form.title}
+                    <CheckedField label="Nama" required error={errs.title}>
+                        <Input {...CLAIM_INPUT} {...errBorder(errs.title)} placeholder={`Tulis nama ${TERM_TYPE_LABELS[type].toLowerCase()}`} maxLength={200} value={form.title}
                             onChange={(e) => set({ title: e.target.value, pick: form.pick && form.pick !== FREE_TEXT && e.target.value !== CATALOG_BY_CODE.get(form.pick)?.label ? FREE_TEXT : form.pick })} />
                     </CheckedField>
                 </>
             )}
             <FormField label="Keterangan / bunyi klausula (opsional)">
-                <Textarea {...CLAIM_INPUT} rows={3} maxLength={4000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+                <Textarea {...CLAIM_INPUT} rows={3} placeholder="Tulis bunyi klausula (opsional)" maxLength={4000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
             </FormField>
             {coverages.length > 0 && (
                 <FormField label="Berlaku untuk">

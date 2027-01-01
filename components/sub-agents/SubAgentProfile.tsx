@@ -472,13 +472,13 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                         <Flex flexDir="column" gap="12px">
                             <Field.Root required={!existing} invalid={!!errors.email} gap="4px">
                                 <Text {...CLAIM_LABEL}>Email (untuk login){!existing && <> <Required /></>}</Text>
-                                <Input {...CLAIM_INPUT} type="email" value={existing ? agent.account?.email ?? "" : email} disabled={existing}
+                                <Input {...CLAIM_INPUT} type="email" placeholder="mis. nama@email.com" value={existing ? agent.account?.email ?? "" : email} disabled={existing}
                                     onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors((p) => ({ ...p, email: undefined })) }} />
                                 {errors.email && <Field.ErrorText fontSize="14px">{errors.email}</Field.ErrorText>}
                             </Field.Root>
                             <Field.Root required invalid={!!errors.password} gap="4px">
                                 <Text {...CLAIM_LABEL}>Password baru <Required /></Text>
-                                <Input {...CLAIM_INPUT} type="password" autoComplete="new-password" value={password}
+                                <Input {...CLAIM_INPUT} type="password" placeholder="Tulis password baru" autoComplete="new-password" value={password}
                                     onChange={(e) => { setPassword(e.target.value); if (errors.password) setErrors((p) => ({ ...p, password: undefined })) }} />
                                 {errors.password && <Field.ErrorText fontSize="14px">{errors.password}</Field.ErrorText>}
                             </Field.Root>

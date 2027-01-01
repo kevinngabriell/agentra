@@ -78,7 +78,7 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
-    const [fieldErr, setFieldErr] = useState<{ rate?: string }>({})
+    const [fieldErr, setFieldErr] = useState<{ rate?: string; siFc?: string; premFc?: string }>({})
     const set = (p: Partial<typeof f>) => {
         setF(x => ({ ...x, ...p }))
         setFieldErr(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
@@ -87,7 +87,13 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
     const rateN = Number(f.rate.replace(",", "."))
 
     async function submit() {
-        if (foreign && !(rateN > 0)) { setFieldErr({ rate: "Isi kurs ke rupiah" }); return }
+        if (foreign) {
+            const found: typeof fieldErr = {}
+            if (!(rateN > 0)) found.rate = "Isi kurs ke rupiah"
+            if (!f.siFc) found.siFc = `TSI (${f.currency}) wajib diisi`
+            if (!f.premFc) found.premFc = `Premi (${f.currency}) wajib diisi`
+            if (Object.keys(found).length > 0) { setFieldErr(found); return }
+        }
         setFieldErr({})
         setSaving(true); setError(null)
         try {
@@ -103,23 +109,25 @@ function AdminDialog({ policy, onClose, onSaved }: { policy: ApiPolicyDetail; on
     return (
         <FormDialog title="Mata uang, covernote & pengingat" size="560px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Mata uang polis">
-                    <SearchSelect value={f.currency} onChange={(v) => set({ currency: v as Currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
-                </FormField>
-                {foreign && <CheckedField label={`Kurs 1 ${f.currency} (Rp)`} error={fieldErr.rate}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate)} inputMode="decimal" value={f.rate} onChange={(e) => set({ rate: e.target.value.replace(/[^\d.,]/g, "") })} /></CheckedField>}
+                <Box gridColumn={foreign ? undefined : "1 / -1"}>
+                    <FormField label="Mata uang polis">
+                        <SearchSelect value={f.currency} onChange={(v) => set({ currency: v as Currency })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+                    </FormField>
+                </Box>
+                {foreign && <CheckedField label={`Kurs 1 ${f.currency} (Rp)`} required error={fieldErr.rate}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.rate)} placeholder="mis. 16500" inputMode="decimal" value={f.rate} onChange={(e) => set({ rate: e.target.value.replace(/[^\d.,]/g, "") })} /></CheckedField>}
             </FormRow>
             {foreign && (
                 <FormRow>
-                    <FormField label={`TSI (${f.currency})`} hint={rateN > 0 && f.siFc ? `≈ ${fmtIDR(Number(f.siFc) * rateN)}` : undefined}>
-                        <Input {...CLAIM_INPUT} inputMode="decimal" value={f.siFc} onChange={(e) => set({ siFc: e.target.value.replace(/[^\d.]/g, "") })} />
-                    </FormField>
-                    <FormField label={`Premi (${f.currency})`} hint={rateN > 0 && f.premFc ? `≈ ${fmtIDR(Number(f.premFc) * rateN)}` : undefined}>
-                        <Input {...CLAIM_INPUT} inputMode="decimal" value={f.premFc} onChange={(e) => set({ premFc: e.target.value.replace(/[^\d.]/g, "") })} />
-                    </FormField>
+                    <CheckedField label={`TSI (${f.currency})`} required error={fieldErr.siFc} hint={rateN > 0 && f.siFc ? `≈ ${fmtIDR(Number(f.siFc) * rateN)}` : undefined}>
+                        <Input {...CLAIM_INPUT} {...errBorder(fieldErr.siFc)} placeholder="0" inputMode="decimal" value={f.siFc} onChange={(e) => set({ siFc: e.target.value.replace(/[^\d.]/g, "") })} />
+                    </CheckedField>
+                    <CheckedField label={`Premi (${f.currency})`} required error={fieldErr.premFc} hint={rateN > 0 && f.premFc ? `≈ ${fmtIDR(Number(f.premFc) * rateN)}` : undefined}>
+                        <Input {...CLAIM_INPUT} {...errBorder(fieldErr.premFc)} placeholder="0" inputMode="decimal" value={f.premFc} onChange={(e) => set({ premFc: e.target.value.replace(/[^\d.]/g, "") })} />
+                    </CheckedField>
                 </FormRow>
             )}
             <FormRow>
-                <FormField label="No. covernote"><Input {...CLAIM_INPUT} maxLength={60} value={f.cnNumber} onChange={(e) => set({ cnNumber: e.target.value })} /></FormField>
+                <FormField label="No. covernote"><Input {...CLAIM_INPUT} placeholder="mis. CN-2026-0001" maxLength={60} value={f.cnNumber} onChange={(e) => set({ cnNumber: e.target.value })} /></FormField>
                 <FormField label="Tanggal covernote"><Input {...CLAIM_INPUT} type="date" value={f.cnDate} onChange={(e) => set({ cnDate: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>

@@ -1,4 +1,5 @@
-import { Box, Field, Flex, Text } from "@chakra-ui/react"
+import { Box, Collapsible, Field, Flex, Text } from "@chakra-ui/react"
+import { LuChevronDown } from "react-icons/lu"
 import { type ApiCoverageType } from "@/lib/api/policies"
 import { fmtNumberID } from "@/lib/format"
 
@@ -41,17 +42,56 @@ export function Section({ title, children }: { title: string; children: React.Re
   )
 }
 
-export function FField({ label, required, hint, error, children }: {
-  label: string; required?: boolean; hint?: string; error?: string; children: React.ReactNode
+/**
+ * Optional block that starts collapsed (or open when it already holds data), so the
+ * form's required fields are not buried under sections the user may never use.
+ */
+export function OptionalSection({ title, summary, defaultOpen = false, children }: {
+  title: string; summary?: string; defaultOpen?: boolean; children: React.ReactNode
 }) {
   return (
-    // Field.Root is 100% wide by default; keep the field's own size so rows of fields lay out as before.
-    <Field.Root invalid={!!error} flexDir="column" w="auto">
-      <Flex flexDir="column" gap="5px">
-        <Text {...LBL}>
-          {label.toUpperCase()}
-          {required && <Text as="span" color="#DC2626"> *</Text>}
-        </Text>
+    <Collapsible.Root defaultOpen={defaultOpen} bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
+      <Collapsible.Trigger
+        type="button" w="100%" px="24px" py="16px" gap="12px"
+        display="flex" alignItems="center" justifyContent="space-between" textAlign="left"
+        cursor="pointer" bg="white" _hover={{ bg: "#F8FAFC" }}
+      >
+        <Flex flexDir="column" gap="2px" minW="0">
+          <Box borderLeft="3px solid #0D1B3E" pl="10px">
+            <Text color="#0D1B3E" fontSize="15px" fontWeight="semibold">{title}</Text>
+          </Box>
+          {summary && <Text fontSize="13px" color="#64748B" pl="13px">{summary}</Text>}
+        </Flex>
+        <Collapsible.Indicator transition="transform 0.2s" _open={{ transform: "rotate(180deg)" }} color="#64748B" flexShrink={0}>
+          <LuChevronDown size={18} />
+        </Collapsible.Indicator>
+      </Collapsible.Trigger>
+      <Collapsible.Content>
+        <Box px="24px" pb="24px">{children}</Box>
+      </Collapsible.Content>
+    </Collapsible.Root>
+  )
+}
+
+export function FField({ label, required, hint, error, block, labelMinH, children }: {
+  label: string; required?: boolean; hint?: string; error?: string
+  /** Fill the width of its container (use in stacked/column layouts). Default keeps the field's own size. */
+  block?: boolean
+  /** Reserve height for the label so inputs in a row line up even when one label wraps to two lines. */
+  labelMinH?: string
+  children: React.ReactNode
+}) {
+  return (
+    // Field.Root is 100% wide by default; keep the field's own size unless `block` is set.
+    <Field.Root invalid={!!error} flexDir="column" w={block ? "100%" : "auto"}>
+      {/* The inner column must fill the field too, or its children shrink to their content width. */}
+      <Flex flexDir="column" gap="5px" w={block ? "100%" : undefined}>
+        <Box minH={labelMinH} display="flex" alignItems="flex-start">
+          <Text {...LBL}>
+            {label.toUpperCase()}
+            {required && <Text as="span" color="#DC2626"> *</Text>}
+          </Text>
+        </Box>
         {children}
         {error
           ? <Field.ErrorText fontSize="13px">{error}</Field.ErrorText>

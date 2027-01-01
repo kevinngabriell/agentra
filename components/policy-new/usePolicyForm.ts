@@ -18,7 +18,7 @@ import { getMasterProducts, getProductTypes, type ApiMasterProduct, type ApiProd
 import { useWilayahCascade } from "@/lib/hooks/useWilayahCascade"
 import { getQuote, linkQuotePolicy } from "@/lib/api/quotes"
 import { type DraftTerm } from "@/components/policy-terms"
-import { EMPTY_RISK_FORM, membersToPayload, riskFormToPayload, validateRisk, type MemberForm, type RiskForm } from "@/components/risk-details"
+import { EMPTY_RISK_FORM, PA_SEATS_REQUIRED, membersToPayload, riskFormToPayload, validateRisk, type MemberForm, type RiskForm } from "@/components/risk-details"
 import { useState, useEffect, useMemo } from "react"
 import { fmtNumberID } from "@/lib/format"
 import { uid, toIDR, rawIDR, LocalCoverage, LocalCoassurance, FALLBACK_PRODUCTS, EMPTY } from "./shared"
@@ -276,6 +276,13 @@ export function usePolicyForm() {
     set("insurer_id", newInsurerId)
     const code = form.product_type
     if (!code) return
+    // Products are picked only after an insurer, so clearing the insurer clears the product too.
+    if (!newInsurerId) {
+      set("product_type", "")
+      set("construction_class", "")
+      setCommissionSource(null)
+      return
+    }
     const offered = masterProducts.some(p => p.product_code === code && offeredFor(p, newInsurerId))
     if (!offered) {
       set("product_type", "")
@@ -336,6 +343,7 @@ export function usePolicyForm() {
     // product codes are defined per agency.
     else if (!productOptions.some(p => p.product_code === form.product_type)) errs.product_type = "Jenis produk tidak valid"
     if (!form.policy_number.trim()) errs.policy_number = "Nomor polis wajib diisi"
+    if (localCoverages.length === 0) errs.coverage = "Minimal satu item coverage wajib diisi"
     if (!form.coverage_start) errs.coverage_start = "Tanggal coverage wajib diisi"
     if (!form.coverage_end) errs.coverage_end = "Tanggal coverage wajib diisi"
     else if (form.coverage_start && form.coverage_end <= form.coverage_start) errs.coverage_end = "Tanggal akhir coverage harus setelah tanggal mulai"
@@ -375,7 +383,8 @@ export function usePolicyForm() {
     const allowedRoles = riskGroup === "travel" ? ["traveller"] : riskGroup === "pa" ? ["insured", "beneficiary"] : []
     const members = riskMembers.filter(m => allowedRoles.includes(m.member_role))
     const riskProblem = riskGroup ? validateRisk(riskForm, members, riskGroup) : null
-    if (riskProblem) errs.risk_details = riskProblem
+    if (riskProblem === PA_SEATS_REQUIRED) errs.pa_passenger_seats = riskProblem
+    else if (riskProblem) errs.risk_details = riskProblem
 
     if (Object.keys(errs).length > 0) { setFieldErrors(errs); return }
     setFieldErrors({})

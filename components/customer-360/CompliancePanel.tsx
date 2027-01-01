@@ -46,7 +46,7 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
             </FormRow>
             <FormRow>
                 <FormField label="Tanggal screening"><Input {...CLAIM_INPUT} type="date" value={f.at} onChange={(e) => set({ at: e.target.value })} /></FormField>
-                <FormField label="Daftar yang dicek"><Input {...CLAIM_INPUT} maxLength={200} value={f.lists} onChange={(e) => set({ lists: e.target.value })} /></FormField>
+                <FormField label="Daftar yang dicek"><Input {...CLAIM_INPUT} placeholder="mis. DTTOT, PEP" maxLength={200} value={f.lists} onChange={(e) => set({ lists: e.target.value })} /></FormField>
             </FormRow>
             <Switch.Root checked={f.pep} onCheckedChange={(e) => set({ pep: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Nasabah adalah PEP (pejabat publik / keluarga / rekan dekat)</Switch.Label>
@@ -81,17 +81,17 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
             <FormRow>
                 <Field.Root required invalid={!!errors.name}>
                     <Field.Label {...FIELD_LABEL}>Nama lengkap <Field.RequiredIndicator /></Field.Label>
-                    <Input {...CLAIM_INPUT} maxLength={200} value={f.name}
+                    <Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={200} value={f.name}
                         onChange={(e) => { set({ name: e.target.value }); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
                     {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
                 </Field.Root>
-                <FormField label="NIK / paspor"><Input {...CLAIM_INPUT} maxLength={40} value={f.id} onChange={(e) => set({ id: e.target.value })} /></FormField>
+                <FormField label="NIK / paspor"><Input {...CLAIM_INPUT} placeholder="mis. 3271xxxxxxxxxxxx" maxLength={40} value={f.id} onChange={(e) => set({ id: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Kepemilikan (%)" hint="Pemilik manfaat: ≥ 25% saham atau pengendali"><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={6} value={f.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                <FormField label="Kepemilikan (%)" hint="Pemilik manfaat: ≥ 25% saham atau pengendali"><Input {...CLAIM_INPUT} placeholder="mis. 25" inputMode="decimal" maxLength={6} value={f.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
                 <FormField label="Jabatan / peran"><Input {...CLAIM_INPUT} maxLength={100} placeholder="Direktur Utama / pemegang saham" value={f.role} onChange={(e) => set({ role: e.target.value })} /></FormField>
             </FormRow>
-            <FormField label="Kewarganegaraan"><Input {...CLAIM_INPUT} maxLength={60} value={f.nat} onChange={(e) => set({ nat: e.target.value })} /></FormField>
+            <FormField label="Kewarganegaraan"><Input {...CLAIM_INPUT} placeholder="mis. Indonesia" maxLength={60} value={f.nat} onChange={(e) => set({ nat: e.target.value })} /></FormField>
             <Switch.Root checked={f.pep} onCheckedChange={(e) => set({ pep: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">PEP</Switch.Label>
             </Switch.Root>

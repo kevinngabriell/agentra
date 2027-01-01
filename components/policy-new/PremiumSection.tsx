@@ -7,69 +7,83 @@ import { INPUT, INPUT_LG, toIDR, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 
 /** Period, premium, fees and the commission preview. */
-export function PremiumSection({ m }: { m: PolicyForm }) {
+/** `part` renders only the period block or only the premium block, so the page can place coverage items between them. */
+export function PremiumSection({ m, part }: { m: PolicyForm; part?: "period" | "premium" }) {
   const { form, masterProducts, commissionSource, setCommissionSource, hasAutoFill, displaySI, displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount, duration, set, handleStartDate, handleEndDate, fieldErrors } = m
 
   return (
     <>
       {/* Periode */}
+      {part !== "premium" && (
       <Section title="Periode Pertanggungan">
-        <Flex gap="12px" align="center" flexWrap="wrap">
-          <FField label="Mulai" required error={fieldErrors.coverage_start}>
-            <Input
-              {...INPUT} {...errBorder(fieldErrors.coverage_start)} w="160px" type="date"
-              value={form.coverage_start}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleStartDate(e.target.value)}
-              required
-            />
-          </FField>
-          <Text color="#64748B" fontSize="15px">→</Text>
-          <FField label="Selesai" required error={fieldErrors.coverage_end}>
-            <Input
-              {...INPUT} {...errBorder(fieldErrors.coverage_end)} w="160px" type="date"
-              value={form.coverage_end}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleEndDate(e.target.value)}
-              required
-            />
-          </FField>
+        <Flex flexDir="column" gap="12px">
+          <Grid templateColumns={{ base: "1fr", sm: "1fr auto 1fr" }} gap="12px" alignItems="end">
+            <FField block label="Mulai" required error={fieldErrors.coverage_start}>
+              <Input
+                {...INPUT} {...errBorder(fieldErrors.coverage_start)} w="100%" type="date"
+                value={form.coverage_start}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleStartDate(e.target.value)}
+                required
+              />
+            </FField>
+            <Flex display={{ base: "none", sm: "flex" }} h="40px" align="center" justify="center" color="#64748B" fontSize="15px" aria-hidden>
+              →
+            </Flex>
+            <FField block label="Selesai" required error={fieldErrors.coverage_end}>
+              <Input
+                {...INPUT} {...errBorder(fieldErrors.coverage_end)} w="100%" type="date"
+                value={form.coverage_end}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleEndDate(e.target.value)}
+                required
+              />
+            </FField>
+          </Grid>
           {duration && (
-            <Box px="12px" py="5px" borderRadius="20px" bg="#DBEAFE">
-              <Text fontSize="13px" fontWeight="semibold" color="#1D4ED8">{duration}</Text>
-            </Box>
+            <Flex>
+              <Box px="12px" py="4px" borderRadius="20px" bg="#DBEAFE">
+                <Text fontSize="13px" fontWeight="semibold" color="#1D4ED8">Durasi {duration}</Text>
+              </Box>
+            </Flex>
           )}
         </Flex>
       </Section>
+      )}
 
       {/* Premi & Komisi */}
+      {part !== "period" && (
       <Section title="Premi & Komisi">
         <Flex flexDir="column" gap="16px">
 
-          <Grid templateColumns="repeat(auto-fit, minmax(min(100%, 200px), 1fr))" gap="16px">
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))" }} gap="16px" alignItems="start">
             <FField
+              block labelMinH="40px"
               label="Nilai Pertanggungan / TSI (IDR)" required
-              hint={hasAutoFill ? "Auto dari item coverage" : undefined}
+              hint={hasAutoFill ? "Auto dari item coverage" : "Isi item coverage dulu"}
             >
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
                 value={displaySI}
+                disabled={!hasAutoFill}
                 readOnly={hasAutoFill}
-                bg={hasAutoFill ? "#F8FAFC" : "white"}
+                bg="#F8FAFC"
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   set("sum_insured", toIDR(e.target.value))
                 }
               />
             </FField>
             <FField
+              block labelMinH="40px"
               label="Premi Nett (IDR)" required
-              hint={hasAutoFill ? "Auto dari item coverage" : undefined}
+              hint={hasAutoFill ? "Auto dari item coverage" : "Isi item coverage dulu"}
             >
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
                 value={displayPremium}
+                disabled={!hasAutoFill}
                 readOnly={hasAutoFill}
-                bg={hasAutoFill ? "#F8FAFC" : "white"}
+                bg="#F8FAFC"
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   set("premium_amount", toIDR(e.target.value))
                 }
@@ -77,8 +91,8 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
             </FField>
           </Grid>
 
-          <Grid templateColumns="repeat(auto-fit, minmax(min(100%, 130px), 1fr))" gap="16px">
-            <FField label="Materai (IDR)">
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(3, minmax(0, 1fr))" }} gap="16px" alignItems="start">
+            <FField block label="Materai (IDR)">
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
@@ -88,7 +102,7 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
                 }
               />
             </FField>
-            <FField label="Biaya Polis (IDR)">
+            <FField block label="Biaya Polis (IDR)">
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
@@ -98,7 +112,7 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
                 }
               />
             </FField>
-            <FField label="Diskon (IDR)" error={fieldErrors.diskon}>
+            <FField block label="Diskon (IDR)" error={fieldErrors.diskon}>
               <Input
                 {...INPUT_LG} {...errBorder(fieldErrors.diskon)} w="100%"
                 inputMode="numeric" placeholder="0"
@@ -110,18 +124,15 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
             </FField>
           </Grid>
 
-          <Flex justify="flex-end">
-            <Flex
-              align="center" justify="space-between"
-              px="14px" py="8px" borderRadius="8px"
-              bg="#EFF6FF" border="1px solid" borderColor="#BFDBFE"
-              w={{ base: "100%", sm: "auto" }} minW={{ sm: "240px" }} gap="16px"
-            >
-              <Text fontSize="14px" color="#1D4ED8" fontWeight="semibold">Tagihan Nasabah (perkiraan)</Text>
-              <Text fontSize="15px" color="#1D4ED8" fontWeight="bold">
-                {fmtIDR(customerPremiumAmount)}
-              </Text>
-            </Flex>
+          <Flex
+            align="center" justify="space-between" gap="16px"
+            px="16px" py="12px" borderRadius="8px"
+            bg="#EFF6FF" border="1px solid" borderColor="#BFDBFE"
+          >
+            <Text fontSize="14px" color="#1D4ED8" fontWeight="semibold">Tagihan Nasabah (perkiraan)</Text>
+            <Text fontSize="16px" color="#1D4ED8" fontWeight="bold">
+              {fmtIDR(customerPremiumAmount)}
+            </Text>
           </Flex>
 
           {/* Commission */}
@@ -206,6 +217,7 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
 
         </Flex>
       </Section>
+      )}
     </>
   )
 }

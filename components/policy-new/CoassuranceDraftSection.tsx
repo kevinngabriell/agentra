@@ -1,6 +1,6 @@
 "use client"
 
-import { Box, Button, Dialog, Flex, IconButton, Input, Switch, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Grid, IconButton, Input, Switch, Table, Text } from "@chakra-ui/react"
 import { LuPlus, LuPencil, LuTrash2 } from "react-icons/lu"
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { sumPct } from "@/lib/format"
@@ -181,27 +181,27 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
             <Dialog.Body px="24px" py="16px">
               <Flex flexDir="column" gap="14px">
 
-                <FField label="Nama Perusahaan Asuransi" required error={caErrors.co_insurer_name}>
+                <FField block label="Nama Perusahaan Asuransi" required error={caErrors.co_insurer_name}>
                   <Input
-                    {...INPUT} {...errBorder(caErrors.co_insurer_name)}
+                    {...INPUT} w="100%" {...errBorder(caErrors.co_insurer_name)}
                     placeholder="PT Asuransi Wahana Tata"
                     value={caForm.co_insurer_name}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => { clearCaError("co_insurer_name"); setCaForm(f => ({ ...f, co_insurer_name: e.target.value })) }}
                   />
                 </FField>
 
-                <Flex gap="12px">
-                  <FField label="Share (%)" required error={caErrors.share_percent}>
+                <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="12px">
+                  <FField block label="Share (%)" required error={caErrors.share_percent}>
                     <Input
-                      {...INPUT} {...errBorder(caErrors.share_percent)}
+                      {...INPUT} w="100%" {...errBorder(caErrors.share_percent)}
                       type="number" min={0} max={100} step="0.01" placeholder="60"
                       value={caForm.share_percent}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) => { clearCaError("share_percent"); setCaForm(f => ({ ...f, share_percent: e.target.value })) }}
                     />
                   </FField>
-                  <FField label="Rate Komisi (%)">
+                  <FField block label="Rate Komisi (%)">
                     <Input
-                      {...INPUT}
+                      {...INPUT} w="100%"
                       type="number" min={0} max={100} step="0.01" placeholder="15"
                       value={caForm.commission_rate}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -209,12 +209,12 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                       }
                     />
                   </FField>
-                </Flex>
+                </Grid>
 
-                <Flex gap="12px">
-                  <FField label="UP Share (IDR)">
+                <Grid templateColumns="repeat(2, minmax(0, 1fr))" gap="12px">
+                  <FField block label="UP Share (IDR)">
                     <Input
-                      {...INPUT}
+                      {...INPUT} w="100%"
                       inputMode="numeric" placeholder="300.000.000"
                       value={caForm.sum_insured_share}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -222,9 +222,9 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                       }
                     />
                   </FField>
-                  <FField label="Premi Share (IDR)">
+                  <FField block label="Premi Share (IDR)">
                     <Input
-                      {...INPUT}
+                      {...INPUT} w="100%"
                       inputMode="numeric" placeholder="3.000.000"
                       value={caForm.premium_share}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
@@ -232,7 +232,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
                       }
                     />
                   </FField>
-                </Flex>
+                </Grid>
 
                 <Flex align="center" gap="10px" px="14px" py="10px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor={caErrors.is_leader ? "#DC2626" : "#E2E8F0"}>
                   <Switch.Root

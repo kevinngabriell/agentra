@@ -147,7 +147,7 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
             {target === "survey" && (
                 <>
                     <Field label="Surveyor / Loss Adjuster">
-                        <Input {...CLAIM_INPUT} maxLength={150} value={surveyor} onChange={(e) => setSurveyor(e.target.value)} />
+                        <Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={150} value={surveyor} onChange={(e) => setSurveyor(e.target.value)} />
                     </Field>
                     <Field label="Tanggal Survei">
                         <Input {...CLAIM_INPUT} type="date" value={surveyDate} onChange={(e) => setSurveyDate(e.target.value)} />
@@ -174,7 +174,7 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
 
             {target === "rejected" && (
                 <Field label="Alasan Penolakan" required error={errors.reason}>
-                    <Textarea {...CLAIM_INPUT} rows={3} maxLength={500} value={reason}
+                    <Textarea {...CLAIM_INPUT} rows={3} placeholder="Tulis alasan penolakan dari penanggung" maxLength={500} value={reason}
                         onChange={(e) => { setReason(e.target.value); clearErr("reason") }} />
                 </Field>
             )}
@@ -205,7 +205,7 @@ export function ClaimStatusDialog({ claim, missingDocs, onClose, onChanged }: {
 
             <Field label={target === "withdrawn" ? "Alasan pencabutan" : target === "appeal" ? "Dasar banding" : "Catatan"}
                 required={target === "withdrawn" || target === "appeal"} error={errors.note}>
-                <Textarea {...CLAIM_INPUT} rows={2} value={note} onChange={(e) => { setNote(e.target.value); clearErr("note") }} />
+                <Textarea {...CLAIM_INPUT} rows={2} placeholder={target === "withdrawn" ? "Tulis alasan pencabutan klaim" : target === "appeal" ? "Tulis dasar banding" : "Tulis catatan (opsional)"} value={note} onChange={(e) => { setNote(e.target.value); clearErr("note") }} />
             </Field>
         </Shell>
     )
@@ -301,13 +301,13 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
                     value={dateOfLoss} onChange={(e) => { setDateOfLoss(e.target.value); clearErr("dateOfLoss") }} />
             </Field>
             <Field label="Penyebab Kerugian" required error={errors.cause}>
-                <Input {...CLAIM_INPUT} maxLength={200} value={cause} onChange={(e) => { setCause(e.target.value); clearErr("cause") }} />
+                <Input {...CLAIM_INPUT} placeholder="mis. Kebakaran, banjir, kecelakaan" maxLength={200} value={cause} onChange={(e) => { setCause(e.target.value); clearErr("cause") }} />
             </Field>
             <Field label="Lokasi Kejadian">
-                <Input {...CLAIM_INPUT} maxLength={300} value={location} onChange={(e) => setLocation(e.target.value)} />
+                <Input {...CLAIM_INPUT} placeholder="mis. Jl. Sudirman No. 1, Jakarta" maxLength={300} value={location} onChange={(e) => setLocation(e.target.value)} />
             </Field>
             <Field label="Kronologi">
-                <Textarea {...CLAIM_INPUT} rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                <Textarea {...CLAIM_INPUT} rows={3} placeholder="Tulis urutan kejadian kerugian" maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} />
             </Field>
             <Flex gap="12px" flexWrap="wrap">
                 <Flex flex="1" minW="150px"><Field label="Estimasi Kerugian (Rp)"><MoneyInput value={estimated} onChange={setEstimated} /></Field></Flex>
@@ -317,10 +317,10 @@ export function ClaimEditDialog({ claim, onClose, onChanged }: { claim: ApiClaim
                 <Field label="Jumlah Disetujui (Rp)"><MoneyInput value={approved} onChange={setApproved} /></Field>
             )}
             <Field label="No. Klaim Asuransi">
-                <Input {...CLAIM_INPUT} maxLength={100} value={insurerRef} onChange={(e) => setInsurerRef(e.target.value)} />
+                <Input {...CLAIM_INPUT} placeholder="mis. CL-2026-0001" maxLength={100} value={insurerRef} onChange={(e) => setInsurerRef(e.target.value)} />
             </Field>
             <Flex gap="12px" flexWrap="wrap">
-                <Flex flex="1" minW="150px"><Field label="Surveyor"><Input {...CLAIM_INPUT} maxLength={150} value={surveyor} onChange={(e) => setSurveyor(e.target.value)} /></Field></Flex>
+                <Flex flex="1" minW="150px"><Field label="Surveyor"><Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={150} value={surveyor} onChange={(e) => setSurveyor(e.target.value)} /></Field></Flex>
                 <Flex flex="1" minW="150px"><Field label="Tanggal Survei"><Input {...CLAIM_INPUT} type="date" value={surveyDate} onChange={(e) => setSurveyDate(e.target.value)} /></Field></Flex>
             </Flex>
         </Shell>

@@ -358,16 +358,20 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         <Shell title="Atur Jadwal Cicilan" saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={() => submit(false)}>
             <Text color="#64748B" fontSize="13px">Total yang harus dicicil: <b>{fmtIDR(total)}</b></Text>
             {rows.map((r, i) => (
-                <Flex key={i} gap="8px" align="flex-end">
-                    <Field label={`Cicilan ${i + 1} · jatuh tempo`} required error={errors[`due${i}`]}>
-                        <Input {...CLAIM_INPUT} type="date" value={r.due_date} onChange={(e) => update(i, { due_date: e.target.value })} />
-                    </Field>
-                    <Field label="Jumlah" required error={errors[`amount${i}`]}>
-                        <MoneyInput value={r.amount} onChange={(v) => update(i, { amount: v })} />
-                    </Field>
-                    {rows.length > 2 && (
-                        <IconButton aria-label="Hapus cicilan" size="sm" variant="ghost" color="#DC2626" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}><LuTrash2 /></IconButton>
-                    )}
+                <Flex key={i} gap="12px" align="flex-start">
+                    <Box flex="1" minW={0}>
+                        <Field label={`Cicilan ${i + 1} · jatuh tempo`} required error={errors[`due${i}`]}>
+                            <Input {...CLAIM_INPUT} w="100%" type="date" value={r.due_date} onChange={(e) => update(i, { due_date: e.target.value })} />
+                        </Field>
+                    </Box>
+                    <Box flex="1" minW={0}>
+                        <Field label="Jumlah" required error={errors[`amount${i}`]}>
+                            <MoneyInput w="100%" value={r.amount} onChange={(v) => update(i, { amount: v })} />
+                        </Field>
+                    </Box>
+                    {rows.length > 2 ? (
+                        <IconButton aria-label="Hapus cicilan" size="sm" variant="ghost" color="#DC2626" mt="30px" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}><LuTrash2 /></IconButton>
+                    ) : <Box w="32px" flexShrink={0} />}
                 </Flex>
             ))}
             <Flex gap="8px" flexWrap="wrap">

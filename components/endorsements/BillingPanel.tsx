@@ -16,7 +16,7 @@ import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/
 import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
-import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { CLAIM_INPUT, MoneyInput, groupDigits } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
 const signed = (n: number) => (n < 0 ? `− ${fmtIDR(-n)}` : fmtIDR(n))
@@ -29,15 +29,19 @@ export interface BillingPanelProps {
 }
 
 /** Signed digits: "-" prefix kept, everything else digits only. */
+/** Rupiah input; ketik "-" di depan untuk pengurangan. */
 function SignedMoneyInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const neg = value.startsWith("-")
     const digits = value.replace(/\D/g, "")
     return (
-        <Flex gap="6px">
-            <Button size="sm" variant="outline" minW="44px" fontSize="14px" aria-label={neg ? "Pengurangan" : "Penambahan"}
-                onClick={() => onChange(neg ? digits : `-${digits}`)}>{neg ? "−" : "+"}</Button>
-            <MoneyInput value={digits} onChange={(d) => onChange(neg ? `-${d}` : d)} />
-        </Flex>
+        <Input {...CLAIM_INPUT} inputMode="numeric" placeholder="0" maxLength={18}
+            value={neg ? `-${groupDigits(digits)}` : groupDigits(digits)}
+            onChange={(e) => {
+                const raw = e.target.value.trim()
+                const isNeg = raw.startsWith("-") || raw.startsWith("−")
+                const d = raw.replace(/\D/g, "").slice(0, 13)
+                onChange(isNeg ? (d ? `-${d}` : "-") : d)
+            }} />
     )
 }
 
@@ -100,26 +104,26 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
                     <SearchSelect value={f.type} onChange={(v) => set({ type: v as EndorsementType })}
                         options={(Object.entries(ENDORSEMENT_TYPE_LABELS) as [EndorsementType, string][]).filter(([k]) => k !== "cancellation" && k !== "stock_adjustment").map(([value, label]) => ({ value, label }))} />
                 </FormField>
-                <CheckedField label="Tanggal efektif" error={fieldErr.effective}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.effective)} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></CheckedField>
+                <CheckedField label="Tanggal efektif" required error={fieldErr.effective}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.effective)} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Nomor endosemen"><Input {...CLAIM_INPUT} maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
+                <FormField label="Nomor endosemen"><Input {...CLAIM_INPUT} placeholder="mis. END-2026-001" maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
                 <FormField label="Perhitungan premi">
                     <SearchSelect value={f.method} onChange={(v) => set({ method: v as EndorsementCalcMethod })}
                         options={(Object.entries(CALC_METHOD_LABELS) as [EndorsementCalcMethod, string][]).map(([value, label]) => ({ value, label }))} />
                 </FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Perubahan premi setahun (Rp)" hint="Tekan +/− untuk penambahan / pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
+                <FormField label="Perubahan premi setahun (Rp)"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
-                    ? <CheckedField label="Premi endosemen dari penanggung (Rp)" error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
+                    ? <CheckedField label="Premi endosemen dari penanggung (Rp)" required error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}
             </FormRow>
             <FormRow>
                 <FormField label="Materai nota (Rp)"><MoneyInput value={f.materai} onChange={(v) => set({ materai: v })} /></FormField>
                 <FormField label="Biaya endosemen (Rp)"><MoneyInput value={f.biaya} onChange={(v) => set({ biaya: v })} /></FormField>
             </FormRow>
-            <FormField label="Keterangan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
+            <FormField label="Keterangan"><Textarea {...CLAIM_INPUT} rows={2} placeholder="Tulis keterangan endosemen (opsional)" maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
             {!policy.hasCoverageItems && (
                 <Flex as="label" gap="8px" align="center" fontSize="13px" color="#1C2833">
                     <input type="checkbox" checked={f.apply} onChange={(e) => set({ apply: e.target.checked })} />
@@ -168,7 +172,7 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
                     <FormField label={credit ? "Tanggal dikembalikan ke nasabah" : "Tanggal dibayar nasabah"}>
                         <Input {...CLAIM_INPUT} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                     </FormField>
-                    <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
+                    <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} placeholder="mis. TRF-20261230-001" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
                 </FormRow>
             )}
             <FormField label={`Komisi endosemen (${signed(row.commission_delta)})`}
@@ -238,8 +242,8 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
             </FormField>
             {method === "manual" && <FormField label="Nominal pengembalian (Rp)"><MoneyInput value={refund} onChange={setRefund} /></FormField>}
             <FormRow>
-                <FormField label="Nomor endosemen pembatalan"><Input {...CLAIM_INPUT} maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
-                <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+                <FormField label="Nomor endosemen pembatalan"><Input {...CLAIM_INPUT} placeholder="mis. END-2026-002" maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
+                <FormField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan pembatalan (opsional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
             </FormRow>
             {preview && (
                 <Box p="12px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" fontSize="13px">
