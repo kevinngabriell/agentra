@@ -253,7 +253,7 @@ export default function Renewals() {
 
           {/* Search + month */}
           <Flex gap="12px" align={{ base: "stretch", md: "center" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap">
-            <Flex flex="1" minW={{ base: "0", md: "200px" }} align="center" gap="10px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="10px" px="14px" py="10px">
+            <Flex flex="1" minW={{ base: "0", md: "200px" }} align="center" gap="10px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="10px" px="14px" py="0">
               <LuSearch size={15} color="#64748B" />
               <Input flex="1" outline="none" border="none" fontSize="15px" color="#1C2833"
                 placeholder="Cari nama atau nomor polis..."
