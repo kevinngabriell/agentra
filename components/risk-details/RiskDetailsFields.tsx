@@ -164,7 +164,7 @@ function TravelFields({ form, onChange, coverage }: Pick<RiskDetailsFieldsProps,
     const cur = form.benefit_currency || "USD"
     const limit = (key: "medical_limit" | "evacuation_limit" | "baggage_limit" | "delay_limit" | "cancellation_limit", label: string) => (
         <Field label={`${label} (${cur})`}>
-            <Input {...CLAIM_INPUT} inputMode="decimal" maxLength={14} value={form[key]} onChange={(e) => onChange({ [key]: e.target.value.replace(/[^\d.]/g, "") })} />
+            <Input {...CLAIM_INPUT} inputMode="decimal" placeholder="mis. 10000" maxLength={14} value={form[key]} onChange={(e) => onChange({ [key]: e.target.value.replace(/[^\d.]/g, "") })} />
         </Field>
     )
     return (
@@ -173,18 +173,18 @@ function TravelFields({ form, onChange, coverage }: Pick<RiskDetailsFieldsProps,
                 <Field label="Negara Tujuan" span={2} hint={coverage?.start && coverage.end ? `Periode polis: ${coverage.start} s/d ${coverage.end}. Untuk annual / grup, isi tanggal perjalanan per peserta.` : "Tanggal perjalanan mengikuti periode polis"}>
                     <Input {...CLAIM_INPUT} placeholder="Pisahkan dengan koma, mis: Jepang, Korea Selatan" maxLength={500} value={form.destinations} onChange={(e) => onChange({ destinations: e.target.value })} />
                 </Field>
-                <Field label="No. Sertifikat Schengen" hint="Diisi jika sertifikat Schengen sudah diterbitkan">
-                    <Input {...CLAIM_INPUT} maxLength={60} value={form.schengen_certificate_no} onChange={(e) => onChange({ schengen_certificate_no: e.target.value.toUpperCase() })} />
+                <Field label="No. Sertifikat Schengen" span={2} hint="Diisi jika sertifikat Schengen sudah diterbitkan">
+                    <Input {...CLAIM_INPUT} placeholder="Nomor sertifikat Schengen" maxLength={60} value={form.schengen_certificate_no} onChange={(e) => onChange({ schengen_certificate_no: e.target.value.toUpperCase() })} />
                 </Field>
             </Grid>
             <Group title="Plan">
                 <Grid {...GRID}>
                     <Field label="Jenis Plan"><SearchSelect value={form.travel_plan_type} onChange={(v) => onChange({ travel_plan_type: v as RiskForm["travel_plan_type"] })} options={TRAVEL_PLAN_OPTIONS} placeholder="Single / annual" fontSize="14px" clearable /></Field>
-                    <Field label="Maks. hari per perjalanan" hint="Annual multi-trip umumnya 90 hari"><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={3} value={form.max_trip_days} onChange={(e) => onChange({ max_trip_days: e.target.value.replace(/\D/g, "") })} /></Field>
+                    <Field label="Maks. hari per perjalanan" hint="Annual multi-trip umumnya 90 hari"><Input {...CLAIM_INPUT} inputMode="numeric" placeholder="mis. 90" maxLength={3} value={form.max_trip_days} onChange={(e) => onChange({ max_trip_days: e.target.value.replace(/\D/g, "") })} /></Field>
                     <Field label="Area"><SearchSelect value={form.travel_area} onChange={(v) => onChange({ travel_area: v as RiskForm["travel_area"] })} options={TRAVEL_AREA_OPTIONS} placeholder="Pilih area" fontSize="14px" clearable /></Field>
                     <Field label="Tingkatan Plan"><Input {...CLAIM_INPUT} placeholder="Mis: Gold" maxLength={60} value={form.plan_tier} onChange={(e) => onChange({ plan_tier: e.target.value })} /></Field>
                     <Field label="Tipe Peserta"><SearchSelect value={form.family_type} onChange={(v) => onChange({ family_type: v as RiskForm["family_type"] })} options={FAMILY_TYPE_OPTIONS} placeholder="Individu / keluarga / grup" fontSize="14px" clearable /></Field>
-                    <Field label="Batas Usia (tahun)"><Input {...CLAIM_INPUT} inputMode="numeric" maxLength={3} value={form.max_age} onChange={(e) => onChange({ max_age: e.target.value.replace(/\D/g, "") })} /></Field>
+                    <Field label="Batas Usia (tahun)"><Input {...CLAIM_INPUT} inputMode="numeric" placeholder="mis. 70" maxLength={3} value={form.max_age} onChange={(e) => onChange({ max_age: e.target.value.replace(/\D/g, "") })} /></Field>
                 </Grid>
             </Group>
             <Group title="Limit Manfaat">
@@ -270,13 +270,13 @@ function MembersEditor({ roles, members, onChange }: { roles: MemberRole[]; memb
                                     </IconButton>
                                 </Flex>
                                 <Grid {...GRID}>
-                                    <Field label="Nama Lengkap"><Input {...CLAIM_INPUT} bg="white" maxLength={150} value={m.full_name} onChange={(e) => patch(m._id, { full_name: e.target.value })} /></Field>
-                                    <Field label={role === "traveller" ? "No. Paspor" : "No. KTP / Identitas"}><Input {...CLAIM_INPUT} bg="white" maxLength={40} value={m.id_number} onChange={(e) => patch(m._id, { id_number: e.target.value.toUpperCase() })} /></Field>
+                                    <Field label="Nama Lengkap"><Input {...CLAIM_INPUT} bg="white" placeholder="Sesuai paspor / KTP" maxLength={150} value={m.full_name} onChange={(e) => patch(m._id, { full_name: e.target.value })} /></Field>
+                                    <Field label={role === "traveller" ? "No. Paspor" : "No. KTP / Identitas"}><Input {...CLAIM_INPUT} bg="white" placeholder={role === "traveller" ? "mis. B1234567" : "mis. 3201234567890001"} maxLength={40} value={m.id_number} onChange={(e) => patch(m._id, { id_number: e.target.value.toUpperCase() })} /></Field>
                                     <Field label="Tanggal Lahir"><Input {...CLAIM_INPUT} bg="white" type="date" value={m.birth_date} onChange={(e) => patch(m._id, { birth_date: e.target.value })} /></Field>
                                     <Field label="Hubungan dengan Pemegang Polis"><Input {...CLAIM_INPUT} bg="white" placeholder="Mis: Suami / Istri / Anak" maxLength={60} value={m.relationship} onChange={(e) => patch(m._id, { relationship: e.target.value })} /></Field>
                                     {role === "traveller" && (
                                         <>
-                                            <Field label="No. Sertifikat"><Input {...CLAIM_INPUT} bg="white" maxLength={60} value={m.certificate_number} onChange={(e) => patch(m._id, { certificate_number: e.target.value.toUpperCase() })} /></Field>
+                                            <Field label="No. Sertifikat"><Input {...CLAIM_INPUT} bg="white" placeholder="Nomor sertifikat peserta" maxLength={60} value={m.certificate_number} onChange={(e) => patch(m._id, { certificate_number: e.target.value.toUpperCase() })} /></Field>
                                             <Field label="Berangkat"><Input {...CLAIM_INPUT} bg="white" type="date" value={m.trip_start} onChange={(e) => patch(m._id, { trip_start: e.target.value })} /></Field>
                                             <Field label="Kembali"><Input {...CLAIM_INPUT} bg="white" type="date" value={m.trip_end} onChange={(e) => patch(m._id, { trip_end: e.target.value })} /></Field>
                                         </>

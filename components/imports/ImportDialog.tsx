@@ -57,7 +57,9 @@ export function ImportDialog({ kind, onClose, onDone }: { kind: ImportKind; onCl
   const pickId = useRef(0)
   // The job poll reads the latest onDone without restarting the poll.
   const onDoneRef = useRef(onDone)
-  onDoneRef.current = onDone
+  useEffect(() => {
+    onDoneRef.current = onDone
+  })
 
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
