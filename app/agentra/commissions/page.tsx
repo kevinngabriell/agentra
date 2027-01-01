@@ -277,11 +277,11 @@ export default function Commissions() {
           )}
 
           {/* Filters */}
-          <Flex gap="12px" align={{ base: "stretch", md: "center" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap">
-            <Flex flex="1" minW={{ base: "0", md: "200px" }} align="center" gap="10px" bg="white" border="1px solid"
-              borderColor="#E2E8F0" borderRadius="10px" px="14px" py="10px">
-              <LuSearch size={15} color="#64748B" />
-              <Input flex="1" outline="none" border="none" fontSize="15px" color="#1C2833"
+          <Flex gap="10px" align="center" flexWrap="wrap">
+            <Flex flex="1 1 240px" maxW={{ lg: "320px" }} h="40px" align="center" gap="8px" bg="white" border="1px solid"
+              borderColor="#E2E8F0" borderRadius="8px" px="12px">
+              <LuSearch size={14} color="#64748B" />
+              <Input flex="1" h="full" border="none" p="0" fontSize="14px" color="#1C2833" _focusVisible={{ outline: "none" }}
                 placeholder="Cari nasabah atau no. polis..."
                 aria-label="Cari komisi"
                 value={query}
@@ -289,24 +289,26 @@ export default function Commissions() {
                 style={{ background: "transparent" }} />
             </Flex>
             <MonthPickerButton month={month} onChange={setMonth} />
-            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
-              <SearchSelect value={insurerId} onChange={setInsurerId} clearable height="40px" fontSize="15px"
+            <Box w={{ base: "100%", md: "170px" }} flexShrink={0}>
+              <SearchSelect value={insurerId} onChange={setInsurerId} clearable height="40px" fontSize="14px"
                 ariaLabel="Filter penanggung" placeholder="Semua penanggung"
                 options={insurers.map((i) => ({ value: i.insurer_id, label: i.short_name || i.name }))} />
             </Box>
-            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
-              <SearchSelect value={productType} onChange={setProductType} clearable height="40px" fontSize="15px"
+            <Box w={{ base: "100%", md: "170px" }} flexShrink={0}>
+              <SearchSelect value={productType} onChange={setProductType} clearable height="40px" fontSize="14px"
                 ariaLabel="Filter produk" placeholder="Semua produk"
                 options={products.map((p) => ({ value: p.product_code, label: p.product_name }))} />
             </Box>
-            <Button size="sm" w={{ base: "100%", md: "auto" }} variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="15px" gap="6px"
-              onClick={handleExport} loading={exporting}>
-              <LuDownload size={13} /> Excel
-            </Button>
-            <Button size="sm" w={{ base: "100%", md: "auto" }} bg="#0D1B3E" color="white" fontSize="15px" gap="6px"
-              onClick={() => router.push("/agentra/commissions/statements")}>
-              <LuReceipt size={13} /> Rekonsiliasi Statement
-            </Button>
+            <Flex ml={{ lg: "auto" }} gap="10px" w={{ base: "100%", md: "auto" }}>
+              <Button h="40px" px="14px" flex={{ base: "1", md: "none" }} variant="outline" borderColor="#E2E8F0" bg="white" color="#374151"
+                fontSize="14px" fontWeight="medium" gap="6px" onClick={handleExport} loading={exporting}>
+                <LuDownload size={14} /> Excel
+              </Button>
+              <Button h="40px" px="14px" flex={{ base: "1", md: "none" }} bg="#0D1B3E" color="white" _hover={{ bg: "#1A2B55" }}
+                fontSize="14px" fontWeight="medium" gap="6px" onClick={() => router.push("/agentra/commissions/statements")}>
+                <LuReceipt size={14} /> Rekonsiliasi
+              </Button>
+            </Flex>
           </Flex>
 
           {exportError && <ErrorAlert status="error" message={exportError.message} requestId={exportError.requestId} />}
@@ -378,52 +380,52 @@ export default function Commissions() {
                       <Table.Row key={c.commission_id} borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
 
                         {/* Nasabah */}
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
                           <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{c.customer_name ?? "—"}</Text>
                           {c.coverage_start && (
-                            <Text color="#64748B" fontSize="13px" mt="1px">
+                            <Text color="#64748B" fontSize="12px" mt="2px" whiteSpace="nowrap">
                               {fmtDateID(c.coverage_start)} – {c.coverage_end ? fmtDateID(c.coverage_end) : ""}
                             </Text>
                           )}
                         </Table.Cell>
 
                         {/* No. Polis */}
-                        <Table.Cell px="16px" py="12px">
-                          <Text color="#64748B" fontSize="13px" fontFamily="mono">{c.policy_number ?? "—"}</Text>
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                          <Text color="#64748B" fontSize="12px" fontFamily="mono" whiteSpace="nowrap">{c.policy_number ?? "—"}</Text>
                         </Table.Cell>
 
                         {/* Produk */}
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
                           <Text color="#64748B" fontSize="13px">
                             {c.product_type ? productCatalog.label(c.product_type) : "—"}
                           </Text>
                         </Table.Cell>
 
                         {/* Penanggung */}
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
                           <Text color="#1C2833" fontSize="14px">{c.insurer_short_name ?? c.insurer_name ?? "—"}</Text>
                         </Table.Cell>
 
                         {/* Komisi */}
-                        <Table.Cell px="16px" py="12px">
-                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmtIDR(c.expected_amount)}</Text>
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(c.expected_amount)}</Text>
                           {c.commission_tax_amount != null && c.commission_tax_amount > 0 ? (
                             <>
-                              <Text color="#DC2626" fontSize="13px" mt="1px">PPh: −{fmtIDR(c.commission_tax_amount)}</Text>
-                              <Text color="#16A34A" fontSize="13px" fontWeight="semibold">Net: {fmtIDR(c.net_expected_amount ?? 0)}</Text>
+                              <Text color="#DC2626" fontSize="12px" mt="2px" whiteSpace="nowrap">PPh: −{fmtIDR(c.commission_tax_amount)}</Text>
+                              <Text color="#16A34A" fontSize="12px" fontWeight="semibold" whiteSpace="nowrap">Net: {fmtIDR(c.net_expected_amount ?? 0)}</Text>
                             </>
                           ) : (
-                            <Text color="#64748B" fontSize="13px" mt="1px">Rate: {Number(c.commission_rate).toFixed(1)}%</Text>
+                            <Text color="#64748B" fontSize="12px" mt="2px" whiteSpace="nowrap">Rate: {Number(c.commission_rate).toFixed(1)}%</Text>
                           )}
                         </Table.Cell>
 
                         {/* Diterima */}
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
                           {c.received_amount > 0 ? (
                             <>
-                              <Text color="#16A34A" fontSize="14px" fontWeight="semibold">{fmtIDR(c.received_amount)}</Text>
+                              <Text color="#16A34A" fontSize="14px" fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(c.received_amount)}</Text>
                               {c.received_date && (
-                                <Text color="#64748B" fontSize="13px" mt="1px">{fmtDateID(c.received_date)}</Text>
+                                <Text color="#64748B" fontSize="12px" mt="2px" whiteSpace="nowrap">{fmtDateID(c.received_date)}</Text>
                               )}
                             </>
                           ) : (
@@ -432,22 +434,22 @@ export default function Commissions() {
                         </Table.Cell>
 
                         {/* Status */}
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
                           <StatusBadge status={c.status} />
                         </Table.Cell>
 
                         {/* Aksi */}
-                        <Table.Cell px="16px" py="12px">
-                          <Flex gap="6px">
+                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                          <Flex gap="6px" flexWrap="wrap">
                             {(c.status === "pending" || c.status === "discrepancy") && (
-                              <Button size="sm" bg="#0D1B3E" color="white" fontSize="13px"
-                                fontWeight="semibold" borderRadius="8px" px="12px"
+                              <Button size="sm" h="32px" bg="#0D1B3E" color="white" _hover={{ bg: "#1A2B55" }} fontSize="13px"
+                                fontWeight="semibold" borderRadius="8px" px="12px" whiteSpace="nowrap"
                                 onClick={() => openMark(c)}>
                                 Tandai Diterima
                               </Button>
                             )}
-                            <Button size="sm" variant="outline" borderColor="#E2E8F0"
-                              color="#374151" fontSize="13px" borderRadius="8px" px="12px"
+                            <Button size="sm" h="32px" variant="outline" borderColor="#E2E8F0" bg="white"
+                              color="#374151" fontSize="13px" borderRadius="8px" px="12px" whiteSpace="nowrap"
                               onClick={() => router.push(`/agentra/policies/${encodeURIComponent(c.policy_id)}`)}>
                               Lihat Polis
                             </Button>
