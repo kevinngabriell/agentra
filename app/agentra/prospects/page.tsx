@@ -173,7 +173,7 @@ export default function ProspectsPage() {
                                 {query && <IconButton size="xs" variant="ghost" aria-label="Hapus pencarian" color="#64748B" onClick={() => set(setQuery)("")}><LuX size={14} /></IconButton>}
                             </Flex>
                             <Box w={{ base: "100%", sm: "170px" }}><SearchSelect value={stage} onChange={set(setStage)} options={STAGE_OPTIONS} ariaLabel="Filter tahap" /></Box>
-                            <Box w={{ base: "100%", sm: "170px" }}><SearchSelect value={product} onChange={set(setProduct)} options={[{ value: "", label: "Semua Produk" }, ...productCatalog.options]} ariaLabel="Filter produk" /></Box>
+                            <Box w={{ base: "100%", sm: "280px" }}><SearchSelect value={product} onChange={set(setProduct)} options={[{ value: "", label: "Semua Produk" }, ...productCatalog.options]} ariaLabel="Filter produk" /></Box>
                             {isCompetitor && <Box w={{ base: "100%", sm: "200px" }}><SearchSelect value={expiry} onChange={set(setExpiry)} options={EXPIRY_OPTIONS} ariaLabel="Filter tanggal berakhir" /></Box>}
                         </Flex>
 
