@@ -13,22 +13,8 @@ import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { PhoneCountryInput } from "@/components/ui/phone-country-input"
-import { PHONE_NATIONAL_MAX, joinCountryPhone, splitCountryPhone } from "@/lib/phone-country"
+import { phoneFieldError, toPhoneValue } from "@/lib/phone-country"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
-
-// Nilai telepon disimpan dalam bentuk API (kode negara + digit, mis. "628114411307"), sama dengan komponen telepon lain.
-// Nomor lama "08…" dibaca sebagai Indonesia dan dinormalisasi.
-const toValue = (raw?: string | null) => { const { dial, national } = splitCountryPhone(raw); return joinCountryPhone(dial, national) }
-
-// Aturan format telepon: diperiksa saat mengetik dan saat simpan. Kosong tidak dianggap salah (wajib dicek terpisah).
-const PHONE_MIN_DIGITS = 8
-const phoneError = (label: string, v: string) => {
-    const n = splitCountryPhone(v).national.length
-    if (n === 0) return undefined
-    if (n < PHONE_MIN_DIGITS) return `${label} minimal ${PHONE_MIN_DIGITS} digit`
-    if (n > PHONE_NATIONAL_MAX) return `${label} maksimal ${PHONE_NATIONAL_MAX} digit`
-    return undefined
-}
 
 interface Form {
     type: ProspectType; name: string; contact_name: string; phone: string; whatsapp: string; email: string
@@ -40,11 +26,11 @@ interface Form {
 
 function initial(type: ProspectType, p: ApiProspect | null): Form {
     return {
-        type: p?.prospect_type ?? type, name: p?.name ?? "", contact_name: p?.contact_name ?? "", phone: toValue(p?.phone),
-        whatsapp: toValue(p?.whatsapp), email: p?.email ?? "", source: p?.source ?? "direct", agent: p?.referred_by_agent_id ?? "",
+        type: p?.prospect_type ?? type, name: p?.name ?? "", contact_name: p?.contact_name ?? "", phone: toPhoneValue(p?.phone),
+        whatsapp: toPhoneValue(p?.whatsapp), email: p?.email ?? "", source: p?.source ?? "direct", agent: p?.referred_by_agent_id ?? "",
         product: p?.product_interest ?? "", expected: p ? String(p.expected_premium) : "", follow_up: p?.follow_up_date ?? "",
         c_insurer: p?.competitor_insurer ?? "", c_number: p?.competitor_policy_number ?? "", c_expiry: p?.competitor_expiry ?? "",
-        c_premium: p?.competitor_premium != null ? String(p.competitor_premium) : "", notes: p?.notes ?? "", sameWa: !!p?.whatsapp && toValue(p.whatsapp) === toValue(p.phone),
+        c_premium: p?.competitor_premium != null ? String(p.competitor_premium) : "", notes: p?.notes ?? "", sameWa: !!p?.whatsapp && toPhoneValue(p.whatsapp) === toPhoneValue(p.phone),
     }
 }
 
@@ -72,8 +58,8 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
         const fieldErrors: Record<string, string | undefined> = {}
         if (!form.name.trim()) fieldErrors.name = "Nama wajib diisi"
         if (isCompetitor && !form.c_expiry) fieldErrors.c_expiry = "Tanggal berakhir polis wajib diisi"
-        fieldErrors.phone = phoneError("No. telepon", form.phone)
-        fieldErrors.whatsapp = phoneError("No. WhatsApp", form.whatsapp)
+        fieldErrors.phone = phoneFieldError("No. telepon", form.phone)
+        fieldErrors.whatsapp = phoneFieldError("No. WhatsApp", form.whatsapp)
         if (Object.values(fieldErrors).some(Boolean)) { setErrors(fieldErrors); return }
         setErrors({})
         const text = (v: string) => v.trim() || null
@@ -113,16 +99,16 @@ export function ProspectDialog({ type, editing, onClose, onSaved }: {
                 <PhoneCountryInput value={form.phone} ariaLabel="No. telepon" invalid={!!errors.phone}
                     onChange={(v) => {
                         set({ phone: v, ...(form.sameWa ? { whatsapp: v } : {}) })
-                        if (errors.phone) setErrors((p) => ({ ...p, phone: phoneError("No. telepon", v), ...(form.sameWa ? { whatsapp: phoneError("No. WhatsApp", v) } : {}) }))
+                        if (errors.phone) setErrors((p) => ({ ...p, phone: phoneFieldError("No. telepon", v), ...(form.sameWa ? { whatsapp: phoneFieldError("No. WhatsApp", v) } : {}) }))
                     }}
-                    onBlur={() => setErrors((p) => ({ ...p, phone: phoneError("No. telepon", form.phone) }))} />
+                    onBlur={() => setErrors((p) => ({ ...p, phone: phoneFieldError("No. telepon", form.phone) }))} />
                 {errors.phone && <Field.ErrorText fontSize="14px">{errors.phone}</Field.ErrorText>}
             </Field.Root>
             <Field.Root invalid={!!errors.whatsapp}>
                 <Field.Label {...FIELD_LABEL}>No. WhatsApp</Field.Label>
                 <PhoneCountryInput value={form.whatsapp} ariaLabel="No. WhatsApp" disabled={form.sameWa} invalid={!!errors.whatsapp}
-                    onChange={(v) => { set({ whatsapp: v }); if (errors.whatsapp) setErrors((p) => ({ ...p, whatsapp: phoneError("No. WhatsApp", v) })) }}
-                    onBlur={() => setErrors((p) => ({ ...p, whatsapp: phoneError("No. WhatsApp", form.whatsapp) }))} />
+                    onChange={(v) => { set({ whatsapp: v }); if (errors.whatsapp) setErrors((p) => ({ ...p, whatsapp: phoneFieldError("No. WhatsApp", v) })) }}
+                    onBlur={() => setErrors((p) => ({ ...p, whatsapp: phoneFieldError("No. WhatsApp", form.whatsapp) }))} />
                 <Checkbox.Root size="sm" mt="8px" checked={form.sameWa} colorPalette="green"
                     onCheckedChange={(e) => {
                         const same = !!e.checked
