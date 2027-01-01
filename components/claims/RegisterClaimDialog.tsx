@@ -163,7 +163,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                             {!policy && !customer && (
                                 <Field.Root required invalid={!!errors.policy && !pickedCustomer} w="100%" gap="4px">
                                     <Text {...CLAIM_LABEL}>Nasabah <Required /></Text>
-                                    <CustomerPicker value={pickedCustomer?.id ?? ""} selectedName={pickedCustomer?.name ?? ""}
+                                    <CustomerPicker value={pickedCustomer?.id ?? ""} selectedName={pickedCustomer?.name ?? ""} hasPolicy
                                         onChange={(c) => { setPickedCustomer({ id: c.customer_id, name: c.display_name }); setPolicyId(""); clearErr("policy") }} />
                                     {errors.policy && !pickedCustomer && <Field.ErrorText fontSize="13px">{errors.policy}</Field.ErrorText>}
                                 </Field.Root>

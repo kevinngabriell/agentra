@@ -35,6 +35,8 @@ export interface CustomerListParams {
     params?: string
     customer_type?: ApiCustomerType
     status?: ApiCustomerStatus
+    /** Only customers with at least one policy. */
+    hasPolicy?: boolean
     page?: number
     limit?: number
 }
@@ -215,6 +217,7 @@ export async function getCustomers(
     if (filters.params) qs.set('params', filters.params)
     if (filters.customer_type) qs.set('customer_type', filters.customer_type)
     if (filters.status) qs.set('status', filters.status)
+    if (filters.hasPolicy) qs.set('has_policy', '1')
     const page = filters.page ?? 1
     const limit = filters.limit ?? 10
     qs.set('page', String(page))
