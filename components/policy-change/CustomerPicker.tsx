@@ -11,10 +11,12 @@ const MIN_CHARS = 2
  * Search-as-you-type nasabah picker, styled like SearchSelect (the Agentra dropdown).
  * `value` is the chosen customer_id; `selectedName` stays in the input until a new one is picked.
  */
-export function CustomerPicker({ value, selectedName, onChange }: {
+export function CustomerPicker({ value, selectedName, onChange, hasPolicy = false }: {
     value: string
     selectedName: string
     onChange: (customer: { customer_id: string; display_name: string }) => void
+    /** Only list nasabah that already have a policy. */
+    hasPolicy?: boolean
 }) {
     // null = the user is not typing; the input then shows the chosen customer's name.
     const [query, setQuery] = useState<string | null>(null)
@@ -29,13 +31,13 @@ export function CustomerPicker({ value, selectedName, onChange }: {
         const ctrl = new AbortController()
         const timer = window.setTimeout(() => {
             setLoading(true)
-            getCustomers({ params: q, limit: 8, signal: ctrl.signal })
+            getCustomers({ params: q, limit: 8, hasPolicy, signal: ctrl.signal })
                 .then(r => setResults(r.data ?? []))
                 .catch(() => { /* aborted or offline: keep the previous list */ })
                 .finally(() => setLoading(false))
         }, 300)
         return () => { window.clearTimeout(timer); ctrl.abort() }
-    }, [q, searching])
+    }, [q, searching, hasPolicy])
 
     const collection = useMemo(() => createListCollection({
         items: (searching ? results : []).map(c => ({ label: c.display_name, value: c.customer_id })),

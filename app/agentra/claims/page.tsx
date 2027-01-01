@@ -179,10 +179,10 @@ export default function ClaimsPage() {
                             <Box w={{ base: "100%", sm: "170px" }}>
                                 <SearchSelect value={status} onChange={set(setStatus)} options={STATUS_OPTIONS} ariaLabel="Filter status klaim" />
                             </Box>
-                            <Box w={{ base: "100%", sm: "170px" }}>
+                            <Box w={{ base: "100%", sm: "280px" }}>
                                 <SearchSelect value={insurerId} onChange={set(setInsurer)} options={insurerOptions} ariaLabel="Filter asuransi" />
                             </Box>
-                            <Box w={{ base: "100%", sm: "170px" }}>
+                            <Box w={{ base: "100%", sm: "280px" }}>
                                 <SearchSelect value={product} onChange={set(setProduct)} options={[{ value: "", label: "Semua Produk" }, ...productCatalog.options]} ariaLabel="Filter produk" />
                             </Box>
                         </Flex>

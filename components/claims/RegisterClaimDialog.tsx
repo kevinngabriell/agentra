@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { Button, Dialog, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
-import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
+import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -161,15 +161,16 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="14px">
                             {!policy && !customer && (
-                                <Field.Root required invalid={!!errors.policy && !pickedCustomer} gap="4px">
+                                <Field.Root required invalid={!!errors.policy && !pickedCustomer} w="100%" gap="4px">
                                     <Text {...CLAIM_LABEL}>Nasabah <Required /></Text>
-                                    <CustomerPicker value={pickedCustomer} onChange={(c) => { setPickedCustomer(c); setPolicyId(""); clearErr("policy") }} disabled={saving} />
+                                    <CustomerPicker value={pickedCustomer?.id ?? ""} selectedName={pickedCustomer?.name ?? ""} hasPolicy
+                                        onChange={(c) => { setPickedCustomer({ id: c.customer_id, name: c.display_name }); setPolicyId(""); clearErr("policy") }} />
                                     {errors.policy && !pickedCustomer && <Field.ErrorText fontSize="13px">{errors.policy}</Field.ErrorText>}
                                 </Field.Root>
                             )}
 
                             {!policy && pickedCustomer && (
-                                <Field.Root required invalid={!!errors.policy} gap="4px">
+                                <Field.Root required invalid={!!errors.policy} w="100%" gap="4px">
                                     <Text {...CLAIM_LABEL}>Polis <Required /></Text>
                                     <SearchSelect value={policyId} onChange={(v) => { setPolicyId(v); clearErr("policy") }} options={policyOptions} loading={policiesLoading}
                                         disabled={saving} placeholder="Pilih polis" ariaLabel="Polis" />
