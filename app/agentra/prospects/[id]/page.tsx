@@ -138,6 +138,34 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
                                 </Box>
                             )}
 
+                            {/* Guide the agent to the next step: a quote comes before converting to a customer. */}
+                            {!closed && quotes.length === 0 && (
+                                <Box bg="#EFF6FF" borderRadius="12px" border="1px solid" borderColor="#BFDBFE" p="20px">
+                                    <Flex justify="space-between" align="center" gap="16px" flexWrap="wrap">
+                                        <Flex flexDir="column" gap="4px" minW="0">
+                                            <Text color="#1D4ED8" fontSize="13px" fontWeight="semibold">LANGKAH BERIKUTNYA</Text>
+                                            <Text color="#1C2833" fontSize="16px" fontWeight="semibold">Buat penawaran untuk {prospect.name}</Text>
+                                            <Text color="#475569" fontSize="14px">Bandingkan beberapa asuransi dalam satu penawaran, lalu kirim ke calon nasabah. Setelah disetujui, jadikan nasabah.</Text>
+                                        </Flex>
+                                        <Button size="md" bg="#0D1B3E" color="white" fontSize="15px" gap="6px" _hover={{ bg: "#1A2F5C" }} onClick={() => setDialog("quote")}>
+                                            <LuPlus size={14} /> Buat Penawaran
+                                        </Button>
+                                    </Flex>
+                                    <Flex gap="8px" flexWrap="wrap" align="center" mt="16px">
+                                        {["Buat penawaran", "Kirim ke calon nasabah", "Jadikan nasabah"].map((step, i) => (
+                                            <Flex key={step} align="center" gap="8px">
+                                                <Flex w="24px" h="24px" borderRadius="full" align="center" justify="center" fontSize="12px" fontWeight="bold"
+                                                    bg={i === 0 ? "#0D1B3E" : "white"} color={i === 0 ? "white" : "#64748B"} border="1px solid" borderColor={i === 0 ? "#0D1B3E" : "#CBD5E1"}>
+                                                    {i + 1}
+                                                </Flex>
+                                                <Text color={i === 0 ? "#1C2833" : "#64748B"} fontSize="14px" fontWeight={i === 0 ? "semibold" : "normal"}>{step}</Text>
+                                                {i < 2 && <Text color="#94A3B8" fontSize="14px">→</Text>}
+                                            </Flex>
+                                        ))}
+                                    </Flex>
+                                </Box>
+                            )}
+
                             {!closed && (
                                 <Box {...CARD} p="20px">
                                     <Flex justify="space-between" align="center" gap="16px" flexWrap="wrap">
@@ -194,7 +222,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
                                     {!closed && <Button size="sm" bg="#0D1B3E" color="white" fontSize="15px" gap="6px" _hover={{ bg: "#1A2F5C" }} onClick={() => setDialog("quote")}><LuPlus size={13} /> Buat Penawaran</Button>}
                                 </Flex>
                                 {quotes.length === 0 ? (
-                                    <Text color="#64748B" fontSize="15px">Belum ada penawaran. Buat penawaran dan bandingkan beberapa asuransi sekaligus.</Text>
+                                    <Text color="#64748B" fontSize="15px">Belum ada penawaran. Buat penawaran pertama untuk membandingkan beberapa asuransi sebelum menjadikan nasabah.</Text>
                                 ) : (
                                     <Flex flexDir="column" gap="8px">
                                         {quotes.map(q => (
