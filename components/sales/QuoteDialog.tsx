@@ -49,7 +49,8 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
 }) {
     const [insurers, setInsurers] = useState<ApiInsurer[]>([])
     const productCatalog = useProductOptions()
-    const [product, setProduct] = useState(editing?.product_type ?? prospect.product_interest ?? "")
+    // Picker value is a master product code. A quote stores a fixed product type, not a code, so it can't seed the picker.
+    const [product, setProduct] = useState(prospect.product_interest ?? "")
     const [object, setObject] = useState(editing?.object_description ?? "")
     const [sum, setSum] = useState(editing ? String(editing.sum_insured) : "")
     const [start, setStart] = useState(editing?.coverage_start ?? "")
@@ -97,6 +98,12 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         const others = insurers.filter(i => !sellerIds.has(i.insurer_id))
         return { sellers, insurerOptions: [...sellers, ...others].map(i => ({ value: i.insurer_id, label: i.short_name || i.name })) }
     }, [insurers, products, product])
+    // The picker holds a product code; the API takes the fixed product type of that master product.
+    // Matching is case-insensitive and uses the catalogue's own spelling of the code.
+    const productType = useMemo(() => {
+        const code = product.trim().toLowerCase()
+        return products.find(p => code && Number(p.is_active) === 1 && p.product_code.toLowerCase() === code && p.product_type)?.product_type ?? null
+    }, [products, product])
     // Only one insurer sells this product: fill it in until the agent picks another one. Derived, so it follows the product.
     const onlySeller = sellers.length === 1 && !optionRows.some(o => o.insurer_id === sellers[0].insurer_id) ? sellers[0].insurer_id : ""
     const options = optionRows.map((o, idx) => idx === 0 && !o.insurer_id ? { ...o, insurer_id: onlySeller } : o)
@@ -126,6 +133,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         // Collect every invalid field in one pass; each message is shown under its own field.
         const fe: Record<string, string | undefined> = {}
         if (!product) fe.product = "Pilih produk"
+        else if (!productType) fe.product = "Produk ini belum punya jenis produk. Atur jenisnya di Pengaturan > Produk."
         if (itemised) {
             if (items.length === 0 || items.some(i => !i.sum)) fe.items = "Isi nilai pertanggungan setiap item"
         } else if (!sum || Number(sum) <= 0) fe.sum = "Nilai pertanggungan wajib diisi"
@@ -147,7 +155,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                 fe[`rate_${o.key}`] = "Isi rate atau premi untuk setiap asuransi"
             }
         }
-        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        if (Object.keys(fe).length > 0 || !productType) { setErrors(fe); return }
         setErrors({})
 
         const payloadOptions: QuoteOptionPayload[] = used.map(o => ({
@@ -164,7 +172,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
             ? items.map(i => ({ coverage_type: i.coverage_type, label: i.label.trim() || null, sum_insured: Number(i.sum), count_in_tsi: i.in_tsi }))
             : (editing?.items.length ? [] : undefined)
         const body = {
-            product_type: product, object_description: object.trim() || null, sum_insured: Number(effectiveSum),
+            product_type: productType, object_description: object.trim() || null, sum_insured: Number(effectiveSum),
             coverage_start: start || null, coverage_end: end || null, valid_until: validUntil || null,
             notes: notes.trim() || null, options: payloadOptions,
             ...(itemPayload !== undefined ? { items: itemPayload } : {}),
