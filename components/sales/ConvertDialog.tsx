@@ -78,24 +78,32 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
         }
     }
 
-    const tab = (m: Mode, label: string) => (
-        <button type="button" key={m} onClick={() => { setMode(m); setError(null); setErrors({}); createdId.current = null }}
-            style={{ flex: 1, padding: "8px 10px", fontSize: 12, fontWeight: 600, borderRadius: 8, border: "1px solid #E2E8F0",
-                background: mode === m ? "#0D1B3E" : "white", color: mode === m ? "white" : "#475569", cursor: "pointer" }}>
-            {label}
-        </button>
-    )
+    const segment = (m: Mode, label: string) => {
+        const active = mode === m
+        return (
+            <button key={m} type="button" aria-pressed={active}
+                onClick={() => { setMode(m); setError(null); setErrors({}); createdId.current = null }}
+                style={{ minHeight: 44, padding: "0 12px", fontSize: 14, fontWeight: 600, lineHeight: 1.2, borderRadius: 9,
+                    border: "none", background: active ? "#0D1B3E" : "transparent", color: active ? "white" : "#334155",
+                    boxShadow: active ? "0 1px 2px rgba(13,27,62,0.2)" : "none", cursor: "pointer",
+                    transition: "background 150ms ease, color 150ms ease", minWidth: 0 }}>
+                {label}
+            </button>
+        )
+    }
 
     return (
         <FormDialog title="Jadikan Nasabah" saving={saving} error={error} submitLabel="Jadikan Nasabah" onClose={onClose} onSubmit={submit}>
             <Text fontSize="14px" color="#64748B">Hubungkan {prospect.name} dengan data nasabah agar polis bisa diterbitkan.</Text>
-            <div style={{ display: "flex", gap: 6 }}>
-                {tab("individual", "Nasabah baru (perorangan)")}
-                {tab("company", "Nasabah baru (perusahaan)")}
-                {tab("existing", "Nasabah yang sudah ada")}
+            <div role="group" aria-label="Jenis nasabah"
+                style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4, width: "100%", padding: 4,
+                    background: "#F1F5F9", borderRadius: 12, boxSizing: "border-box" }}>
+                {segment("individual", "Perorangan baru")}
+                {segment("company", "Perusahaan baru")}
+                {segment("existing", "Sudah ada")}
             </div>
             {mode === "existing" && (
-                <Field.Root required invalid={!!errors.customer}>
+                <Field.Root required invalid={!!errors.customer} w="100%">
                     <Field.Label {...FIELD_LABEL}>Cari nasabah <Field.RequiredIndicator /></Field.Label>
                     <CustomerPicker value={existing?.customer_id ?? ""} selectedName={existing?.display_name ?? ""}
                         onChange={(v) => { setExisting(v); if (errors.customer) setErrors((p) => ({ ...p, customer: undefined })) }} />
@@ -105,7 +113,7 @@ export function ConvertDialog({ prospect, onClose, onConverted }: {
                 </Field.Root>
             )}
             {mode === "individual" && (
-                <Field.Root required invalid={!!errors.nik}>
+                <Field.Root required invalid={!!errors.nik} w="100%">
                     <Field.Label {...FIELD_LABEL}>NIK (16 digit) <Field.RequiredIndicator /></Field.Label>
                     <Input {...CLAIM_INPUT} placeholder="mis. 3271012345678901" inputMode="numeric" maxLength={16} value={nik}
                         onChange={(e) => { setNik(e.target.value.replace(/\D/g, "")); if (errors.nik) setErrors((p) => ({ ...p, nik: undefined })) }} />

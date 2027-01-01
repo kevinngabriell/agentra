@@ -49,7 +49,8 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
 }) {
     const [insurers, setInsurers] = useState<ApiInsurer[]>([])
     const productCatalog = useProductOptions()
-    const [product, setProduct] = useState(editing?.product_type ?? prospect.product_interest ?? "")
+    // Picker value is a master product code. A quote stores a fixed product type, not a code, so it can't seed the picker.
+    const [product, setProduct] = useState(prospect.product_interest ?? "")
     const [object, setObject] = useState(editing?.object_description ?? "")
     const [sum, setSum] = useState(editing ? String(editing.sum_insured) : "")
     const [start, setStart] = useState(editing?.coverage_start ?? "")
@@ -62,7 +63,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
     const [items, setItems] = useState<ItemForm[]>(() => editing?.items.length
         ? editing.items.map((it, i) => ({ key: i, coverage_type: it.coverage_type, label: it.label ?? "", sum: String(it.sum_insured), in_tsi: it.count_in_tsi }))
         : [blankItem(0, "bangunan"), blankItem(1, "stok")])
-    const [options, setOptions] = useState<OptionForm[]>(() => editing?.options.length
+    const [optionRows, setOptions] = useState<OptionForm[]>(() => editing?.options.length
         ? editing.options.map((o, i) => {
             const auto = o.rate_permille !== null && computedPremium(String(editing.sum_insured), String(o.rate_permille)) === o.premium_amount
             const ded = o.terms.find((t) => t.term_type === "deductible")
@@ -79,7 +80,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                 exts: o.terms.filter((t) => t.term_type === "extension" && t.clause_code).map((t) => t.clause_code as string),
             }
         })
-        : [blankOption(0), blankOption(1)])
+        : [blankOption(0)])
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<FormError | null>(null)
     const [errors, setErrors] = useState<Record<string, string | undefined>>({})
@@ -88,7 +89,24 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         getInsurers(true).then(setInsurers).catch(() => setInsurers([]))
     }, [])
 
-    const insurerOptions = useMemo(() => insurers.map(i => ({ value: i.insurer_id, label: i.short_name || i.name })), [insurers])
+    // Each master product belongs to one insurer, so the insurers that sell the chosen product are known: list them first.
+    const { products } = productCatalog
+    const { insurerOptions, sellers } = useMemo(() => {
+        const code = product.toLowerCase()
+        const sellerIds = new Set(products.filter(p => code && Number(p.is_active) === 1 && p.insurer_id && p.product_code.toLowerCase() === code).map(p => p.insurer_id))
+        const sellers = insurers.filter(i => sellerIds.has(i.insurer_id))
+        const others = insurers.filter(i => !sellerIds.has(i.insurer_id))
+        return { sellers, insurerOptions: [...sellers, ...others].map(i => ({ value: i.insurer_id, label: i.short_name || i.name })) }
+    }, [insurers, products, product])
+    // The picker holds a product code; the API takes the fixed product type of that master product.
+    // Matching is case-insensitive and uses the catalogue's own spelling of the code.
+    const productType = useMemo(() => {
+        const code = product.trim().toLowerCase()
+        return products.find(p => code && Number(p.is_active) === 1 && p.product_code.toLowerCase() === code && p.product_type)?.product_type ?? null
+    }, [products, product])
+    // Only one insurer sells this product: fill it in until the agent picks another one. Derived, so it follows the product.
+    const onlySeller = sellers.length === 1 && !optionRows.some(o => o.insurer_id === sellers[0].insurer_id) ? sellers[0].insurer_id : ""
+    const options = optionRows.map((o, idx) => idx === 0 && !o.insurer_id ? { ...o, insurer_id: onlySeller } : o)
     const patch = (key: number, p: Partial<OptionForm>) => setOptions(os => os.map(o => o.key === key ? { ...o, ...p } : o))
     const patchItem = (key: number, p: Partial<ItemForm>) => setItems(is => is.map(i => i.key === key ? { ...i, ...p } : i))
     const itemTsi = items.reduce((s, i) => s + (i.in_tsi ? Number(i.sum || 0) : 0), 0)
@@ -115,13 +133,14 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
         // Collect every invalid field in one pass; each message is shown under its own field.
         const fe: Record<string, string | undefined> = {}
         if (!product) fe.product = "Pilih produk"
+        else if (!productType) fe.product = "Produk ini belum punya jenis produk. Atur jenisnya di Pengaturan > Produk."
         if (itemised) {
             if (items.length === 0 || items.some(i => !i.sum)) fe.items = "Isi nilai pertanggungan setiap item"
         } else if (!sum || Number(sum) <= 0) fe.sum = "Nilai pertanggungan wajib diisi"
         if (start && end && end <= start) fe.end = "Akhir periode harus setelah awal periode"
         if (currency !== "IDR" && parseDecimalID(fx) === null) fe.fx = "Isi kurs dengan angka yang benar, contoh 15.750 atau 15750,5"
         const used = options.filter(o => o.insurer_id)
-        if (used.length === 0) fe.options = "Tambahkan minimal satu penawaran asuransi"
+        if (used.length === 0) fe.options = "Pilih minimal satu perusahaan asuransi"
         for (const o of used) {
             if (used.filter(x => x.insurer_id === o.insurer_id).length > 1) fe[`insurer_${o.key}`] = "Satu asuransi hanya boleh muncul sekali"
         }
@@ -136,7 +155,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                 fe[`rate_${o.key}`] = "Isi rate atau premi untuk setiap asuransi"
             }
         }
-        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        if (Object.keys(fe).length > 0 || !productType) { setErrors(fe); return }
         setErrors({})
 
         const payloadOptions: QuoteOptionPayload[] = used.map(o => ({
@@ -153,7 +172,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
             ? items.map(i => ({ coverage_type: i.coverage_type, label: i.label.trim() || null, sum_insured: Number(i.sum), count_in_tsi: i.in_tsi }))
             : (editing?.items.length ? [] : undefined)
         const body = {
-            product_type: product, object_description: object.trim() || null, sum_insured: Number(effectiveSum),
+            product_type: productType, object_description: object.trim() || null, sum_insured: Number(effectiveSum),
             coverage_start: start || null, coverage_end: end || null, valid_until: validUntil || null,
             notes: notes.trim() || null, options: payloadOptions,
             ...(itemPayload !== undefined ? { items: itemPayload } : {}),
@@ -222,19 +241,25 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
             </FormRow>
             <FormRow>
                 <FormField label="Penawaran berlaku sampai"><Input {...CLAIM_INPUT} type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} /></FormField>
-                <FormRow>
-                    <FormField label="Mata uang"><SearchSelect value={currency} onChange={setCurrency} options={CURRENCIES.map(c => ({ value: c, label: c }))} /></FormField>
-                    {currency !== "IDR" && <Field.Root required invalid={!!errors.fx}>
-                        <Field.Label {...FIELD_LABEL}>Kurs (Rp) <Field.RequiredIndicator /></Field.Label>
-                        <Input {...CLAIM_INPUT} placeholder="mis. 16500" inputMode="decimal" value={fx} onChange={(e) => { setFx(e.target.value.replace(/[^\d.,]/g, "")); if (errors.fx) setErrors((p) => ({ ...p, fx: undefined })) }} />
-                        {errors.fx && <Field.ErrorText fontSize="14px">{errors.fx}</Field.ErrorText>}
-                    </Field.Root>}
-                </FormRow>
+                <FormField label="Mata uang"><SearchSelect value={currency} onChange={setCurrency} options={CURRENCIES.map(c => ({ value: c, label: c }))} /></FormField>
             </FormRow>
+            {currency !== "IDR" && (
+                <Field.Root required invalid={!!errors.fx}>
+                    <Field.Label {...FIELD_LABEL}>Kurs (Rp) <Field.RequiredIndicator /></Field.Label>
+                    <Input {...CLAIM_INPUT} placeholder="mis. 16500" inputMode="decimal" value={fx} onChange={(e) => { setFx(e.target.value.replace(/[^\d.,]/g, "")); if (errors.fx) setErrors((p) => ({ ...p, fx: undefined })) }} />
+                    {errors.fx && <Field.ErrorText fontSize="14px">{errors.fx}</Field.ErrorText>}
+                </Field.Root>
+            )}
             {currency !== "IDR" && <Text fontSize="13px" color="#64748B" mt="-6px">Nilai diisi dalam rupiah; dicetak juga dalam {currency} dengan kurs ini.</Text>}
 
-            <Flex justify="space-between" align="center" pt="6px" gap="8px" flexWrap="wrap">
-                <Text color="#0D1B3E" fontSize="13px" fontWeight="semibold" letterSpacing="0.04em">PENAWARAN / PENEMPATAN PER ASURANSI</Text>
+            <Flex justify="space-between" align="flex-start" pt="6px" gap="8px 16px" flexWrap="wrap">
+                <Box flex="1" minW="240px">
+                    <Text color="#0D1B3E" fontSize="15px" fontWeight="semibold">Bandingkan harga dari perusahaan asuransi</Text>
+                    <Text color="#475569" fontSize="14px">
+                        Isi harga dari minimal satu perusahaan. Tambah asuransi lain kalau calon nasabah ingin membandingkan.
+                        {sellers.length > 0 && sellers.length < insurers.length ? ` Asuransi yang punya produk ${productCatalog.label(product)} tampil paling atas.` : ""}
+                    </Text>
+                </Box>
                 <Button size="xs" variant="outline" fontSize="13px" disabled={options.length >= MAX_OPTIONS}
                     onClick={() => setOptions(os => [...os, blankOption(Math.max(...os.map(o => o.key)) + 1)])}>
                     <LuPlus size={12} /> Tambah asuransi
@@ -258,7 +283,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                         <Flex flexDir="column" gap="10px">
                             <FormRow>
                                 <Field.Root invalid={!!errors[`insurer_${o.key}`]}>
-                                    <Field.Label {...FIELD_LABEL}>Asuransi</Field.Label>
+                                    <Field.Label {...FIELD_LABEL}>Perusahaan asuransi</Field.Label>
                                     <SearchSelect value={o.insurer_id} onChange={(v) => { patch(o.key, { insurer_id: v }); setErrors((p) => ({ ...p, [`insurer_${o.key}`]: undefined, options: undefined })) }} placeholder="Pilih asuransi" options={insurerOptions} />
                                     {errors[`insurer_${o.key}`] && <Field.ErrorText fontSize="14px">{errors[`insurer_${o.key}`]}</Field.ErrorText>}
                                 </Field.Root>
@@ -283,7 +308,7 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                                             <Box key={it.key} flex="1" minW="140px">
                                                 <Field.Root invalid={!!errors[`rate_${o.key}_${i2}`]}>
                                                     <Field.Label {...FIELD_LABEL}>{`Rate ‰ · ${it.label || COVERAGE_TYPE_LABELS[it.coverage_type as ApiCoverageType] || it.coverage_type}`}</Field.Label>
-                                                    <Input {...CLAIM_INPUT} placeholder="Tulis alasan penolakan" inputMode="decimal" maxLength={8} value={o.item_rates[i2] ?? ""}
+                                                    <Input {...CLAIM_INPUT} placeholder="2,5" inputMode="decimal" maxLength={8} value={o.item_rates[i2] ?? ""}
                                                         onChange={(e) => { patch(o.key, { item_rates: { ...o.item_rates, [i2]: e.target.value.replace(/[^\d.,]/g, "") } }); setErrors((p) => ({ ...p, [`rate_${o.key}`]: undefined, [`rate_${o.key}_${i2}`]: undefined })) }} />
                                                     {p !== null && <Field.HelperText fontSize="14px" color="#475569">{fmtIDR(p)}</Field.HelperText>}
                                                 </Field.Root>
@@ -323,14 +348,18 @@ export function QuoteDialog({ prospect, editing, onClose, onSaved }: {
                                 </FormRow>
                             </FormRow>
                             <FormRow>
-                                <FormField label="Risiko sendiri">
-                                    <SearchSelect value={o.dType} onChange={(v) => patch(o.key, { dType: v as OptionForm["dType"] })} clearable placeholder="Tidak ada / catatan saja"
-                                        options={[{ value: "fixed", label: "Nominal tetap" }, { value: "percent_claim", label: "% klaim (min.)" }, { value: "percent_sum_insured", label: "% TSI (min.)" }]} />
-                                </FormField>
-                                <FormRow>
-                                    {o.dType && o.dType !== "fixed" && <FormField label="%"><Input {...CLAIM_INPUT} placeholder="mis. 10" inputMode="decimal" maxLength={6} value={o.dPercent} onChange={(e) => patch(o.key, { dPercent: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>}
-                                    {o.dType && <FormField label={o.dType === "fixed" ? "Nominal" : "Minimum"}><MoneyInput value={o.dAmount} onChange={(v) => patch(o.key, { dAmount: v })} /></FormField>}
-                                </FormRow>
+                                {/* Full width until a type is chosen; the amount fields then share the row. */}
+                                <Box gridColumn={o.dType ? undefined : "1 / -1"}>
+                                    <FormField label="Risiko sendiri">
+                                        <SearchSelect value={o.dType} onChange={(v) => patch(o.key, { dType: v as OptionForm["dType"] })} clearable placeholder="Tidak ada / catatan saja"
+                                            options={[{ value: "fixed", label: "Nominal tetap" }, { value: "percent_claim", label: "% klaim (min.)" }, { value: "percent_sum_insured", label: "% TSI (min.)" }]} />
+                                    </FormField>
+                                </Box>
+                                {o.dType === "fixed" && <FormField label="Nominal"><MoneyInput value={o.dAmount} onChange={(v) => patch(o.key, { dAmount: v })} /></FormField>}
+                                {o.dType && o.dType !== "fixed" && <FormRow>
+                                    <FormField label="%"><Input {...CLAIM_INPUT} placeholder="mis. 10" inputMode="decimal" maxLength={6} value={o.dPercent} onChange={(e) => patch(o.key, { dPercent: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                                    <FormField label="Minimum"><MoneyInput value={o.dAmount} onChange={(v) => patch(o.key, { dAmount: v })} /></FormField>
+                                </FormRow>}
                             </FormRow>
                             <FormField label="Perluasan jaminan" hint="Dipilih di sini ikut tersalin ke polis saat penawaran diterima">
                                 <Flex gap="6px" flexWrap="wrap">

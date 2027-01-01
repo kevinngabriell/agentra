@@ -157,7 +157,7 @@ export function SearchSelect({
       unmountOnExit
       disabled={disabled}
       invalid={invalid}
-      positioning={{ placement: "bottom-start", sameWidth: true, gutter: 4, ...positioning }}
+      positioning={{ placement: "bottom-start", sameWidth: false, gutter: 4, ...positioning }}
       {...rootProps}
     >
       <Combobox.Control
@@ -174,6 +174,8 @@ export function SearchSelect({
         <Combobox.Input
           autoComplete="off"
           aria-label={ariaLabel}
+          // Hover shows the full label when the closed field truncates it.
+          title={selected?.label}
           // Tabbing into a filled field then typing should replace the label, not append to it.
           onFocus={(e) => e.currentTarget.select()}
           placeholder={showLabelAsHint ? selected?.label : placeholder}
@@ -219,6 +221,11 @@ export function SearchSelect({
             borderRadius="10px"
             shadow="lg"
             p="4px"
+            // Wider than the trigger when needed, so long option names show in full.
+            // Never narrower than the trigger; capped to the viewport on small screens.
+            w="max-content"
+            minW="var(--reference-width)"
+            maxW="min(420px, var(--available-width))"
             maxH="320px"
             overflowY="auto"
             // Above the app's dialogs, which sit at 1500 (backdrop) / 1501 (positioner).
@@ -239,7 +246,7 @@ export function SearchSelect({
                 _selected={{ color: "#0D1B3E", fontWeight: "semibold" }}
                 _disabled={{ opacity: 0.45, cursor: "not-allowed" }}
               >
-                <Combobox.ItemText flex="1" truncate>
+                <Combobox.ItemText flex="1">
                   {item.label}
                 </Combobox.ItemText>
                 <Combobox.ItemIndicator color="#1D4ED8">
