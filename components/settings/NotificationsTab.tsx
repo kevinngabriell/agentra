@@ -27,20 +27,15 @@ type NotifState = {
 const DEFAULT_RENEWAL_WA_TEMPLATE = [
   "Yth. Bapak/Ibu {customer_name},",
   "",
-  "Dari {company_name}, kami mengingatkan bahwa polis Anda akan berakhir pada {coverage_end} ({days_until_expiry} hari lagi).",
+  "Dari {company_name}, kami mengingatkan bahwa polis Anda akan jatuh tempo pada {coverage_end} ({days_until_expiry} hari lagi).",
   "",
   "Detail polis:",
   "• No. polis: {policy_number}",
   "• Objek: {insured_object}",
-  "• Estimasi premi perpanjangan: {renewal_premium}",
-  "",
-  "Agar perlindungan tidak terputus, mohon konfirmasi kepada kami jika Bapak/Ibu berkenan melanjutkan perpanjangan.",
-  "",
-  "Pembayaran hanya kami terima melalui rekening resmi {company_name}. Kami tidak pernah meminta pembayaran ke nomor pribadi.",
-  "",
-  "Jika Anda merasa pesan ini tidak ditujukan untuk Anda, silakan abaikan. Untuk berhenti menerima pengingat, balas \"STOP\".",
   "",
   "Terima kasih.",
+  "",
+  "Jika Anda merasa pesan ini tidak ditujukan untuk Anda, silakan abaikan. Untuk berhenti menerima pengingat, balas \"STOP\".",
 ].join("\n")
 
 const DEFAULTS: NotifState = {

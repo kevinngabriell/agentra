@@ -288,7 +288,7 @@ export default function PolicyDetail() {
 
           <PaymentsPanel
             policy={{ id: policy.policy_id, number: policy.policy_number, cancelled: policy.renewal_status === "cancelled" }}
-            customer={{ name: policy.customer_name, whatsapp: policy.customer?.personal_whatsapp ?? policy.customer?.pic_whatsapp }}
+            customer={{ name: policy.customer_name, whatsapp: policy.customer_whatsapp || policy.customer_pic_whatsapp }}
             onChanged={() => { loadLogs(); loadPolicy() }}
           />
 
@@ -304,7 +304,7 @@ export default function PolicyDetail() {
           <LazyPanel><PolicyMessagesPanel
             policy={{ id: policy.policy_id, number: policy.policy_number }}
             customer={{ id: policy.customer?.customer_id ?? policy.customer_id, name: policy.customer_name }}
-            canSend={!!(policy.customer?.personal_whatsapp ?? policy.customer?.pic_whatsapp)}
+            canSend={!!(policy.customer_whatsapp || policy.customer_pic_whatsapp)}
             onChanged={loadLogs}
           /></LazyPanel>
 
