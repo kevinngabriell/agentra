@@ -98,3 +98,18 @@ export function formatNational(dial: string, national: string): string {
   if (dial !== PHONE_DEFAULT_DIAL) return national
   return [national.slice(0, 3), national.slice(3, 7), national.slice(7)].filter(Boolean).join("-")
 }
+
+// Aturan format telepon untuk form: diperiksa saat mengetik dan saat simpan. Kosong tidak dianggap salah (wajib dicek terpisah).
+export const PHONE_MIN_DIGITS = 8
+
+/** Pesan error untuk nilai API; undefined jika kosong atau sudah sesuai. */
+export function phoneFieldError(label: string, value: string): string | undefined {
+  const n = splitCountryPhone(value).national.length
+  if (n === 0) return undefined
+  if (n < PHONE_MIN_DIGITS) return `${label} minimal ${PHONE_MIN_DIGITS} digit`
+  if (n > PHONE_NATIONAL_MAX) return `${label} maksimal ${PHONE_NATIONAL_MAX} digit`
+  return undefined
+}
+
+/** Nilai API dari data tersimpan (format lama "08…" ikut dinormalisasi ke kode 62). */
+export const toPhoneValue = (raw?: string | null) => { const { dial, national } = splitCountryPhone(raw); return joinCountryPhone(dial, national) }
