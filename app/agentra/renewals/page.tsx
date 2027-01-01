@@ -1,6 +1,6 @@
 "use client"
 
-import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, NativeSelect, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
+import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuSearch, LuList, LuCalendarDays, LuChevronDown, LuChevronUp, LuBell, LuClock, LuCircleCheck, LuRefreshCw } from "react-icons/lu"
@@ -13,6 +13,7 @@ import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkf
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
 import { errorInfo, errorStatus } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
+import { SearchSelect } from "@/components/ui/search-select"
 import { getInitials, localISODate, localMonth, shiftMonth, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -276,31 +277,21 @@ export default function Renewals() {
 
           {/* Filters */}
           <Flex gap="12px" align={{ base: "stretch", md: "center" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap">
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter perusahaan asuransi" value={filters.insurer_id ?? ""} onChange={(e) => setFilter("insurer_id", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua insurer</option>
-                {insurers.map((i) => <option key={i.insurer_id} value={i.insurer_id}>{i.short_name}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter jenis produk" value={filters.product_type ?? ""} onChange={(e) => setFilter("product_type", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua produk</option>
-                {Object.entries(PRODUCT_LABELS).filter(([k]) => !["kecelakaan", "aep"].includes(k)).map(([k, label]) => <option key={k} value={k}>{label.replace("Asuransi ", "")}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter sub-agen" value={filters.sub_agent_id ?? ""} onChange={(e) => setFilter("sub_agent_id", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua agen</option>
-                <option value="main">Agen utama</option>
-                {subAgents.map((a) => <option key={a.sub_agent_id} value={a.sub_agent_id}>{a.full_name}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.insurer_id ?? ""} onChange={(v) => setFilter("insurer_id", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter perusahaan asuransi" placeholder="Semua insurer"
+                options={insurers.map((i) => ({ value: i.insurer_id, label: i.short_name }))} />
+            </Box>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.product_type ?? ""} onChange={(v) => setFilter("product_type", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter jenis produk" placeholder="Semua produk"
+                options={Object.entries(PRODUCT_LABELS).filter(([k]) => !["kecelakaan", "aep"].includes(k)).map(([k, label]) => ({ value: k, label: label.replace("Asuransi ", "") }))} />
+            </Box>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.sub_agent_id ?? ""} onChange={(v) => setFilter("sub_agent_id", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter sub-agen" placeholder="Semua agen"
+                options={[{ value: "main", label: "Agen utama" }, ...subAgents.map((a) => ({ value: a.sub_agent_id, label: a.full_name }))]} />
+            </Box>
             {Object.keys(filters).some((k) => filters[k as keyof RenewalFilters]) && (
               <Button size="sm" variant="ghost" fontSize="15px" onClick={() => setFilters({})}>Reset filter</Button>
             )}
