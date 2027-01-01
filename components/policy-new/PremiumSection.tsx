@@ -7,12 +7,14 @@ import { INPUT, INPUT_LG, toIDR, Section, FField, errBorder } from "./shared"
 import { type PolicyForm } from "./usePolicyForm"
 
 /** Period, premium, fees and the commission preview. */
-export function PremiumSection({ m }: { m: PolicyForm }) {
+/** `part` renders only the period block or only the premium block, so the page can place coverage items between them. */
+export function PremiumSection({ m, part }: { m: PolicyForm; part?: "period" | "premium" }) {
   const { form, masterProducts, commissionSource, setCommissionSource, hasAutoFill, displaySI, displayPremium, commissionAmount, commissionTaxAmount, netCommissionAmount, customerPremiumAmount, duration, set, handleStartDate, handleEndDate, fieldErrors } = m
 
   return (
     <>
       {/* Periode */}
+      {part !== "premium" && (
       <Section title="Periode Pertanggungan">
         <Flex flexDir="column" gap="12px">
           <Grid templateColumns={{ base: "1fr", sm: "1fr auto 1fr" }} gap="12px" alignItems="end">
@@ -45,8 +47,10 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
           )}
         </Flex>
       </Section>
+      )}
 
       {/* Premi & Komisi */}
+      {part !== "period" && (
       <Section title="Premi & Komisi">
         <Flex flexDir="column" gap="16px">
 
@@ -54,14 +58,15 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
             <FField
               block labelMinH="40px"
               label="Nilai Pertanggungan / TSI (IDR)" required
-              hint={hasAutoFill ? "Auto dari item coverage" : undefined}
+              hint={hasAutoFill ? "Auto dari item coverage" : "Isi item coverage dulu"}
             >
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
                 value={displaySI}
+                disabled={!hasAutoFill}
                 readOnly={hasAutoFill}
-                bg={hasAutoFill ? "#F8FAFC" : "white"}
+                bg="#F8FAFC"
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   set("sum_insured", toIDR(e.target.value))
                 }
@@ -70,14 +75,15 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
             <FField
               block labelMinH="40px"
               label="Premi Nett (IDR)" required
-              hint={hasAutoFill ? "Auto dari item coverage" : undefined}
+              hint={hasAutoFill ? "Auto dari item coverage" : "Isi item coverage dulu"}
             >
               <Input
                 {...INPUT_LG} w="100%"
                 inputMode="numeric" placeholder="0"
                 value={displayPremium}
+                disabled={!hasAutoFill}
                 readOnly={hasAutoFill}
-                bg={hasAutoFill ? "#F8FAFC" : "white"}
+                bg="#F8FAFC"
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   set("premium_amount", toIDR(e.target.value))
                 }
@@ -211,6 +217,7 @@ export function PremiumSection({ m }: { m: PolicyForm }) {
 
         </Flex>
       </Section>
+      )}
     </>
   )
 }

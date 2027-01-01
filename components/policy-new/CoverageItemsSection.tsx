@@ -9,11 +9,12 @@ import { fmtNumberID, fmtIDR } from "@/lib/format"
 import { uid, INPUT, toIDR, rawIDR, FField, errBorder, LocalCoverage, EMPTY_COV_FORM } from "./shared"
 
 /** Item pertanggungan drafted with the new policy (saved inline by POST /policies). */
-export function CoverageItemsSection({ items, onChange, totalSumInsured: covTotalSI, totalPremium: covTotalPremium }: {
+export function CoverageItemsSection({ items, onChange, totalSumInsured: covTotalSI, totalPremium: covTotalPremium, error }: {
   items: LocalCoverage[]
   onChange: Dispatch<SetStateAction<LocalCoverage[]>>
   totalSumInsured: number
   totalPremium: number
+  error?: string
 }) {
   const [covDialogOpen, setCovDialogOpen]   = useState(false)
   const [editingCov, setEditingCov]         = useState<LocalCoverage | null>(null)
@@ -86,7 +87,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
 
   return (
     <>
-      <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
+      <Box bg="white" borderRadius="12px" border="1px solid" borderColor={error ? "#DC2626" : "#E2E8F0"} overflow="hidden">
         <Flex
           px="20px" py="14px" justify="space-between" align="center"
           borderBottom="1px solid" borderColor="#E2E8F0"
@@ -103,10 +104,11 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
         </Flex>
 
         {items.length === 0 ? (
-          <Flex px="16px" py="24px" align="center" justify="center">
+          <Flex px="16px" py="24px" align="center" justify="center" direction="column" gap="6px">
             <Text color="#64748B" fontSize="14px">
               Belum ada item. Klik &quot;+ Tambah Item&quot; untuk mulai.
             </Text>
+            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
           </Flex>
         ) : (
           <>

@@ -90,9 +90,11 @@ export default function NewPolicy() {
 
               {/* RIGHT: periode, premi, coverage, ketentuan */}
               <Flex flexDir="column" gap="16px" flex="1" minW="320px">
-                <PremiumSection m={m} />
+                <PremiumSection m={m} part="period" />
 
-                <CoverageItemsSection items={localCoverages} onChange={setLocalCoverages} totalSumInsured={covTotalSI} totalPremium={covTotalPremium} />
+                <CoverageItemsSection items={localCoverages} onChange={(v) => { setLocalCoverages(v); clearFieldErrors("coverage") }} totalSumInsured={covTotalSI} totalPremium={covTotalPremium} error={fieldErrors.coverage} />
+
+                <PremiumSection m={m} part="premium" />
 
                 <DraftTermsEditor
                   terms={draftTerms}

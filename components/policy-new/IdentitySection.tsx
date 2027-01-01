@@ -65,9 +65,10 @@ export function IdentitySection({ m }: { m: PolicyForm }) {
               <SearchSelect
                 w="100%"
                 invalid={!!fieldErrors.product_type}
+                disabled={!form.insurer_id}
                 value={form.product_type}
                 onChange={handleProductChange}
-                placeholder="Pilih produk"
+                placeholder={form.insurer_id ? "Pilih produk" : "Pilih insurer dulu"}
                 options={productOptions.map(p => ({ value: p.product_code, label: p.product_name }))}
                 clearable
               />
