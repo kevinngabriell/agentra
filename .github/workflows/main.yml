@@ -25,6 +25,8 @@ jobs:
       NEXT_PUBLIC_SUPPORT_WHATSAPP: "628114411307"
       NEXT_PUBLIC_STORAGE_URL: "https://kencana.basic.box.cloudeka.id"
       NEXT_PUBLIC_SITE_URL: "https://agentra.getmovira.com"
+      # Must match the upstream in nginx (agentra.getmovira.com). Port 3000 is taken by movira on this server.
+      PORT_PROD: "3012"
 
     steps:
       - name: Checkout repository
@@ -62,6 +64,17 @@ jobs:
           export NODE_ENV=production
           pm2 startOrReload ecosystem.config.js --only agentra --update-env
           pm2 save
+
+      - name: Health check (agentra must answer on its port)
+        run: |
+          PORT="${PORT_PROD:-3012}"
+          # pm2 reports "online" for a process that crashes right after start, so check the port itself.
+          if ! curl -fsS -o /dev/null --retry 6 --retry-delay 3 --retry-connrefused --max-time 10 "http://127.0.0.1:${PORT}/"; then
+            echo "agentra did not answer on port ${PORT}"
+            pm2 logs agentra --err --nostream --lines 60 || true
+            exit 1
+          fi
+          echo "agentra is up on port ${PORT}"
 
   build-and-deploy-dev:
     if: startsWith(github.ref, 'refs/heads/dev/release/v')
@@ -111,3 +124,13 @@ jobs:
           export NODE_ENV=production
           pm2 startOrReload ecosystem.config.js --only agentra-dev --update-env
           pm2 save
+
+      - name: Health check (agentra-dev must answer on its port)
+        run: |
+          PORT="${PORT_DEV:-3002}"
+          if ! curl -fsS -o /dev/null --retry 6 --retry-delay 3 --retry-connrefused --max-time 10 "http://127.0.0.1:${PORT}/"; then
+            echo "agentra-dev did not answer on port ${PORT}"
+            pm2 logs agentra-dev --err --nostream --lines 60 || true
+            exit 1
+          fi
+          echo "agentra-dev is up on port ${PORT}"
