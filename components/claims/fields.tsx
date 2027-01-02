@@ -1,9 +1,11 @@
 "use client"
 
 import { Input, Text, type InputProps } from "@chakra-ui/react"
+import { fmtNumberID } from "@/lib/format"
 
-export const CLAIM_LABEL = { fontSize: "15px", color: "#1F2937", fontWeight: "semibold" } as const
-export const CLAIM_INPUT = { fontSize: "15px", h: "44px", borderColor: "#94A3B8", borderRadius: "10px" } as const
+export { FIELD_LABEL as CLAIM_LABEL } from "@/components/ui/styles"
+// _invalid: the explicit borderColor above would otherwise override the red border of an invalid Field.Root.
+export const CLAIM_INPUT = { fontSize: "15px", h: "44px", borderColor: "#94A3B8", borderRadius: "10px", _invalid: { borderColor: "#DC2626" } } as const
 
 export function Required() {
     return <Text as="span" color="#B91C1C">*</Text>
@@ -11,7 +13,7 @@ export function Required() {
 
 /** "1500000" → "1.500.000" for display; the state keeps plain digits. */
 export function groupDigits(digits: string): string {
-    return digits ? Number(digits).toLocaleString("id-ID") : ""
+    return digits ? fmtNumberID(Number(digits)) : ""
 }
 
 /** Rupiah input that holds plain digits in state and shows them grouped. */

@@ -1,15 +1,17 @@
 "use client"
 
 import { useState } from "react"
-import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Portal, Table, Text } from "@chakra-ui/react"
 import { LuArchive, LuArchiveRestore, LuDownload, LuEye, LuFileText, LuImage, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     DOCUMENT_TYPE_LABELS, archiveDocument, deleteDocument, unarchiveDocument,
     type ApiDocument,
 } from "@/lib/api/documents"
-import { fmtFileSize } from "@/lib/format"
+import { fmtFileSize, fmtDateID } from "@/lib/format"
 import { DocumentPreviewDialog, downloadDocument } from "./DocumentPreviewDialog"
 
 export const DOCUMENT_TYPE_COLORS: Record<string, { bg: string; color: string }> = {
@@ -24,10 +26,6 @@ export const DOCUMENT_TYPE_COLORS: Record<string, { bg: string; color: string }>
     claim:          { bg: "#FEE2E2", color: "#DC2626" },
     payment_proof:  { bg: "#F3E8FF", color: "#7C3AED" },
     other:          { bg: "#F1F5F9", color: "#64748B" },
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso.replace(" ", "T")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 type Pending = { kind: "archive" | "delete"; doc: ApiDocument } | null
@@ -45,7 +43,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
     const [pending, setPending]   = useState<Pending>(null)
     const [reason, setReason]     = useState("")
     const [busy, setBusy]         = useState(false)
-    const [rowError, setRowError] = useState<string | null>(null)
+    const [rowError, setRowError] = useState<FormError | null>(null)
 
     async function run(action: () => Promise<unknown>) {
         setBusy(true)
@@ -55,24 +53,22 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
             setPending(null)
             onChanged()
         } catch (err) {
-            setRowError(errorMessage(err, "Aksi gagal. Coba lagi."))
+            setRowError(errorInfo(err, "Aksi gagal. Coba lagi."))
         } finally {
             setBusy(false)
         }
     }
 
     async function restore(doc: ApiDocument) {
-        const token = getAccessToken()
-        if (token) await run(() => unarchiveDocument(token, doc.document_id))
+        await run(() => unarchiveDocument(doc.document_id))
     }
 
     async function confirm() {
-        const token = getAccessToken()
-        if (!token || !pending) return
+        if (!pending) return
         const { kind, doc } = pending
         await run(() => kind === "archive"
-            ? archiveDocument(token, doc.document_id, reason.trim())
-            : deleteDocument(token, doc.document_id))
+            ? archiveDocument(doc.document_id, reason.trim())
+            : deleteDocument(doc.document_id))
     }
 
     const headers = ["DOKUMEN", ...(showCustomer ? ["NASABAH"] : []), ...(showPolicy ? ["POLIS"] : []), "TAHUN", "DIUNGGAH", ""]
@@ -80,11 +76,11 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
     return (
         <>
             {rowError && !pending && (
-                <Box px="20px" py="10px" bg="#FEF2F2" borderBottom="1px solid" borderColor="#FECACA">
-                    <Text color="#DC2626" fontSize="13px">{rowError}</Text>
+                <Box px="20px" py="10px">
+                    <ErrorAlert status="error" message={rowError.message} requestId={rowError.requestId} />
                 </Box>
             )}
-            <Table.ScrollArea>
+            <CardTable below={900}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">
@@ -108,7 +104,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                     <Table.Cell px="16px" py="10px" minW="220px">
                                         <Flex gap="10px" align="center">
                                             <Box color="#64748B" flexShrink={0}>
-                                                {d.mime_type === "application/pdf" ? <LuFileText size={18} /> : <LuImage size={18} />}
+                                                {d.mime_type.startsWith("image/") ? <LuImage size={18} /> : <LuFileText size={18} />}
                                             </Box>
                                             <Flex flexDir="column" gap="3px" minW="0">
                                                 <Text as="button" textAlign="left" color="#1C2833" fontSize="14px" fontWeight="medium"
@@ -132,10 +128,10 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                         </Flex>
                                     </Table.Cell>
                                     {showCustomer && (
-                                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{d.customer_name}</Table.Cell>
+                                        <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{d.customer_name}</Table.Cell>
                                     )}
                                     {showPolicy && (
-                                        <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                        <Table.Cell data-label="POLIS" px="16px" py="10px" whiteSpace="nowrap">
                                             {d.policy_number ? (
                                                 <Flex flexDir="column">
                                                     <Text color="#1C2833" fontSize="13px" fontFamily="mono">{d.policy_number}</Text>
@@ -146,9 +142,9 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                             ) : <Text color="#CBD5E1" fontSize="13px">—</Text>}
                                         </Table.Cell>
                                     )}
-                                    <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{d.document_year}</Table.Cell>
-                                    <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
-                                        <Text color="#64748B" fontSize="13px">{fmtDate(d.uploaded_at)}</Text>
+                                    <Table.Cell data-label="TAHUN" px="16px" py="10px" color="#64748B" fontSize="14px">{d.document_year}</Table.Cell>
+                                    <Table.Cell data-label="DIUNGGAH" px="16px" py="10px" whiteSpace="nowrap">
+                                        <Text color="#64748B" fontSize="13px">{fmtDateID(d.uploaded_at)}</Text>
                                         {d.uploaded_by_name && <Text color="#64748B" fontSize="13px">{d.uploaded_by_name}</Text>}
                                     </Table.Cell>
                                     <Table.Cell px="12px" py="10px" textAlign="end" whiteSpace="nowrap">
@@ -156,7 +152,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                             <LuEye size={14} />
                                         </IconButton>
                                         <IconButton size="xs" variant="ghost" color="#64748B" aria-label="Unduh dokumen" title="Unduh"
-                                            onClick={() => downloadDocument(d).catch((err) => setRowError(errorMessage(err, "Gagal mengunduh dokumen")))}>
+                                            onClick={() => downloadDocument(d).catch((err) => setRowError(errorInfo(err, "Gagal mengunduh dokumen")))}>
                                             <LuDownload size={14} />
                                         </IconButton>
                                         {archived ? (
@@ -181,11 +177,12 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                         })}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
 
             <DocumentPreviewDialog doc={preview} onClose={() => setPreview(null)} />
 
             <Dialog.Root open={!!pending} onOpenChange={(d) => { if (!d.open && !busy) setPending(null) }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                 <Dialog.Positioner zIndex={1501}>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="90vw" shadow="xl">
@@ -205,7 +202,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder="Alasan (opsional)"
                                         maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
                                 )}
-                                {rowError && <Text color="#DC2626" fontSize="13px">{rowError}</Text>}
+                                {rowError && <ErrorAlert status="error" message={rowError.message} requestId={rowError.requestId} />}
                             </Flex>
                         </Dialog.Body>
                         <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -220,6 +217,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
         </>
     )

@@ -1,31 +1,21 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import {
-  Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Skeleton, Table, Text, Textarea,
-} from "@chakra-ui/react"
+import { Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuArrowLeft, LuPlus, LuReceipt, LuTrash2, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import {
   createCommissionStatement, deleteCommissionStatement, getCommissions, getCommissionStatement,
   getCommissionStatements, matchStatementCommissions, unmatchStatementCommission,
   type ApiCommission, type ApiCommissionStatement, type ApiCommissionStatementDetail,
 } from "@/lib/api/commissions"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { fmtIDR, localISODate, fmtDateID, groupDigits } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-
-function formatIDR(raw: string): string {
-  return raw.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".")
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
 
 const colHeader = {
   color: "#64748B", fontSize: "15px", fontWeight: "bold", letterSpacing: "0.05em", px: "16px", py: "10px",
@@ -37,18 +27,19 @@ export default function CommissionStatements() {
   const [insurers, setInsurers]     = useState<ApiInsurer[]>([])
   const [insurerFilter, setInsurerFilter] = useState("")
   const [reloadKey, setReloadKey]   = useState(0)
-  const [result, setResult] = useState<{ key: string; rows: ApiCommissionStatement[]; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; rows: ApiCommissionStatement[]; error: { message: string; requestId?: string } | null } | null>(null)
 
   // create dialog
   const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState({ insurer_id: "", statement_date: localISODate(), amount: "", reference_number: "", notes: "" })
   const [creating, setCreating]     = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<{ message: string; requestId?: string } | null>(null)
+  const [createErrors, setCreateErrors] = useState<Record<string, string | undefined>>({})
 
   // detail / match dialog
   const [detail, setDetail]         = useState<ApiCommissionStatementDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState<string | null>(null)
+  const [detailError, setDetailError] = useState<{ message: string; requestId?: string } | null>(null)
   const [candidates, setCandidates] = useState<ApiCommission[] | null>(null)
   const [picked, setPicked]         = useState<Record<string, string>>({}) // commission_id -> allocated amount (digits)
   const [busy, setBusy]             = useState(false)
@@ -56,20 +47,16 @@ export default function CommissionStatements() {
   const queryKey = `${insurerFilter}|${reloadKey}`
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
-    getInsurers(token).then(setInsurers).catch(() => {})
+    getInsurers().then(setInsurers).catch(() => {})
   }, [router])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
     const key = `${insurerFilter}|${reloadKey}`
     let cancelled = false
-    getCommissionStatements(token, { ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
+    getCommissionStatements({ ...(insurerFilter ? { insurer_id: insurerFilter } : {}), limit: 100 })
       .then((res) => { if (!cancelled) setResult({ key, rows: res.data, error: null }) })
       .catch((err: unknown) => {
-        if (!cancelled && errorStatus(err) !== 401) setResult({ key, rows: [], error: errorMessage(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        if (!cancelled && errorStatus(err) !== 401) setResult({ key, rows: [], error: errorInfo(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => { cancelled = true }
   }, [insurerFilter, reloadKey, router])
@@ -82,15 +69,16 @@ export default function CommissionStatements() {
 
   async function submitCreate() {
     const amount = Number(form.amount.replace(/\D/g, ""))
-    if (!form.insurer_id) { setCreateError("Penanggung wajib dipilih"); return }
-    if (!form.statement_date) { setCreateError("Tanggal wajib diisi"); return }
-    if (!amount) { setCreateError("Jumlah wajib diisi"); return }
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    const next: Record<string, string | undefined> = {}
+    if (!form.insurer_id) next.insurer_id = "Penanggung wajib dipilih"
+    if (!form.statement_date) next.statement_date = "Tanggal wajib diisi"
+    if (!amount) next.amount = "Jumlah wajib diisi"
+    if (Object.keys(next).length) { setCreateErrors(next); return }
+    setCreateErrors({})
     setCreating(true)
     setCreateError(null)
     try {
-      const created = await createCommissionStatement(token, {
+      const created = await createCommissionStatement({
         insurer_id: form.insurer_id,
         statement_date: form.statement_date,
         amount,
@@ -102,37 +90,33 @@ export default function CommissionStatements() {
       setReloadKey((k) => k + 1)
       void openDetail(created.statement_id)
     } catch (err: unknown) {
-      setCreateError(errorMessage(err, "Gagal menyimpan statement"))
+      setCreateError(errorInfo(err, "Gagal menyimpan statement"))
     } finally {
       setCreating(false)
     }
   }
 
   async function loadCandidates(insurerId: string) {
-    const token = getAccessToken()
-    if (!token) return
     try {
-      const res = await getCommissions(token, { insurer_id: insurerId, unmatched: true, limit: 100 })
+      const res = await getCommissions({ insurer_id: insurerId, unmatched: true, limit: 100 })
       setCandidates(res.data.filter((c) => c.status !== "cancelled"))
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
+      setDetailError(errorInfo(err, "Komisi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
     }
   }
 
   async function openDetail(statementId: string) {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
     setDetail(null)
     setDetailError(null)
     setCandidates(null)
     setPicked({})
     setDetailLoading(true)
     try {
-      const d = await getCommissionStatement(token, statementId)
+      const d = await getCommissionStatement(statementId)
       setDetail(d)
       await loadCandidates(d.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
+      setDetailError(errorInfo(err, "Statement belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."))
     } finally {
       setDetailLoading(false)
     }
@@ -157,19 +141,17 @@ export default function CommissionStatements() {
 
   async function submitMatch() {
     if (!detail) return
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
     setBusy(true)
     setDetailError(null)
     try {
-      const updated = await matchStatementCommissions(token, detail.statement_id,
+      const updated = await matchStatementCommissions(detail.statement_id,
         Object.entries(picked).map(([commission_id, v]) => ({ commission_id, allocated_amount: Number(v) || 0 })))
       setDetail(updated)
       setPicked({})
       setReloadKey((k) => k + 1)
       await loadCandidates(updated.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal mencocokkan komisi"))
+      setDetailError(errorInfo(err, "Gagal mencocokkan komisi"))
     } finally {
       setBusy(false)
     }
@@ -177,17 +159,15 @@ export default function CommissionStatements() {
 
   async function unmatch(commissionId: string) {
     if (!detail) return
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
     setBusy(true)
     setDetailError(null)
     try {
-      const updated = await unmatchStatementCommission(token, detail.statement_id, commissionId)
+      const updated = await unmatchStatementCommission(detail.statement_id, commissionId)
       setDetail(updated)
       setReloadKey((k) => k + 1)
       await loadCandidates(updated.insurer_id)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal membatalkan pencocokan"))
+      setDetailError(errorInfo(err, "Gagal membatalkan pencocokan"))
     } finally {
       setBusy(false)
     }
@@ -195,16 +175,14 @@ export default function CommissionStatements() {
 
   async function removeStatement() {
     if (!detail) return
-    if (!(await confirm({ title: "Hapus statement ini?", message: "Semua komisi yang cocok akan kembali menjadi Menunggu.", confirmLabel: "Hapus", danger: true }))) return
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
+    if (!(await confirm({ title: `Hapus statement ${fmtDateID(detail.statement_date)}?`, message: `Statement dari ${detail.insurer_short_name ?? detail.insurer_name ?? "asuransi ini"} akan dihapus. Semua komisi yang cocok akan kembali menjadi Menunggu.`, confirmLabel: "Hapus", danger: true }))) return
     setBusy(true)
     try {
-      await deleteCommissionStatement(token, detail.statement_id)
+      await deleteCommissionStatement(detail.statement_id)
       closeDetail()
       setReloadKey((k) => k + 1)
     } catch (err: unknown) {
-      setDetailError(errorMessage(err, "Gagal menghapus statement"))
+      setDetailError(errorInfo(err, "Gagal menghapus statement"))
     } finally {
       setBusy(false)
     }
@@ -213,15 +191,10 @@ export default function CommissionStatements() {
   const remainderAfterPick = detail ? detail.unmatched_amount - pickedTotal : 0
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
+    <Box bg="#F4F6F9">
     {dialog}
-      <Sidebar />
-      <MobileHeader />
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Commissions" />
-        </Box>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p="32px">
 
@@ -236,7 +209,7 @@ export default function CommissionStatements() {
                 Catat satu pembayaran dari penanggung, lalu cocokkan ke banyak komisi sekaligus.
               </Text>
             </Flex>
-            <Button bg="#0D1B3E" color="white" borderRadius="8px" gap="6px" onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+            <Button bg="#0D1B3E" color="white" borderRadius="8px" gap="6px" onClick={() => { setCreateError(null); setCreateErrors({}); setCreateOpen(true) }}>
               <LuPlus size={14} /> Catat Statement
             </Button>
           </Flex>
@@ -246,11 +219,8 @@ export default function CommissionStatements() {
               ariaLabel="Filter penanggung" placeholder="Semua penanggung" options={insurerOptions} />
           </Box>
 
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
-          )}
+          {rows.length >= 100 && <Text color="#92400E" fontSize="14px" role="status">Hanya 100 statement terbaru yang ditampilkan. Pilih penanggung untuk mempersempit.</Text>}
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
           <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
             {loading ? (
@@ -263,7 +233,7 @@ export default function CommissionStatements() {
                 <Text color="#64748B" fontSize="15px">Belum ada statement</Text>
               </Flex>
             ) : (
-              <Box overflowX="auto">
+              <CardTable below={1000}>
                 <Table.Root>
                   <Table.Header>
                     <Table.Row bg="#F8FAFC">
@@ -275,20 +245,20 @@ export default function CommissionStatements() {
                   <Table.Body>
                     {rows.map((s) => (
                       <Table.Row key={s.statement_id} borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{formatDate(s.statement_date)}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{s.insurer_short_name ?? s.insurer_name ?? "—"}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#64748B" fontFamily="mono">{s.reference_number ?? "—"}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" fontWeight="semibold" color="#1C2833">{fmtIDR(s.amount)}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{fmtDateID(s.statement_date)}</Text></Table.Cell>
+                        <Table.Cell data-label="PENANGGUNG" px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{s.insurer_short_name ?? s.insurer_name ?? "—"}</Text></Table.Cell>
+                        <Table.Cell data-label="REFERENSI" px="16px" py="12px"><Text fontSize="15px" color="#64748B" fontFamily="mono">{s.reference_number ?? "—"}</Text></Table.Cell>
+                        <Table.Cell data-label="JUMLAH" px="16px" py="12px"><Text fontSize="15px" fontWeight="semibold" color="#1C2833">{fmtIDR(s.amount)}</Text></Table.Cell>
+                        <Table.Cell data-label="TERCOCOKKAN" px="16px" py="12px">
                           <Text fontSize="15px" color="#16A34A" fontWeight="semibold">{fmtIDR(s.matched_amount)}</Text>
                           <Text fontSize="15px" color="#64748B">{s.matched_count} komisi</Text>
                         </Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell data-label="SISA" px="16px" py="12px">
                           <Text fontSize="15px" fontWeight="semibold" color={s.unmatched_amount === 0 ? "#16A34A" : "#D97706"}>
                             {fmtIDR(s.unmatched_amount)}
                           </Text>
                         </Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell data-label="SELISIH" px="16px" py="12px">
                           {s.discrepancy_count > 0
                             ? <Badge bg="#FEE2E2" color="#DC2626" borderRadius="full" px="8px">{s.discrepancy_count} komisi</Badge>
                             : <Text fontSize="15px" color="#64748B">—</Text>}
@@ -303,16 +273,16 @@ export default function CommissionStatements() {
                     ))}
                   </Table.Body>
                 </Table.Root>
-              </Box>
+              </CardTable>
             )}
           </Box>
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* Create statement */}
       <Dialog.Root open={createOpen} onOpenChange={(d) => setCreateOpen(d.open)}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content maxW="480px" borderRadius="16px" p="0" overflow="hidden">
@@ -321,21 +291,24 @@ export default function CommissionStatements() {
             </Dialog.Header>
             <Dialog.Body px="24px" py="20px">
               <Flex flexDir="column" gap="16px">
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.insurer_id}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Penanggung <Field.RequiredIndicator /></Field.Label>
-                  <SearchSelect value={form.insurer_id} onChange={(v) => setForm((f) => ({ ...f, insurer_id: v }))}
+                  <SearchSelect value={form.insurer_id} onChange={(v) => { setForm((f) => ({ ...f, insurer_id: v })); if (createErrors.insurer_id) setCreateErrors((p) => ({ ...p, insurer_id: undefined })) }}
                     options={insurerOptions} placeholder="Pilih penanggung" ariaLabel="Penanggung" />
+                  {createErrors.insurer_id && <Field.ErrorText fontSize="14px">{createErrors.insurer_id}</Field.ErrorText>}
                 </Field.Root>
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.statement_date}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Tanggal <Field.RequiredIndicator /></Field.Label>
                   <Input type="date" fontSize="15px" borderRadius="8px" borderColor="#E2E8F0" value={form.statement_date}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, statement_date: e.target.value }))} />
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setForm((f) => ({ ...f, statement_date: e.target.value })); if (createErrors.statement_date) setCreateErrors((p) => ({ ...p, statement_date: undefined })) }} />
+                  {createErrors.statement_date && <Field.ErrorText fontSize="14px">{createErrors.statement_date}</Field.ErrorText>}
                 </Field.Root>
-                <Field.Root required>
+                <Field.Root required invalid={!!createErrors.amount}>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">Jumlah Dibayar (Rp) <Field.RequiredIndicator /></Field.Label>
                   <Input inputMode="numeric" placeholder="25.000.000" fontSize="15px" borderRadius="8px" borderColor="#E2E8F0"
-                    value={formatIDR(form.amount)}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, "") }))} />
+                    value={groupDigits(form.amount)}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, "") })); if (createErrors.amount) setCreateErrors((p) => ({ ...p, amount: undefined })) }} />
+                  {createErrors.amount && <Field.ErrorText fontSize="14px">{createErrors.amount}</Field.ErrorText>}
                 </Field.Root>
                 <Field.Root>
                   <Field.Label fontSize="15px" color="#374151" fontWeight="semibold">No. Referensi</Field.Label>
@@ -348,9 +321,7 @@ export default function CommissionStatements() {
                     onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setForm((f) => ({ ...f, notes: e.target.value }))} />
                 </Field.Root>
                 {createError && (
-                  <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" p="10px">
-                    <Text color="#DC2626" fontSize="15px" role="alert">{createError}</Text>
-                  </Box>
+                  <ErrorAlert status="error" message={createError.message} requestId={createError.requestId} />
                 )}
               </Flex>
             </Dialog.Body>
@@ -365,11 +336,13 @@ export default function CommissionStatements() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Statement detail + matching */}
       <Dialog.Root open={detailLoading || detail !== null || detailError !== null} onOpenChange={(d) => { if (!d.open) closeDetail() }}
         scrollBehavior="inside">
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content maxW="860px" borderRadius="16px" p="0" overflow="hidden">
@@ -381,7 +354,7 @@ export default function CommissionStatements() {
                   </Dialog.Title>
                   {detail && (
                     <Text fontSize="15px" color="#64748B">
-                      {formatDate(detail.statement_date)}{detail.reference_number ? ` · ${detail.reference_number}` : ""}
+                      {fmtDateID(detail.statement_date)}{detail.reference_number ? ` · ${detail.reference_number}` : ""}
                     </Text>
                   )}
                 </Flex>
@@ -394,9 +367,7 @@ export default function CommissionStatements() {
             <Dialog.Body px="24px" py="20px">
               {detailLoading && <Skeleton h="120px" borderRadius="8px" />}
               {detailError && (
-                <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" p="10px" mb="16px">
-                  <Text color="#DC2626" fontSize="15px" role="alert">{detailError}</Text>
-                </Box>
+                <ErrorAlert status="error" message={detailError.message} requestId={detailError.requestId} />
               )}
               {detail && (
                 <Flex flexDir="column" gap="20px">
@@ -420,7 +391,7 @@ export default function CommissionStatements() {
                     {detail.items.length === 0 ? (
                       <Text fontSize="15px" color="#64748B">Belum ada komisi yang dicocokkan.</Text>
                     ) : (
-                      <Box overflowX="auto" border="1px solid" borderColor="#E2E8F0" borderRadius="10px">
+                      <CardTable below={760} border="1px solid" borderColor="#E2E8F0" borderRadius="10px">
                         <Table.Root size="sm">
                           <Table.Header>
                             <Table.Row bg="#F8FAFC">
@@ -433,10 +404,10 @@ export default function CommissionStatements() {
                             {detail.items.map((it) => (
                               <Table.Row key={it.commission_id}>
                                 <Table.Cell px="16px" py="8px"><Text fontSize="15px">{it.customer_name ?? "—"}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px" fontFamily="mono" color="#64748B">{it.policy_number ?? "—"}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px">{fmtIDR(it.expected_amount)}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px" fontWeight="semibold">{fmtIDR(it.allocated_amount)}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px">
+                                <Table.Cell data-label="NO. POLIS" px="16px" py="8px"><Text fontSize="15px" fontFamily="mono" color="#64748B">{it.policy_number ?? "—"}</Text></Table.Cell>
+                                <Table.Cell data-label="DIHARAPKAN" px="16px" py="8px"><Text fontSize="15px">{fmtIDR(it.expected_amount)}</Text></Table.Cell>
+                                <Table.Cell data-label="DIBAYAR" px="16px" py="8px"><Text fontSize="15px" fontWeight="semibold">{fmtIDR(it.allocated_amount)}</Text></Table.Cell>
+                                <Table.Cell data-label="SELISIH" px="16px" py="8px">
                                   <Text fontSize="15px" fontWeight="semibold" color={Math.abs(it.difference) <= 1 ? "#94A3B8" : "#DC2626"}>
                                     {Math.abs(it.difference) <= 1 ? "—" : `${it.difference > 0 ? "+" : "−"}${fmtIDR(Math.abs(it.difference))}`}
                                   </Text>
@@ -450,7 +421,7 @@ export default function CommissionStatements() {
                             ))}
                           </Table.Body>
                         </Table.Root>
-                      </Box>
+                      </CardTable>
                     )}
                   </Box>
 
@@ -485,7 +456,7 @@ export default function CommissionStatements() {
                                   <Table.Cell px="12px" py="6px" w="160px">
                                     {on && (
                                       <Input size="xs" inputMode="numeric" aria-label="Jumlah dibayar" borderRadius="6px"
-                                        value={formatIDR(picked[c.commission_id])}
+                                        value={groupDigits(picked[c.commission_id])}
                                         onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                                           setPicked((p) => ({ ...p, [c.commission_id]: e.target.value.replace(/\D/g, "") }))} />
                                     )}
@@ -524,6 +495,7 @@ export default function CommissionStatements() {
             )}
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

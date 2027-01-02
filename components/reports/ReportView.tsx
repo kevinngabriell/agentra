@@ -3,11 +3,11 @@
 import { Box, Button, Flex, NativeSelect, Skeleton, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuDownload, LuPrinter } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
 import { exportReport, getReport, type Report, type ReportColumn, type ReportKey } from "@/lib/api/reports"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
-import { fmtIDR } from "@/lib/format"
+import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { fmtIDR, fmtNumberID, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { CustomerPicker } from "@/components/documents/UploadDocumentDialog"
 import { getCustomerDetail } from "@/lib/api/customers"
@@ -43,7 +43,7 @@ export const REPORT_DEFS: ReportDef[] = [
     key: "accumulation", label: "Akumulasi Risiko", description: "Nilai pertanggungan aktif per kawasan, kota, kecamatan atau zona gempa — konsentrasi risiko banjir / gempa / kebakaran merambat.",
     groupBy: [{ value: "area", label: "Kawasan" }, { value: "city", label: "Kota" }, { value: "district", label: "Kecamatan" }, { value: "eq_zone", label: "Zona gempa" }],
   },
-  { key: "endorsements", label: "Endorsemen & Nota", description: "Nota debit / kredit endorsemen dan pembatalan, dengan komisinya.", year: true, month: true, insurer: true },
+  { key: "endorsements", label: "Endosemen & Nota", description: "Nota debit / kredit endosemen dan pembatalan, dengan komisinya.", year: true, month: true, insurer: true },
   { key: "statement", label: "Rekening Koran", description: "Semua nota yang ditagih ke satu nasabah atau grup perusahaan, dengan sisa tagihannya.", customer: true },
 ]
 
@@ -51,9 +51,9 @@ function formatCell(col: ReportColumn, v: string | number | null | undefined): s
   if (v === null || v === undefined || v === "") return "-"
   switch (col.type) {
     case "money": return fmtIDR(Number(v))
-    case "int":   return Number(v).toLocaleString("id-ID")
-    case "pct":   return `${Number(v).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`
-    case "date":  return new Date(String(v)).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
+    case "int":   return fmtNumberID(Number(v))
+    case "pct":   return `${fmtNumberID(Number(v), { maximumFractionDigits: 1 })}%`
+    case "date":  return fmtDateID(String(v))
     default:      return String(v)
   }
 }
@@ -68,7 +68,7 @@ export function ReportView({ def }: { def: ReportDef }) {
   const [groupBy, setGroupBy] = useState(def.groupBy?.[0]?.value ?? "")
   const [insurers, setInsurers] = useState<ApiInsurer[]>([])
   const [exporting, setExporting] = useState(false)
-  const [result, setResult]   = useState<{ id: string; report: Report | null; error: string | null } | null>(null)
+  const [result, setResult]   = useState<{ id: string; report: Report | null; error: { message: string; requestId?: string } | null } | null>(null)
   const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null)
   const [group, setGroup] = useState<{ customerId: string; id: string | null; name: string | null } | null>(null)
   const [wholeGroup, setWholeGroup] = useState(false)
@@ -85,30 +85,27 @@ export function ReportView({ def }: { def: ReportDef }) {
   const requestId = JSON.stringify([def.key, params])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (token && def.insurer) getInsurers(token, true).then(setInsurers).catch(() => {})
+    if (def.insurer) getInsurers(true).then(setInsurers).catch(() => {})
   }, [def.insurer])
 
   // The picked customer's group, to offer the whole group's statement.
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token || !customer || !def.customer) return
+    if (!customer || !def.customer) return
     let cancelled = false
-    getCustomerDetail(token, customer.id)
+    getCustomerDetail(customer.id)
       .then((d) => { if (!cancelled) setGroup({ customerId: customer.id, id: d.group_id ?? null, name: d.group_name ?? null }) })
       .catch(() => {})
     return () => { cancelled = true }
   }, [customer, def.customer])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token || needsCustomer) return
+    if (needsCustomer) return
     const ctrl = new AbortController()
-    getReport(token, def.key, JSON.parse(requestId)[1], ctrl.signal)
+    getReport(def.key, JSON.parse(requestId)[1], ctrl.signal)
       .then((report) => setResult({ id: requestId, report, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
-        setResult({ id: requestId, report: null, error: errorMessage(err, "Data laporan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ id: requestId, report: null, error: errorInfo(err, "Data laporan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => ctrl.abort()
   }, [def.key, requestId, needsCustomer])
@@ -118,14 +115,12 @@ export function ReportView({ def }: { def: ReportDef }) {
   const error   = loading ? null : result?.error ?? null
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) return
     setExporting(true)
     try {
-      const { blob, filename } = await exportReport(token, def.key, params)
+      const { blob, filename } = await exportReport(def.key, params)
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setResult((p) => ({ id: requestId, report: p?.report ?? null, error: errorMessage(err, "Gagal mengekspor laporan") }))
+      setResult((p) => ({ id: requestId, report: p?.report ?? null, error: errorInfo(err, "Gagal mengekspor laporan") }))
     } finally {
       setExporting(false)
     }
@@ -197,19 +192,20 @@ export function ReportView({ def }: { def: ReportDef }) {
         </Flex>
       </Flex>
 
-      {error && (
-        <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-          <Text color="#DC2626" fontSize="15px">{error}</Text>
-        </Box>
-      )}
+      {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
       {needsCustomer ? <Text color="#64748B" fontSize="15px">Pilih nasabah untuk melihat rekening korannya.</Text>
         : loading ? <Skeleton h="240px" borderRadius="12px" /> : report && (
         <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
           <Flex px="20px" py="14px" borderBottom="1px solid" borderColor="#E2E8F0" justify="space-between" align="center" gap="12px" flexWrap="wrap">
             <Text color="#1C2833" fontSize="15px" fontWeight="semibold">{report.title}</Text>
-            <Text color="#64748B" fontSize="15px">{report.rows.length} baris</Text>
+            <Text color="#64748B" fontSize="15px">{report.truncated ? `${fmtNumberID(report.rows.length)} dari ${fmtNumberID(report.total_rows ?? 0)} baris` : `${report.rows.length} baris`}</Text>
           </Flex>
+          {report.truncated && (
+            <Box px="20px" py="10px" bg="#FEF3C7">
+              <Text color="#92400E" fontSize="15px">Layar hanya menampilkan sebagian baris. Total sudah mencakup semua baris. Unduh Excel untuk data lengkap.</Text>
+            </Box>
+          )}
           {report.rows.length === 0 ? (
             <Flex align="center" justify="center" py="32px">
               <Text color="#64748B" fontSize="15px">Tidak ada data untuk filter ini</Text>

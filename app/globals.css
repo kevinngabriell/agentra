@@ -1,21 +1,52 @@
-@import "tailwindcss";
+/* Tailwind without its preflight reset: Chakra already ships one (FI-35). Only a few utility classes are used. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* Light only: keeps form controls and scrollbars light even when the OS is dark. */
+  color-scheme: light;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/*
+ * iOS Safari only (-webkit-touch-callout exists nowhere else).
+ * - Below 16px it zooms the page in when a field gets focus and never zooms back out.
+ * - Its native date fields keep their own intrinsic width and stick out of narrow columns.
+ */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
 }
 
 /* Elements that should not appear when a page is printed / saved as PDF. */

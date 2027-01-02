@@ -2,17 +2,19 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { PageSkeleton } from "@/components/layout"
+import { Box, Button, Flex, Grid, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuPlus, LuSearch, LuShieldAlert, LuWallet, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     CLAIM_STATUS_LABELS, CLAIM_STATUSES, getClaimSummary, getClaims,
     type ApiClaim, type ClaimSummary,
 } from "@/lib/api/claims"
-import { fmtIDR, fmtIDRCompact } from "@/lib/format"
+import { fmtIDR, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import { ClaimStatusBadge, RegisterClaimDialog } from "@/components/claims"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
@@ -35,14 +37,12 @@ function useDebounced<T>(value: T, ms = 350): T {
     return debounced
 }
 
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
-
 function StatCard({ icon, label, value, sub, tone, onClick }: {
     icon: React.ReactNode; label: string; value: string | null; sub?: string; tone: { bg: string; color: string }; onClick?: () => void
 }) {
     return (
+        // Rendered as a real <button> whenever it is clickable; the lint rule cannot see the conditional `as`.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <Flex flex="1" minW="200px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="center"
             as={onClick ? "button" : undefined} textAlign="left" cursor={onClick ? "pointer" : undefined} _hover={onClick ? { borderColor: "#CBD5E1" } : undefined}
             onClick={onClick}>
@@ -72,7 +72,7 @@ export default function ClaimsPage() {
     const [checked, setChecked]     = useState(false)
     const [insurers, setInsurers]   = useState<ApiInsurer[]>([])
     const [summary, setSummary]     = useState<ClaimSummary | null>(null)
-    const [summaryError, setSummaryError] = useState<string | null>(null)
+    const [summaryError, setSummaryError] = useState<FormError | null>(null)
     const reloadKey = 0
     const [registerOpen, setRegisterOpen] = useState(false)
 
@@ -86,10 +86,8 @@ export default function ClaimsPage() {
     useEffect(() => {
         let active = true
         async function check() {
-            const token = getAccessToken()
-            if (!token) { router.replace("/login"); return }
             if (active) setChecked(true)
-            const list = await getInsurers(token).catch(() => [])
+            const list = await getInsurers().catch(() => [])
             if (active) setInsurers(list)
         }
         check()
@@ -97,29 +95,25 @@ export default function ClaimsPage() {
     }, [router])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getClaimSummary(token)
+        getClaimSummary()
             .then((s) => { if (!cancelled) { setSummary(s); setSummaryError(null) } })
-            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorMessage(err, "Data ringkasan klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err: unknown) => { if (!cancelled) setSummaryError(errorInfo(err, "Data ringkasan klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [reloadKey])
 
     const queryKey = [search, status, insurerId, product, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; claims: ApiClaim[]; total: number; error: FormError | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [search, status, insurerId, product, page, reloadKey].join("|")
         const controller = new AbortController()
-        getClaims(token, {
+        getClaims({
             params: search, status: status as ApiClaim["status"] | "open" | "", insurer_id: insurerId || undefined,
             product_type: product || undefined, page, limit: PAGE_SIZE, signal: controller.signal,
         })
             .then((res) => setResult({ key, claims: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, claims: [], total: 0, error: errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, claims: [], total: 0, error: errorInfo(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [search, status, insurerId, product, page, reloadKey])
 
@@ -137,17 +131,12 @@ export default function ClaimsPage() {
     const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
     const end   = Math.min(page * PAGE_SIZE, total)
 
-    if (!checked) return null
+    if (!checked) return <PageSkeleton />
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+        <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Claims" />
-                </Box>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">
@@ -160,7 +149,7 @@ export default function ClaimsPage() {
                         </Button>
                     </Flex>
 
-                    <Flex gap="12px" flexWrap="wrap">
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="12px">
                         <StatCard icon={<LuShieldAlert size={18} />} label="Klaim Berjalan" value={summary ? String(summary.open) : null}
                             sub={summary ? `Estimasi ${fmtIDRCompact(summary.open_estimated)}` : undefined}
                             tone={{ bg: "#EFF6FF", color: "#1D4ED8" }} onClick={() => { setStatus("open"); setPage(1) }} />
@@ -172,8 +161,8 @@ export default function ClaimsPage() {
                         <StatCard icon={<LuWallet size={18} />} label="Total Dibayar" value={summary ? fmtIDRCompact(summary.paid_total) : null}
                             sub={summary ? `${summary.by_status.paid} klaim` : undefined}
                             tone={{ bg: "#E0E7FF", color: "#4338CA" }} onClick={() => { setStatus("paid"); setPage(1) }} />
-                    </Flex>
-                    {summaryError && <Text fontSize="14px" color="#DC2626">{summaryError}</Text>}
+                    </Grid>
+                    {summaryError && <ErrorAlert status="error" message={summaryError.message} requestId={summaryError.requestId} />}
 
                     <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
                         <Flex px="20px" py="14px" gap="10px" flexWrap="wrap" align="center" borderBottom="1px solid" borderColor="#E2E8F0">
@@ -191,15 +180,15 @@ export default function ClaimsPage() {
                             <Box w={{ base: "100%", sm: "170px" }}>
                                 <SearchSelect value={status} onChange={set(setStatus)} options={STATUS_OPTIONS} ariaLabel="Filter status klaim" />
                             </Box>
-                            <Box w={{ base: "100%", sm: "170px" }}>
+                            <Box w={{ base: "100%", sm: "280px" }}>
                                 <SearchSelect value={insurerId} onChange={set(setInsurer)} options={insurerOptions} ariaLabel="Filter asuransi" />
                             </Box>
-                            <Box w={{ base: "100%", sm: "170px" }}>
+                            <Box w={{ base: "100%", sm: "280px" }}>
                                 <SearchSelect value={product} onChange={set(setProduct)} options={[{ value: "", label: "Semua Produk" }, ...productCatalog.options]} ariaLabel="Filter produk" />
                             </Box>
                         </Flex>
 
-                        {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
                         {!error && loading && (
                             <Flex flexDir="column" gap="8px" p="20px">
@@ -218,7 +207,7 @@ export default function ClaimsPage() {
 
                         {!error && !loading && claims.length > 0 && (
                             <>
-                                <Table.ScrollArea>
+                                <CardTable below={1000}>
                                     <Table.Root size="sm">
                                         <Table.Header>
                                             <Table.Row bg="#F8FAFC">
@@ -237,16 +226,16 @@ export default function ClaimsPage() {
                                                         <Text color="#1D4ED8" fontSize="14px" fontWeight="semibold">{c.claim_number}</Text>
                                                         {c.insurer_claim_number && <Text color="#64748B" fontSize="13px">{c.insurer_claim_number}</Text>}
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{c.customer_name}</Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                                    <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{c.customer_name}</Table.Cell>
+                                                    <Table.Cell data-label="POLIS" px="16px" py="10px" whiteSpace="nowrap">
                                                         <Text color="#1C2833" fontSize="13px" fontFamily="mono">{c.policy_number}</Text>
                                                         <Text color="#64748B" fontSize="13px">{c.insurer_short_name ?? ""}</Text>
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                                    <Table.Cell data-label="KEJADIAN" px="16px" py="10px" whiteSpace="nowrap">
                                                         <Text color="#1C2833" fontSize="14px">{c.cause}</Text>
-                                                        <Text color="#64748B" fontSize="13px">{fmtDate(c.date_of_loss)}</Text>
+                                                        <Text color="#64748B" fontSize="13px">{fmtDateID(c.date_of_loss)}</Text>
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                                    <Table.Cell data-label="NILAI" px="16px" py="10px" whiteSpace="nowrap">
                                                         <Text color="#1C2833" fontSize="14px" fontWeight="medium">
                                                             {fmtIDR(c.settlement_amount ?? c.approved_amount ?? c.estimated_loss)}
                                                         </Text>
@@ -254,13 +243,13 @@ export default function ClaimsPage() {
                                                             {c.settlement_amount !== null ? "dibayar" : c.approved_amount !== null ? "disetujui" : "estimasi"}
                                                         </Text>
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px"><DocsProgress claim={c} /></Table.Cell>
-                                                    <Table.Cell px="16px" py="10px"><ClaimStatusBadge status={c.status} /></Table.Cell>
+                                                    <Table.Cell data-label="DOKUMEN" px="16px" py="10px"><DocsProgress claim={c} /></Table.Cell>
+                                                    <Table.Cell data-label="STATUS" px="16px" py="10px"><ClaimStatusBadge status={c.status} /></Table.Cell>
                                                 </Table.Row>
                                             ))}
                                         </Table.Body>
                                     </Table.Root>
-                                </Table.ScrollArea>
+                                </CardTable>
                                 <Flex justify="space-between" align="center" px="20px" py="12px" borderTop="1px solid" borderColor="#F1F5F9">
                                     <Text color="#64748B" fontSize="13px">{start}–{end} dari {total}</Text>
                                     <Flex gap="6px">
@@ -286,7 +275,6 @@ export default function ClaimsPage() {
                 onRegistered={(claim) => router.push(`/agentra/claims/${encodeURIComponent(claim.claim_id)}`)}
             />
 
-            <MobileBottomNav />
         </Box>
     )
 }

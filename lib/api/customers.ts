@@ -35,6 +35,8 @@ export interface CustomerListParams {
     params?: string
     customer_type?: ApiCustomerType
     status?: ApiCustomerStatus
+    /** Only customers with at least one policy. */
+    hasPolicy?: boolean
     page?: number
     limit?: number
 }
@@ -45,6 +47,8 @@ export interface ApiCustomerDetail {
     display_name: string
     status: ApiCustomerStatus
     source?: string
+    /** When the customer's PDP consent for KYC documents was recorded (null = not yet). */
+    pdp_consent_at?: string | null
     /** sub_agents.sub_agent_id of the referring sub-agent, when source is 'referral'. */
     referred_by_agent_id?: string | null
     /** customer_groups.group_id, when the customer belongs to a group of related customers. */
@@ -73,39 +77,38 @@ export interface ApiCustomerDetail {
     pic_whatsapp?: string
     pic_role?: string
     pic_email?: string
+    /** 1 = no WhatsApp broadcasts or automatic greetings for this customer. */
+    wa_opt_out?: number | string
 }
 
-export async function getCustomerDetail(token: string, customerId: string): Promise<ApiCustomerDetail> {
-    return apiFetch<ApiCustomerDetail>(apiPath`/customers/${customerId}`, { token })
+export async function getCustomerDetail(customerId: string): Promise<ApiCustomerDetail> {
+    return apiFetch<ApiCustomerDetail>(apiPath`/customers/${customerId}`)
 }
 
 export async function createCustomer(
-    token: string,
     data: Record<string, unknown>,
 ): Promise<{ customer_id: string }> {
-    return apiFetch<{ customer_id: string }>('/customers', { method: 'POST', token, body: data })
+    return apiFetch<{ customer_id: string }>('/customers', { method: 'POST', body: data })
 }
 
 export async function updateCustomer(
-    token: string,
     customerId: string,
     data: Record<string, unknown>,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/customers/${customerId}`, { method: 'PUT', token, body: data })
+    await apiFetch<unknown>(apiPath`/customers/${customerId}`, { method: 'PUT', body: data })
 }
 
 // On failure the API puts the specific reason (e.g. a foreign-key violation) in
 // `data.error`; it is exposed as ApiError.detail.
-export async function deleteCustomer(token: string, customerId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/customers/${customerId}`, { method: 'DELETE', token })
+export async function deleteCustomer(customerId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/customers/${customerId}`, { method: 'DELETE' })
 }
 
 export async function updateCustomerStatus(
-    token: string,
     customerId: string,
     status: ApiCustomerStatus,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/customers/${customerId}/status`, { method: 'PUT', token, body: { status } })
+    await apiFetch<unknown>(apiPath`/customers/${customerId}/status`, { method: 'PUT', body: { status } })
 }
 
 export interface ApiCustomerFollowUp {
@@ -128,13 +131,12 @@ export interface CustomerFollowUpsResponse {
 }
 
 export async function getCustomerFollowUps(
-    token: string,
     customerId: string,
     page = 1,
     limit = 10,
 ): Promise<CustomerFollowUpsResponse> {
     const qs = new URLSearchParams({ page: String(page), limit: String(limit) })
-    return apiFetch<CustomerFollowUpsResponse>(withQuery(apiPath`/customers/${customerId}/follow-ups`, qs), { token })
+    return apiFetch<CustomerFollowUpsResponse>(withQuery(apiPath`/customers/${customerId}/follow-ups`, qs))
 }
 
 // Bulk import lives in ./imports (customers and policies share one flow).
@@ -174,7 +176,6 @@ export interface CustomerPoliciesParams {
 }
 
 export async function getCustomerPolicies(
-    token: string,
     customerId: string,
     params: CustomerPoliciesParams = {},
 ): Promise<CustomerPoliciesResponse> {
@@ -186,7 +187,7 @@ export async function getCustomerPolicies(
     if (params.renewal_status) qs.set('renewal_status', params.renewal_status)
 
     // 404 = the customer has no policies.
-    return apiFetchOr<CustomerPoliciesResponse>(withQuery(apiPath`/customers/${customerId}/policies`, qs), { token }, {
+    return apiFetchOr<CustomerPoliciesResponse>(withQuery(apiPath`/customers/${customerId}/policies`, qs), {  }, {
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
     })
@@ -199,7 +200,6 @@ export interface ExportCustomersParams {
 }
 
 export async function exportCustomers(
-    token: string,
     filters: ExportCustomersParams = {},
 ): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams()
@@ -207,24 +207,24 @@ export async function exportCustomers(
     if (filters.customer_type) qs.set('customer_type', filters.customer_type)
     if (filters.status) qs.set('status', filters.status)
 
-    return apiDownload(withQuery('/customers/export', qs), { token, errorMessage: 'Export failed' }, 'DAFTAR CUSTOMER.xlsx')
+    return apiDownload(withQuery('/customers/export', qs), { errorMessage: 'Export failed' }, 'DAFTAR CUSTOMER.xlsx')
 }
 
 export async function getCustomers(
-    token: string,
     filters: CustomerListParams = {},
 ): Promise<CustomersListResponse> {
     const qs = new URLSearchParams()
     if (filters.params) qs.set('params', filters.params)
     if (filters.customer_type) qs.set('customer_type', filters.customer_type)
     if (filters.status) qs.set('status', filters.status)
+    if (filters.hasPolicy) qs.set('has_policy', '1')
     const page = filters.page ?? 1
     const limit = filters.limit ?? 10
     qs.set('page', String(page))
     qs.set('limit', String(limit))
 
     // API returns 404 when no records match the query — treat as empty, not an error
-    return apiFetchOr<CustomersListResponse>(withQuery('/customers', qs), { token, signal: filters.signal }, {
+    return apiFetchOr<CustomersListResponse>(withQuery('/customers', qs), { signal: filters.signal }, {
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
     })
@@ -241,18 +241,17 @@ export interface CustomerGroup {
     premium: number
 }
 
-export async function getCustomerGroups(token: string): Promise<CustomerGroup[]> {
-    const res = await apiFetch<{ data: CustomerGroup[] }>('/customer-groups', { token })
+export async function getCustomerGroups(): Promise<CustomerGroup[]> {
+    const res = await apiFetch<{ data: CustomerGroup[] }>('/customer-groups')
     return res.data
 }
 
 /** Puts the customer in an existing group (`group_id`), creates-or-joins one by name (`group_name`), or removes them from any group (neither). */
 export async function setCustomerGroup(
-    token: string,
     customerId: string,
     data: { group_id?: string | null; group_name?: string },
 ): Promise<{ customer_id: string; group_id: string | null; group_name: string | null }> {
-    return apiFetch(apiPath`/customers/${customerId}/group`, { method: 'PUT', token, body: data })
+    return apiFetch(apiPath`/customers/${customerId}/group`, { method: 'PUT', body: data })
 }
 
 export type PolicyStanding = 'in_force' | 'upcoming' | 'expired' | 'cancelled'
@@ -286,8 +285,8 @@ export interface CustomerOverview {
     by_insurer: { insurer_id: string; insurer_name: string | null; policies: number; premium: number; products: string[] }[]
 }
 
-export async function getCustomerOverview(token: string, customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CustomerOverview> {
-    return apiFetch<CustomerOverview>(withQuery(`/customers/${encodeURIComponent(customerId)}/overview`, new URLSearchParams({ scope })), { token })
+export async function getCustomerOverview(customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CustomerOverview> {
+    return apiFetch<CustomerOverview>(withQuery(apiPath`/customers/${customerId}/overview`, new URLSearchParams({ scope })))
 }
 
 export interface CrossSellSuggestion {
@@ -298,8 +297,8 @@ export interface CrossSellSuggestion {
     products: { product_code: string; product_name: string }[]
 }
 
-export async function getCustomerCrossSell(token: string, customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CrossSellSuggestion[]> {
+export async function getCustomerCrossSell(customerId: string, scope: 'customer' | 'group' = 'customer'): Promise<CrossSellSuggestion[]> {
     const res = await apiFetch<{ suggestions: CrossSellSuggestion[] }>(
-        withQuery(`/customers/${encodeURIComponent(customerId)}/cross-sell`, new URLSearchParams({ scope })), { token })
+        withQuery(apiPath`/customers/${customerId}/cross-sell`, new URLSearchParams({ scope })))
     return res.suggestions
 }

@@ -1,18 +1,12 @@
 "use client"
 
 import { ChakraProvider, defaultSystem } from "@chakra-ui/react"
-import {
-  ColorModeProvider,
-  type ColorModeProviderProps,
-} from "./color-mode"
+import type { ReactNode } from "react"
 
-export function Provider(props: ColorModeProviderProps) {
-  return (
-    <ChakraProvider value={defaultSystem}>
-      {/* The whole UI is styled with fixed light-theme hex colours, so following the OS
-          dark mode would render dark Chakra surfaces under light-theme text. Keep it light
-          until the components are moved to semantic tokens. */}
-      <ColorModeProvider forcedTheme="light" {...props} />
-    </ChakraProvider>
-  )
+// The whole UI is styled with fixed light-theme hex colours, so the app is light-only and
+// following the OS dark mode would render dark Chakra surfaces under light-theme text.
+// This used to wrap next-themes, which injects an inline <script>; the nonce-based CSP
+// (lib/security/csp.ts) blocks that, and it did nothing once the theme was forced to light.
+export function Provider({ children }: { children: ReactNode }) {
+  return <ChakraProvider value={defaultSystem}>{children}</ChakraProvider>
 }

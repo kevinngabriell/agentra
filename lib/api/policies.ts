@@ -244,39 +244,35 @@ export interface UpdateCoassurancePayload {
 }
 
 export async function getCoassurance(
-    token: string,
     policyId: string,
 ): Promise<{ data: ApiCoassurance[] }> {
-    return apiFetch<{ data: ApiCoassurance[] }>(apiPath`/policies/${policyId}/coassurance`, { token })
+    return apiFetch<{ data: ApiCoassurance[] }>(apiPath`/policies/${policyId}/coassurance`)
 }
 
 export async function addCoassuranceParticipant(
-    token: string,
     policyId: string,
     data: AddCoassurancePayload,
 ): Promise<{ coassurance_id: string }> {
     return apiFetch<{ coassurance_id: string }>(apiPath`/policies/${policyId}/coassurance`, {
-        method: 'POST', token, body: data,
+        method: 'POST', body: data,
     })
 }
 
 export async function updateCoassuranceParticipant(
-    token: string,
     policyId: string,
     coassuranceId: string,
     data: UpdateCoassurancePayload,
 ): Promise<void> {
     await apiFetch<unknown>(apiPath`/policies/${policyId}/coassurance/${coassuranceId}`, {
-        method: 'PUT', token, body: data,
+        method: 'PUT', body: data,
     })
 }
 
 export async function removeCoassuranceParticipant(
-    token: string,
     policyId: string,
     coassuranceId: string,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/coassurance/${coassuranceId}`, { method: 'DELETE', token })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/coassurance/${coassuranceId}`, { method: 'DELETE' })
 }
 
 export interface AddFollowUpPayload {
@@ -286,14 +282,7 @@ export interface AddFollowUpPayload {
     outcome?: string
 }
 
-export interface PaymentSummaryParams {
-    insurer_id: string
-    month?: string
-    payment_status?: 'all' | ApiPaymentStatus
-}
-
 export async function getPolicies(
-    token: string,
     params: PoliciesListParams = {},
 ): Promise<PoliciesListResponse> {
     const page = params.page ?? 1
@@ -310,47 +299,43 @@ export async function getPolicies(
     if (params.agent_id) qs.set('agent_id', params.agent_id)
 
     // 404 = no policies match the filter.
-    return apiFetchOr<PoliciesListResponse>(withQuery('/policies', qs), { token, signal: params.signal }, {
+    return apiFetchOr<PoliciesListResponse>(withQuery('/policies', qs), { signal: params.signal }, {
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
     })
 }
 
-export async function getPolicyDetail(token: string, policyId: string): Promise<ApiPolicyDetail> {
-    return apiFetch<ApiPolicyDetail>(apiPath`/policies/${policyId}`, { token })
+export async function getPolicyDetail(policyId: string): Promise<ApiPolicyDetail> {
+    return apiFetch<ApiPolicyDetail>(apiPath`/policies/${policyId}`)
 }
 
 export async function createPolicy(
-    token: string,
     data: CreatePolicyPayload,
 ): Promise<{ policy_id: string }> {
-    return apiFetch<{ policy_id: string }>('/policies', { method: 'POST', token, body: data })
+    return apiFetch<{ policy_id: string }>('/policies', { method: 'POST', body: data })
 }
 
 export async function updatePolicy(
-    token: string,
     policyId: string,
-    data: Partial<CreatePolicyPayload>,
+    data: Partial<CreatePolicyPayload> & { coverage_ops?: CoverageOp[] },
     change?: Partial<ChangeInfo>,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'PUT', token, body: { ...data, ...change } })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'PUT', body: { ...data, ...change } })
 }
 
 /** Corrects the agent's own input mistakes (no endorsement). `change.reason` is required by the API. */
 export async function directUpdatePolicy(
-    token: string,
     policyId: string,
-    data: Partial<CreatePolicyPayload>,
+    data: Partial<CreatePolicyPayload> & { coverage_ops?: CoverageOp[] },
     change?: Partial<ChangeInfo>,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'PATCH', token, body: { ...data, ...change } })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'PATCH', body: { ...data, ...change } })
 }
 
 export async function deletePolicy(
-    token: string,
     policyId: string,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'DELETE', token })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}`, { method: 'DELETE' })
 }
 
 export interface RenewPolicyPayload {
@@ -388,50 +373,34 @@ export interface RenewPolicyResult {
 }
 
 export async function renewPolicy(
-    token: string,
     policyId: string,
     data: RenewPolicyPayload,
 ): Promise<RenewPolicyResult> {
-    return apiFetch<RenewPolicyResult>(apiPath`/policies/${policyId}/renew`, { method: 'POST', token, body: data })
+    return apiFetch<RenewPolicyResult>(apiPath`/policies/${policyId}/renew`, { method: 'POST', body: data })
 }
 
 export async function updateRenewalStatus(
-    token: string,
     policyId: string,
     status: ApiRenewalStatus,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/renewal-status`, { method: 'PATCH', token, body: { renewal_status: status } })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/renewal-status`, { method: 'PATCH', body: { renewal_status: status } })
 }
 
 export async function updatePaymentStatus(
-    token: string,
     policyId: string,
     status: ApiPaymentStatus,
     details?: { payment_date?: string; payment_reference?: string },
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/payment-status`, { method: 'PATCH', token, body: { payment_status: status, ...details } })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/payment-status`, { method: 'PATCH', body: { payment_status: status, ...details } })
 }
 
 export async function addPolicyFollowUp(
-    token: string,
     policyId: string,
     data: AddFollowUpPayload,
 ): Promise<{ follow_up_id: string }> {
     return apiFetch<{ follow_up_id: string }>(apiPath`/policies/${policyId}/follow-ups`, {
-        method: 'POST', token, body: data,
+        method: 'POST', body: data,
     })
-}
-
-// The response shape is not documented yet and nothing in the UI consumes it, so it is
-// typed as `unknown`: callers must narrow it before use instead of trusting an `any`.
-export async function getPaymentSummary(
-    token: string,
-    params: PaymentSummaryParams,
-): Promise<unknown> {
-    const qs = new URLSearchParams({ insurer_id: params.insurer_id })
-    if (params.month) qs.set('month', params.month)
-    if (params.payment_status) qs.set('payment_status', params.payment_status)
-    return apiFetch<unknown>(withQuery('/policies/payment-summary', qs), { token })
 }
 
 // ── Coverages ──────────────────────────────────────────────────────────────
@@ -487,43 +456,27 @@ export interface UpdateCoveragePayload {
     location_id?:    string | null
 }
 
+/** One drafted item change, saved together with an endorsement / correction of the policy. */
+export type CoverageOp =
+    | ({ op: 'add' } & AddCoveragePayload)
+    | ({ op: 'edit'; coverage_id: string } & UpdateCoveragePayload)
+    | { op: 'delete'; coverage_id: string }
+
 export async function getCoverages(
-    token: string,
     policyId: string,
 ): Promise<ApiCoveragesResponse> {
-    return apiFetch<ApiCoveragesResponse>(apiPath`/policies/${policyId}/coverages`, { token })
-}
-
-export async function addCoverage(
-    token: string,
-    policyId: string,
-    data: AddCoveragePayload,
-    change?: Partial<ChangeInfo>,
-): Promise<{ coverage_id: string; premium_amount: number }> {
-    return apiFetch<{ coverage_id: string; premium_amount: number }>(apiPath`/policies/${policyId}/coverages`, {
-        method: 'POST', token, body: { ...data, ...change },
-    })
+    return apiFetch<ApiCoveragesResponse>(apiPath`/policies/${policyId}/coverages`)
 }
 
 export async function updateCoverage(
-    token: string,
     policyId: string,
     coverageId: string,
     data: UpdateCoveragePayload,
     change?: Partial<ChangeInfo>,
 ): Promise<{ premium_amount: number }> {
     return apiFetch<{ premium_amount: number }>(apiPath`/policies/${policyId}/coverages/${coverageId}`, {
-        method: 'PUT', token, body: { ...data, ...change },
+        method: 'PUT', body: { ...data, ...change },
     })
-}
-
-export async function deleteCoverage(
-    token: string,
-    policyId: string,
-    coverageId: string,
-    change?: Partial<ChangeInfo>,
-): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/coverages/${coverageId}`, { method: 'DELETE', token, body: change })
 }
 
 // ── Export ────────────────────────────────────────────────────────────────
@@ -540,7 +493,6 @@ export interface ExportPoliciesParams {
 }
 
 export async function exportPolicies(
-    token: string,
     params: ExportPoliciesParams = {},
 ): Promise<{ blob: Blob; filename: string }> {
     const qs = new URLSearchParams()
@@ -555,7 +507,7 @@ export async function exportPolicies(
 
     return apiDownload(
         withQuery('/policies/export', qs),
-        { token, errorMessage: 'Export failed' },
+        { errorMessage: 'Export failed' },
         params.month ? `${params.month}.xlsx` : 'DAFTAR POLIS.xlsx',
     )
 }
@@ -586,11 +538,10 @@ export interface PolicyLogsResponse {
 }
 
 export async function getPolicyLogs(
-    token: string,
     policyId: string,
     page = 1,
     limit = 20,
 ): Promise<PolicyLogsResponse> {
     const qs = new URLSearchParams({ page: String(page), limit: String(limit) })
-    return apiFetch<PolicyLogsResponse>(withQuery(apiPath`/policies/${policyId}/logs`, qs), { token })
+    return apiFetch<PolicyLogsResponse>(withQuery(apiPath`/policies/${policyId}/logs`, qs))
 }

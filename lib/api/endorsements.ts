@@ -89,8 +89,8 @@ export interface PolicyEndorsementsResponse {
     cancellation: { date: string; reason: CancellationReason; method: CancellationMethod; note: string | null } | null
 }
 
-export async function getPolicyEndorsements(token: string, policyId: string): Promise<PolicyEndorsementsResponse> {
-    return apiFetch<PolicyEndorsementsResponse>(apiPath`/policies/${policyId}/endorsements`, { token })
+export async function getPolicyEndorsements(policyId: string): Promise<PolicyEndorsementsResponse> {
+    return apiFetch<PolicyEndorsementsResponse>(apiPath`/policies/${policyId}/endorsements`)
 }
 
 export interface EndorsementPayload {
@@ -122,12 +122,12 @@ export interface EndorsementPreview {
     short_period_percent: number
 }
 
-export async function previewEndorsement(token: string, policyId: string, data: Partial<EndorsementPayload>): Promise<EndorsementPreview> {
-    return apiFetch<EndorsementPreview>(apiPath`/policies/${policyId}/endorsements/preview`, { method: 'POST', token, body: data })
+export async function previewEndorsement(policyId: string, data: Partial<EndorsementPayload>): Promise<EndorsementPreview> {
+    return apiFetch<EndorsementPreview>(apiPath`/policies/${policyId}/endorsements/preview`, { method: 'POST', body: data })
 }
 
-export async function addEndorsement(token: string, policyId: string, data: EndorsementPayload): Promise<PolicyEndorsement> {
-    return apiFetch<PolicyEndorsement>(apiPath`/policies/${policyId}/endorsements`, { method: 'POST', token, body: data })
+export async function addEndorsement(policyId: string, data: EndorsementPayload): Promise<PolicyEndorsement> {
+    return apiFetch<PolicyEndorsement>(apiPath`/policies/${policyId}/endorsements`, { method: 'POST', body: data })
 }
 
 export interface EndorsementUpdate {
@@ -141,8 +141,8 @@ export interface EndorsementUpdate {
     is_void?: boolean
 }
 
-export async function updateEndorsement(token: string, policyId: string, endorsementId: string, data: EndorsementUpdate): Promise<PolicyEndorsement> {
-    return apiFetch<PolicyEndorsement>(apiPath`/policies/${policyId}/endorsements/${endorsementId}`, { method: 'PUT', token, body: data })
+export async function updateEndorsement(policyId: string, endorsementId: string, data: EndorsementUpdate): Promise<PolicyEndorsement> {
+    return apiFetch<PolicyEndorsement>(apiPath`/policies/${policyId}/endorsements/${endorsementId}`, { method: 'PUT', body: data })
 }
 
 export interface CompanyEndorsementsResponse {
@@ -151,12 +151,11 @@ export interface CompanyEndorsementsResponse {
 }
 
 export async function getCompanyEndorsements(
-    token: string,
     params: { status?: 'all' | 'open_debit' | 'open_credit' | 'commission_pending'; insurer_id?: string; month?: string; policy_id?: string } = {},
 ): Promise<CompanyEndorsementsResponse> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v)
-    return apiFetch<CompanyEndorsementsResponse>(withQuery('/policies/endorsements', qs), { token })
+    return apiFetch<CompanyEndorsementsResponse>(withQuery('/policies/endorsements', qs))
 }
 
 // ── Cancellation ─────────────────────────────────────────────────────────────
@@ -202,10 +201,10 @@ export interface CancellationPreview {
     payment_status: string
 }
 
-export async function previewCancellation(token: string, policyId: string, data: CancellationPayload): Promise<CancellationPreview> {
-    return apiFetch<CancellationPreview>(apiPath`/policies/${policyId}/cancel/preview`, { method: 'POST', token, body: data })
+export async function previewCancellation(policyId: string, data: CancellationPayload): Promise<CancellationPreview> {
+    return apiFetch<CancellationPreview>(apiPath`/policies/${policyId}/cancel/preview`, { method: 'POST', body: data })
 }
 
-export async function cancelPolicy(token: string, policyId: string, data: CancellationPayload): Promise<{ endorsement: PolicyEndorsement; refund_amount: number }> {
-    return apiFetch<{ endorsement: PolicyEndorsement; refund_amount: number }>(apiPath`/policies/${policyId}/cancel`, { method: 'POST', token, body: data })
+export async function cancelPolicy(policyId: string, data: CancellationPayload): Promise<{ endorsement: PolicyEndorsement; refund_amount: number }> {
+    return apiFetch<{ endorsement: PolicyEndorsement; refund_amount: number }>(apiPath`/policies/${policyId}/cancel`, { method: 'POST', body: data })
 }

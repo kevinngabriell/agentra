@@ -1,10 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuMapPin, LuPencil, LuPlus, LuRadar, LuTrash2, LuTriangleAlert } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
     FLOOD_HISTORY_LABELS, FLOOD_ZONE_LABELS, HOUSEKEEPING_LABELS, OCCUPANCY_LABELS, PROTECTION_FIELDS, STOCK_OWNERSHIP_LABELS,
@@ -12,12 +12,15 @@ import {
     type LocationFields, type LocationsResponse, type NearbyLocation, type PolicyLocation, type ProtectionKey,
 } from "@/lib/api/schedules"
 import { COVERAGE_TYPE_LABELS, updateCoverage, type ApiCoverageItem, type ApiCoverageType } from "@/lib/api/policies"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { OccupationInput } from "@/components/tariffs/OccupationInput"
 import { TariffBadge } from "@/components/tariffs/TariffBadge"
 import { useConfirm } from "@/components/ui/confirm-dialog"
+import { geocodeWilayah } from "@/lib/geocode"
+import { useWilayahCascade, type RiskLocationNames, type RiskLocationPatch } from "@/lib/hooks/useWilayahCascade"
 
 const opts = <K extends string>(labels: Record<K, string>) => (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }))
 const covName = (t: string, l: string | null) => `${COVERAGE_TYPE_LABELS[t as ApiCoverageType] ?? t}${l ? ` · ${l}` : ""}`
@@ -71,56 +74,153 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: string; editing: PolicyLocation | null; onClose: () => void; onSaved: () => void }) {
     const [f, setF] = useState<Form>(() => formFrom(editing))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }))
+    const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages, under their fields.
+    const [fieldErr, setFieldErr] = useState<Partial<Record<"latitude" | "longitude" | "postal_code", string>>>({})
+    const set = (p: Partial<Form>) => {
+        setF((x) => ({ ...x, ...p }))
+        // latitude and longitude share one message, so a change to either clears both
+        const keys = Object.keys(p).flatMap((k) => (k === "latitude" || k === "longitude" ? ["latitude", "longitude"] : [k]))
+        setFieldErr((e) => ({ ...e, ...Object.fromEntries(keys.map((k) => [k, undefined])) }))
+        // Typed coordinates are no longer an estimate; the hint changes back.
+        if (p.latitude !== undefined || p.longitude !== undefined) setCoordSource(null)
+    }
+    // Province → city → district → village cascade from master-wilayah, same as the policy form. A level that
+    // has no master data (or fails to load) falls back to a plain text input bound to the same field.
+    const [coordSource, setCoordSource] = useState<"estimate" | null>(null)
+    const estimate = useRef<{ lat: string; lng: string } | null>(null)
+    const fRef = useRef(f)
+    useEffect(() => { fRef.current = f })
+    const wilayah = useWilayahCascade(
+        { risk_province: f.province as string, risk_city: f.city as string, risk_district: f.district as string, risk_village: f.village as string } satisfies RiskLocationNames,
+        (patch: RiskLocationPatch) => {
+            const p: Partial<Form> = {}
+            if (patch.risk_province !== undefined) p.province = patch.risk_province
+            if (patch.risk_city !== undefined) p.city = patch.risk_city
+            if (patch.risk_district !== undefined) p.district = patch.risk_district
+            if (patch.risk_village !== undefined) p.village = patch.risk_village
+            if (patch.risk_postal_code !== undefined) p.postal_code = patch.risk_postal_code
+            set(p)
+        },
+    )
+
+    // Approximate latitude/longitude from the kelurahan (kecamatan as fallback), as on the policy form.
+    // Only the estimate is replaced on a re-pick; coordinates typed by hand are never overwritten.
+    useEffect(() => {
+        const clearEstimate = () => {
+            const est = estimate.current
+            const cur = fRef.current
+            if (est && cur.latitude === est.lat && cur.longitude === est.lng) setF((x) => ({ ...x, latitude: "", longitude: "" }))
+            estimate.current = null
+            setCoordSource(null)
+        }
+        if (!f.village) { clearEstimate(); return }
+        const controller = new AbortController()
+        const timer = setTimeout(() => {
+            geocodeWilayah({ province: f.province as string, city: f.city as string, district: f.district as string, village: f.village as string }, controller.signal)
+                .then((found) => {
+                    if (controller.signal.aborted) return
+                    const cur = fRef.current
+                    const est = estimate.current
+                    const isEstimate = !!est && cur.latitude === est.lat && cur.longitude === est.lng
+                    if ((cur.latitude || cur.longitude) && !isEstimate) return
+                    if (!found) { clearEstimate(); return }
+                    const lat = found.latitude.toFixed(6)
+                    const lng = found.longitude.toFixed(6)
+                    estimate.current = { lat, lng }
+                    setF((x) => ({ ...x, latitude: lat, longitude: lng }))
+                    setCoordSource("estimate")
+                })
+                .catch(() => { /* no estimate: the coordinate fields stay as they are */ })
+        }, 400)
+        return () => { clearTimeout(timer); controller.abort() }
+        // Only the location names restart the lookup.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [f.province, f.city, f.district, f.village])
+
+    const WILAYAH_LEVELS = {
+        province: { label: "Provinsi", manual: () => wilayah.provinceManual, code: () => wilayah.provinceCode, onPick: wilayah.selectProvince,
+            options: () => wilayah.provinces.map((p) => ({ value: p.province_code, label: p.province_name })), enabled: () => true, loading: () => false, placeholder: "Pilih provinsi" },
+        city: { label: "Kota / kabupaten", manual: () => wilayah.cityManual, code: () => wilayah.cityCode, onPick: wilayah.selectCity,
+            options: () => wilayah.cities.map((c) => ({ value: c.city_code, label: c.city_name })), enabled: () => !!wilayah.provinceCode, loading: () => wilayah.cityLoading,
+            placeholder: !wilayah.provinceCode ? "Pilih provinsi dahulu" : wilayah.cityLoading ? "Memuat…" : "Pilih kota/kabupaten" },
+        district: { label: "Kecamatan", manual: () => wilayah.districtManual, code: () => wilayah.districtCode, onPick: wilayah.selectDistrict,
+            options: () => wilayah.districts.map((d) => ({ value: d.district_code, label: d.district_name })), enabled: () => !!wilayah.cityCode, loading: () => wilayah.districtLoading,
+            placeholder: !wilayah.cityCode ? "Pilih kota dahulu" : wilayah.districtLoading ? "Memuat…" : "Pilih kecamatan" },
+        village: { label: "Kelurahan / desa", manual: () => wilayah.villageManual, code: () => wilayah.villageCode, onPick: wilayah.selectVillage,
+            options: () => wilayah.villages.map((v) => ({ value: v.village_code, label: v.village_name })), enabled: () => !!wilayah.districtCode, loading: () => wilayah.villageLoading,
+            placeholder: !wilayah.districtCode ? "Pilih kecamatan dahulu" : wilayah.villageLoading ? "Memuat…" : "Pilih kelurahan/desa" },
+    } as const
+    const wField = (level: keyof typeof WILAYAH_LEVELS, max = 100) => {
+        const def = WILAYAH_LEVELS[level]
+        const label = def.label
+        if (def.manual()) return (
+            <CheckedField label={label}><Input {...CLAIM_INPUT} maxLength={max} value={String(f[level])} onChange={(e) => set({ [level]: e.target.value })} /></CheckedField>
+        )
+        return (
+            <CheckedField label={label}>
+                <SearchSelect ariaLabel={label} value={def.code()} onChange={def.onPick} options={def.options()} placeholder={def.placeholder}
+                    disabled={!def.enabled() || def.loading()} loading={def.loading()} clearable />
+            </CheckedField>
+        )
+    }
+
     const txt = (k: keyof LocationFields, label: string, max = 120, placeholder?: string) => (
-        <FormField label={label}><Input {...CLAIM_INPUT} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></FormField>
+        <CheckedField label={label} error={fieldErr[k as "postal_code"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "postal_code"])} maxLength={max} placeholder={placeholder} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value })} /></CheckedField>
     )
     const numIn = (k: keyof LocationFields, label: string, hint?: string) => (
-        <FormField label={label} hint={hint}><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={14} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value.replace(/[^\d.,-]/g, "") })} /></FormField>
+        <CheckedField label={label} hint={hint} error={fieldErr[k as "latitude"]}><Input {...CLAIM_INPUT} {...errBorder(fieldErr[k as "latitude"])} placeholder={k === "latitude" ? "mis. -6.2088" : k === "longitude" ? "mis. 106.8456" : "0"} inputMode="decimal" maxLength={14} value={String(f[k])} onChange={(e) => set({ [k]: e.target.value.replace(/[^\d.,-]/g, "") })} /></CheckedField>
     )
     const sel = (k: keyof LocationFields, label: string, options: { value: string; label: string }[]) => (
-        <FormField label={label}><SearchSelect value={String(f[k])} onChange={(v) => set({ [k]: v })} options={options} placeholder="Pilih" clearable /></FormField>
+        <CheckedField label={label}><SearchSelect value={String(f[k])} onChange={(v) => set({ [k]: v })} options={options} placeholder="Pilih" clearable /></CheckedField>
     )
     const rebuild = Number(f.floor_area_m2) > 0 && Number(f.rebuild_cost_per_m2) > 0 ? Number(f.floor_area_m2) * Number(f.rebuild_cost_per_m2) : null
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (Boolean(String(f.latitude)) !== Boolean(String(f.longitude))) { setError("Latitude dan longitude harus diisi bersamaan"); return }
-        if (String(f.postal_code) && !/^\d{5}$/.test(String(f.postal_code))) { setError("Kode pos harus 5 digit"); return }
+        const errs: typeof fieldErr = {}
+        if (Boolean(String(f.latitude)) !== Boolean(String(f.longitude))) {
+            errs.latitude = "Latitude dan longitude harus diisi bersamaan"
+            errs.longitude = errs.latitude
+        }
+        if (String(f.postal_code) && !/^\d{5}$/.test(String(f.postal_code))) errs.postal_code = "Kode pos harus 5 digit"
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         setSaving(true); setError(null)
-        try { await saveLocation(token, policyId, editing?.location_id ?? null, payloadFrom(f)); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan lokasi")); setSaving(false) }
+        try { await saveLocation(policyId, editing?.location_id ?? null, payloadFrom(f)); onSaved() }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan lokasi")); setSaving(false) }
     }
 
     return (
         <FormDialog title={editing ? `Ubah ${editing.label ?? "lokasi"}` : "Tambah lokasi risiko"} size="720px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Section title="Alamat">
                 <FormRow>{txt("label", "Nama lokasi", 120, "Mis: Gudang A")}{txt("area_name", "Kawasan / kompleks", 150, "Mis: Kawasan Industri Jababeka")}</FormRow>
-                <FormField label="Alamat"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={String(f.address)} onChange={(e) => set({ address: e.target.value })} /></FormField>
-                <FormRow>{txt("city", "Kota / kabupaten", 100)}{txt("district", "Kecamatan", 100)}</FormRow>
-                <FormRow>{txt("province", "Provinsi", 100)}{txt("postal_code", "Kode pos", 5)}</FormRow>
-                <FormRow>{numIn("latitude", "Latitude", "Untuk cek akumulasi radius")}{numIn("longitude", "Longitude")}</FormRow>
+                <CheckedField label="Alamat"><Textarea {...CLAIM_INPUT} placeholder="mis. Jl. Sudirman No. 1, Jakarta" rows={2} maxLength={2000} value={String(f.address)} onChange={(e) => set({ address: e.target.value })} /></CheckedField>
+                <FormRow>{wField("province")}{wField("city")}</FormRow>
+                <FormRow>{wField("district")}{wField("village")}</FormRow>
+                <FormRow>{txt("postal_code", "Kode pos", 5, "mis. 12345")}</FormRow>
+                <FormRow>
+                    {numIn("latitude", "Latitude", coordSource === "estimate" ? "Perkiraan dari kelurahan — bisa diubah" : "Untuk cek akumulasi radius")}
+                    {numIn("longitude", "Longitude", coordSource === "estimate" ? "Perkiraan dari kelurahan — bisa diubah" : undefined)}
+                </FormRow>
             </Section>
             <Section title="Okupasi & konstruksi">
                 <FormRow>
-                    <FormField label="Kode okupasi">
+                    <CheckedField label="Kode okupasi">
                         <OccupationInput code={String(f.occupation_code)} onPick={(code, description) => set(description !== null ? { occupation_code: code, occupation_description: description } : { occupation_code: code })} />
-                    </FormField>
-                    {txt("occupation_description", "Deskripsi okupasi", 200)}
+                    </CheckedField>
+                    {txt("occupation_description", "Deskripsi okupasi", 200, "mis. Toko bangunan")}
                 </FormRow>
                 <FormRow>
                     {sel("construction_class", "Kelas konstruksi", [{ value: "I", label: "Kelas I" }, { value: "II", label: "Kelas II" }, { value: "III", label: "Kelas III" }])}
                     {numIn("storeys", "Jumlah lantai")}
                 </FormRow>
                 <FormRow>{txt("wall_material", "Dinding", 80, "Bata / beton")}{txt("roof_material", "Atap", 80, "Baja ringan / beton")}</FormRow>
-                <FormRow>{txt("floor_material", "Lantai", 80)}{numIn("year_built", "Tahun dibangun")}</FormRow>
+                <FormRow>{txt("floor_material", "Lantai", 80, "mis. Keramik")}{numIn("year_built", "Tahun dibangun")}</FormRow>
                 <FormRow>
                     {numIn("floor_area_m2", "Luas bangunan (m²)")}
-                    <FormField label="Biaya bangun ulang per m² (Rp)" hint={rebuild ? `Nilai bangun ulang ≈ ${fmtIDR(rebuild)}` : "Untuk saran nilai pertanggungan bangunan"}>
+                    <CheckedField label="Biaya bangun ulang per m² (Rp)" hint={rebuild ? `Nilai bangun ulang ≈ ${fmtIDR(rebuild)}` : "Untuk saran nilai pertanggungan bangunan"}>
                         <MoneyInput value={String(f.rebuild_cost_per_m2)} onChange={(v) => set({ rebuild_cost_per_m2: v })} />
-                    </FormField>
+                    </CheckedField>
                 </FormRow>
             </Section>
             <Section title="Proteksi kebakaran & keamanan">
@@ -139,20 +239,20 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
                     {sel("flood_zone", "Zona banjir", opts(FLOOD_ZONE_LABELS))}
                 </FormRow>
                 <FormRow>{sel("flood_history", "Riwayat banjir", opts(FLOOD_HISTORY_LABELS))}
-                    <FormField label="Banjir terakhir"><Input {...CLAIM_INPUT} type="date" value={String(f.last_flood_date)} onChange={(e) => set({ last_flood_date: e.target.value })} /></FormField>
+                    <CheckedField label="Banjir terakhir"><Input {...CLAIM_INPUT} type="date" value={String(f.last_flood_date)} onChange={(e) => set({ last_flood_date: e.target.value })} /></CheckedField>
                 </FormRow>
-                <FormRow>{txt("adjacent_exposure", "Eksposur sekitar", 300, "Mis: pabrik kimia di sebelah")}{txt("hazardous_goods", "Barang berbahaya disimpan", 300)}</FormRow>
+                <FormRow>{txt("adjacent_exposure", "Eksposur sekitar", 300, "Mis: pabrik kimia di sebelah")}{txt("hazardous_goods", "Barang berbahaya disimpan", 300, "mis. Cat, BBM, bahan kimia")}</FormRow>
                 <FormRow>{numIn("rack_height_m", "Tinggi rak (m)")}{numIn("pml_percent", "PML (% dari TSI lokasi)", "Estimasi kerugian maksimum")}</FormRow>
             </Section>
             <Section title="Stok & hunian">
-                <FormRow>{sel("stock_ownership", "Kepemilikan stok", opts(STOCK_OWNERSHIP_LABELS))}{txt("third_party_stock_note", "Pemilik stok titipan", 300)}</FormRow>
+                <FormRow>{sel("stock_ownership", "Kepemilikan stok", opts(STOCK_OWNERSHIP_LABELS))}{txt("third_party_stock_note", "Pemilik stok titipan", 300, "mis. Stok milik pihak lain")}</FormRow>
                 <Switch.Root checked={Boolean(f.bailee_liability_covered)} onCheckedChange={(e) => set({ bailee_liability_covered: e.checked })} colorPalette="blue" size="sm">
                     <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Tanggung jawab atas barang titipan (bailee / warehouse keeper) dijamin</Switch.Label>
                 </Switch.Root>
                 <FormRow>{sel("occupancy_status", "Status hunian", opts(OCCUPANCY_LABELS))}
-                    <FormField label="Kosong sejak"><Input {...CLAIM_INPUT} type="date" value={String(f.unoccupied_since)} onChange={(e) => set({ unoccupied_since: e.target.value })} /></FormField>
+                    <CheckedField label="Kosong sejak"><Input {...CLAIM_INPUT} type="date" value={String(f.unoccupied_since)} onChange={(e) => set({ unoccupied_since: e.target.value })} /></CheckedField>
                 </FormRow>
-                <FormField label="Catatan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={String(f.notes)} onChange={(e) => set({ notes: e.target.value })} /></FormField>
+                <CheckedField label="Catatan"><Textarea {...CLAIM_INPUT} placeholder="Tulis catatan" rows={2} maxLength={2000} value={String(f.notes)} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
             </Section>
         </FormDialog>
     )
@@ -161,18 +261,16 @@ function LocationDialog({ policyId, editing, onClose, onSaved }: { policyId: str
 function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: PolicyLocation; onClose: () => void }) {
     const [radius, setRadius] = useState("1")
     const [data, setData] = useState<{ items: NearbyLocation[]; total_sum_insured: number; has_coordinates: boolean } | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const r = Math.max(0.05, Number(radius) || 1)
-        getNearbyLocations(token, policyId, loc.location_id, r).then(setData).catch((err) => setError(errorMessage(err, "Gagal memuat")))
+        getNearbyLocations(policyId, loc.location_id, r).then(setData).catch((err) => setError(errorInfo(err, "Gagal memuat")))
     }, [policyId, loc.location_id, radius])
     return (
-        <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" onClose={onClose} onSubmit={onClose}>
-            <FormField label="Radius (km)" hint={data && !data.has_coordinates ? "Lokasi ini belum punya koordinat; hanya kawasan yang sama yang dicocokkan." : "Plus semua lokasi di kawasan yang sama"}>
-                <Input {...CLAIM_INPUT} inputMode="decimal" maxLength={5} value={radius} onChange={(e) => setRadius(e.target.value.replace(/[^\d.]/g, ""))} />
-            </FormField>
+        <FormDialog title={`Akumulasi di sekitar ${loc.label ?? "lokasi"}`} size="640px" saving={false} error={error} submitLabel="Tutup" hideCancel onClose={onClose} onSubmit={onClose}>
+            <CheckedField label="Radius (km)" hint={data && !data.has_coordinates ? "Lokasi ini belum punya koordinat; hanya kawasan yang sama yang dicocokkan." : "Plus semua lokasi di kawasan yang sama"}>
+                <Input {...CLAIM_INPUT} placeholder="mis. 5" inputMode="decimal" maxLength={5} value={radius} onChange={(e) => setRadius(e.target.value.replace(/[^\d.]/g, ""))} />
+            </CheckedField>
             {!data ? <Skeleton h="60px" /> : (
                 <>
                     <Box p="12px" bg="#F8FAFC" borderRadius="8px" fontSize="14px">
@@ -200,7 +298,7 @@ function NearbyDialog({ policyId, loc, onClose }: { policyId: string; loc: Polic
 /** "Lokasi Risiko": property schedule with risk engineering, item allocation, underinsurance and accumulation. */
 export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: LocationsPanelProps) {
     const [data, setData] = useState<LocationsResponse | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<{ editing: PolicyLocation | null } | null>(null)
     const [nearby, setNearby] = useState<PolicyLocation | null>(null)
     const [moving, setMoving] = useState<string | null>(null)
@@ -208,34 +306,28 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
     const covKey = coverages.map((c) => `${c.coverage_id}:${c.location_id ?? ""}:${c.sum_insured}`).join(",")
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getLocations(token, policyId).then(setData).catch((err) => setError(errorMessage(err, "Lokasi risiko belum bisa dimuat.")))
+        getLocations(policyId).then(setData).catch((err) => setError(errorInfo(err, "Lokasi risiko belum bisa dimuat.")))
     }, [policyId])
     useEffect(() => { load() }, [load, covKey])
 
     async function moveItem(coverageId: string, locationId: string) {
-        const token = getAccessToken()
-        if (!token) return
         setMoving(coverageId)
-        try { await updateCoverage(token, policyId, coverageId, { location_id: locationId || null }); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal memindah item")) }
+        try { await updateCoverage(policyId, coverageId, { location_id: locationId || null }); load(); onChanged?.() }
+        catch (err) { setError(errorInfo(err, "Gagal memindah item")) }
         finally { setMoving(null) }
     }
 
     async function remove(l: PolicyLocation) {
-        const token = getAccessToken()
-        if (!token) return
-        if (!(await confirm({ title: `Hapus ${l.label ?? "lokasi"}?`, message: "Pindahkan item pertanggungannya ke lokasi lain dahulu.", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteLocation(token, policyId, l.location_id); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus lokasi")) }
+        if (!(await confirm({ title: `Hapus lokasi ${l.label ?? "ini"}?`, message: "Lokasi ini dihapus dari polis ini. Jika masih ada item pertanggungan di lokasi ini, pindahkan dulu ke lokasi lain.", danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteLocation(policyId, l.location_id); load(); onChanged?.() }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus lokasi")) }
     }
 
     const locOptions = [{ value: "", label: "Tanpa lokasi" }, ...(data?.items ?? []).map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))]
     const unassigned = coverages.filter((c) => !c.location_id && c.coverage_type !== "kendaraan")
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="16px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuMapPin size={16} color="#0D1B3E" />
@@ -243,7 +335,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
                 </Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Lokasi</Button>}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="14px">
                     {data.items.length > 0 && (
@@ -268,7 +360,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
                                             {l.construction_class && <Badge fontSize="13px" bg="#F1F5F9" color="#334155">Kelas {l.construction_class}</Badge>}
                                             {l.eq_zone && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">Zona gempa {l.eq_zone}</Badge>}
                                             {l.flood_zone && <Badge fontSize="13px" bg={l.flood_zone === "high" ? "#FEE2E2" : "#E0F2FE"} color={l.flood_zone === "high" ? "#B91C1C" : "#0369A1"}>Banjir {FLOOD_ZONE_LABELS[l.flood_zone].toLowerCase()}</Badge>}
-                                            {protections.length > 0 && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{protections.map(([, label]) => label).join(", ")}</Badge>}
+                                            {protections.length > 0 && <Badge fontSize="13px" whiteSpace="normal" bg="#DCFCE7" color="#15803D">{protections.map(([, label]) => label).join(", ")}</Badge>}
                                             {l.stock_ownership && l.stock_ownership !== "own" && <Badge fontSize="13px" bg={l.bailee_liability_covered ? "#DCFCE7" : "#FEE2E2"} color={l.bailee_liability_covered ? "#15803D" : "#B91C1C"}>
                                                 Stok titipan {l.bailee_liability_covered ? "· bailee dijamin" : "· bailee belum dijamin"}</Badge>}
                                             {l.occupancy_status && l.occupancy_status !== "occupied" && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">{OCCUPANCY_LABELS[l.occupancy_status]}</Badge>}

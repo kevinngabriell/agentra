@@ -3,18 +3,19 @@
 import { getClaimStats, type ClaimStats } from "@/lib/api/claims"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, Button, Checkbox, Dialog, Flex, Input, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Checkbox, Dialog, Flex, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuFileUp } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     RENEWAL_LOST_REASON_LABELS, RENEWAL_STAGE_FLOW, RENEWAL_STAGE_LABELS, changeRenewalStage, getRenewalWorkflow, updateRenewalWorkflow,
     type RenewalStage, type RenewalWorkflow,
 } from "@/lib/api/renewals"
 import type { RenewPolicyResult } from "@/lib/api/policies"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtDateID } from "@/lib/format"
 import { UploadDocumentDialog } from "@/components/documents"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { errBorder } from "@/components/policy-detail/fields"
 import { RenewalStageBadge } from "./RenewalStageBadge"
 import { DeclineRenewalDialog } from "./DeclineRenewalDialog"
 import { IssueRenewalDialog } from "./IssueRenewalDialog"
@@ -31,10 +32,6 @@ const NEXT_LABELS: Partial<Record<RenewalStage, string>> = {
     terms_received:  "Ketentuan diterima",
     offered:         "Tandai sudah ditawarkan",
     accepted:        "Nasabah setuju",
-}
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 function Delta({ before, after, rate = false }: { before: number; after: number | null; rate?: boolean }) {
@@ -73,31 +70,29 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     const router = useRouter()
     const [data, setData]       = useState<RenewalWorkflow | null>(null)
     const [form, setForm]       = useState<Form | null>(null)
-    const [loadError, setLoadError] = useState<string | null>(null)
+    const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
     const [busy, setBusy]       = useState(false)
-    const [error, setError]     = useState<string | null>(null)
+    const [error, setError]     = useState<{ message: string; requestId?: string } | null>(null)
     const [declining, setDeclining] = useState(false)
     const [issuing, setIssuing] = useState(false)
     const [issued, setIssued]   = useState<RenewPolicyResult | null>(null)
     const [uploading, setUploading] = useState(false)
     const [claimHist, setClaimHist] = useState<ClaimStats | null>(null)
+    // Client-side validation message for the commission rate, shown under its input.
+    const [rateErr, setRateErr] = useState<string | null>(null)
 
     // Claim history of the expiring policy: no claims → ask for a no-claim discount; claims → expect a loading.
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getClaimStats(token, { policy_id: policyId }).then((c) => { if (!cancelled) setClaimHist(c) }).catch(() => {})
+        getClaimStats({ policy_id: policyId }).then((c) => { if (!cancelled) setClaimHist(c) }).catch(() => {})
         return () => { cancelled = true }
     }, [policyId])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getRenewalWorkflow(token, policyId)
+        getRenewalWorkflow(policyId)
             .then((d) => { if (!cancelled) { setData(d); setForm(toForm(d)) } })
-            .catch((err) => { if (!cancelled) setLoadError(errorMessage(err, "Data alur perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
+            .catch((err) => { if (!cancelled) setLoadError(errorInfo(err, "Data alur perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
         return () => { cancelled = true }
     }, [policyId])
 
@@ -108,14 +103,14 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     const dirty = data && form ? JSON.stringify(form) !== JSON.stringify(toForm(data)) : false
 
     async function save(): Promise<RenewalWorkflow | null> {
-        const token = getAccessToken()
-        if (!token || !form) return null
+        if (!form) return null
         const digits = (s: string) => (s === "" ? null : Number(s))
         const rate = form.rate.trim() === "" ? null : Number(form.rate.replace(",", "."))
-        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setError("Komisi harus antara 0 dan 100"); return null }
+        if (rate !== null && (Number.isNaN(rate) || rate < 0 || rate > 100)) { setRateErr("Komisi harus antara 0 dan 100"); return null }
+        setRateErr(null)
         setBusy(true); setError(null)
         try {
-            const d = await updateRenewalWorkflow(token, policyId, {
+            const d = await updateRenewalWorkflow(policyId, {
                 insurer_reference: form.reference.trim() || null,
                 new_sum_insured: digits(form.sum),
                 new_premium: digits(form.premium),
@@ -127,7 +122,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
             apply(d)
             return d
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             return null
         } finally {
             setBusy(false)
@@ -135,14 +130,13 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     }
 
     async function moveTo(stage: RenewalStage) {
-        const token = getAccessToken()
-        if (!token || !data) return
+        if (!data) return
         if (dirty && !(await save())) return
         setBusy(true); setError(null)
         try {
-            apply(await changeRenewalStage(token, policyId, { stage }))
+            apply(await changeRenewalStage(policyId, { stage }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengubah tahap"))
+            setError(errorInfo(err, "Gagal mengubah tahap"))
         } finally {
             setBusy(false)
         }
@@ -166,6 +160,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     return (
         <>
             <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !busy) onClose() }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.4)" />
                 <Dialog.Positioner>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="760px" w="95vw" shadow="xl">
@@ -173,14 +168,14 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                             <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Alur Perpanjangan</Dialog.Title>
                             {p && (
                                 <Text fontSize="15px" color="#64748B">
-                                    {p.customer_name} · {p.policy_number} · {p.insurer_name ?? "—"} · berakhir {fmtDate(p.coverage_end)}
+                                    {p.customer_name} · {p.policy_number} · {p.insurer_name ?? "—"} · berakhir {fmtDateID(p.coverage_end)}
                                     {p.days_until_expiry >= 0 ? ` (${p.days_until_expiry} hari lagi)` : ` (lewat ${Math.abs(p.days_until_expiry)} hari)`}
                                 </Text>
                             )}
                         </Dialog.Header>
 
                         <Dialog.Body px="24px" py="16px">
-                            {loadError && <Text color="#DC2626" fontSize="15px">{loadError}</Text>}
+                            {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
                             {!data && !loadError && <Flex flexDir="column" gap="10px"><Skeleton h="32px" /><Skeleton h="160px" /></Flex>}
 
                             {data && form && p && (
@@ -285,8 +280,9 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                                                     <Table.Cell px="12px" py="8px" fontSize="15px" color="#64748B">Komisi (%)</Table.Cell>
                                                     <Table.Cell px="12px" py="8px" fontSize="15px">{p.commission_rate}%</Table.Cell>
                                                     <Table.Cell px="12px" py="8px">
-                                                        <Input {...CLAIM_INPUT} inputMode="decimal" placeholder={String(p.commission_rate)} disabled={!editable} value={form.rate}
-                                                            onChange={(e) => setForm({ ...form, rate: e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) })} />
+                                                        <Input {...CLAIM_INPUT} {...errBorder(rateErr ?? undefined)} inputMode="decimal" placeholder={String(p.commission_rate)} disabled={!editable} value={form.rate}
+                                                            onChange={(e) => { setRateErr(null); setForm({ ...form, rate: e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) }) }} />
+                                                        {rateErr && <Text fontSize="13px" color="#DC2626" mt="4px">{rateErr}</Text>}
                                                     </Table.Cell>
                                                     <Table.Cell px="12px" py="8px"><Delta before={p.commission_rate} after={newRate} rate /></Table.Cell>
                                                 </Table.Row>
@@ -318,7 +314,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                                             value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
                                     </Flex>
 
-                                    {error && <Text color="#DC2626" fontSize="15px" role="alert">{error}</Text>}
+                                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
 
                                     {/* Actions */}
                                     {(editable || reopenable) && (
@@ -343,7 +339,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                                             <Text fontSize="15px" fontWeight="bold" color="#64748B" letterSpacing="0.05em">RIWAYAT</Text>
                                             {data.events.map((e, i) => (
                                                 <Flex key={i} gap="8px" align="baseline" fontSize="15px" color="#475569" flexWrap="wrap">
-                                                    <Text color="#64748B" minW="96px">{fmtDate(e.created_at)}</Text>
+                                                    <Text color="#64748B" minW="96px">{fmtDateID(e.created_at)}</Text>
                                                     <Text>{RENEWAL_STAGE_LABELS[e.from_stage]} → <b>{RENEWAL_STAGE_LABELS[e.to_stage]}</b>{e.note ? ` — ${e.note}` : ""}</Text>
                                                 </Flex>
                                             ))}
@@ -358,6 +354,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
 
             {declining && data && (
@@ -366,7 +363,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
             {issuing && data && (
                 <IssueRenewalDialog data={data} onClose={() => setIssuing(false)} onIssued={(r) => {
                     setIssuing(false); setIssued(r)
-                    void getRenewalWorkflow(getAccessToken() ?? "", policyId).then(apply).catch(() => {})
+                    void getRenewalWorkflow(policyId).then(apply).catch(() => {})
                 }} />
             )}
 
@@ -374,12 +371,13 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
             {issued && !uploading && (
                 <OpenOnMount>{(shown) => (
                 <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open) onClose() }}>
+                    <Portal>
                     <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                     <Dialog.Positioner zIndex={1501}>
                         <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="94vw" shadow="xl" p="24px">
                             <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Perpanjangan terbit</Dialog.Title>
                             <Text mt="8px" fontSize="15px" color="#475569">
-                                Polis <b>{issued.policy_number}</b> berlaku {fmtDate(issued.coverage_start)} – {fmtDate(issued.coverage_end)}. Tanggal jatuh tempo berikutnya: <b>{fmtDate(issued.coverage_end)}</b>.
+                                Polis <b>{issued.policy_number}</b> berlaku {fmtDateID(issued.coverage_start)} – {fmtDateID(issued.coverage_end)}. Tanggal jatuh tempo berikutnya: <b>{fmtDateID(issued.coverage_end)}</b>.
                             </Text>
                             <Text mt="8px" fontSize="15px" color="#64748B">Unggah dokumen polis baru dari asuransi agar tersimpan bersama polisnya.</Text>
                             <Flex mt="16px" gap="8px" flexWrap="wrap" justify="flex-end">
@@ -389,6 +387,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                             </Flex>
                         </Dialog.Content>
                     </Dialog.Positioner>
+                    </Portal>
                 </Dialog.Root>
                 )}</OpenOnMount>
             )}

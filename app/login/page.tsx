@@ -1,18 +1,30 @@
 "use client"
 
-import { Alert, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
+import { Box, Button, Card, Checkbox, Field, Flex, Input, Link, Text, chakra } from "@chakra-ui/react"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { PasswordInput } from "../../components/ui/password-input"
 import { useEffect, useState, useSyncExternalStore } from "react"
+import NextLink from "next/link"
 import { useRouter } from "next/navigation"
-import { LoginAgent } from "@/lib/auth/auth"
-import { getAccessToken, getRememberedEmail, restoreAuthCookie, saveBrowserCredential, saveTokens, setRememberedEmail } from "@/lib/auth/session"
-import { Logo } from "@/components/Logo"
+import { ERR_ACCOUNT_PENDING, LoginAgent } from "@/lib/auth/auth"
+import { getRememberedEmail, restoreAuthCookie, saveBrowserCredential, setRememberedEmail, startSession } from "@/lib/auth/session"
+import { errorInfo, restoreSession } from "@/lib/api/client"
+import { Header } from "@/components/Header"
 
 // Where to go after login: the protected page proxy.ts bounced the user from, if any.
 // Only same-app /agentra paths are accepted so ?from= can't become an open redirect.
 function redirectTarget(): string {
+    const fallback = "/agentra/dashboard"
     const from = new URLSearchParams(window.location.search).get("from")
-    return from && from.startsWith("/agentra") && !from.startsWith("//") ? from : "/agentra/dashboard"
+    if (!from) return fallback
+    try {
+        // Resolve against our own origin: anything that ends up elsewhere (//host, /\\host, https://…) is refused.
+        const u = new URL(from, window.location.origin)
+        const inApp = u.pathname === "/agentra" || u.pathname.startsWith("/agentra/")
+        return u.origin === window.location.origin && inApp ? u.pathname + u.search : fallback
+    } catch {
+        return fallback
+    }
 }
 
 function subscribeToStorage(onChange: () => void) {
@@ -32,15 +44,18 @@ export default function Login() {
     const [password, setPassword] = useState("")
     const [loading, setLoading] = useState(false)
     const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
-    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string } | null>(null)
+    const [alert, setAlert] = useState<{ status: "success" | "error"; message: string; requestId?: string } | null>(null)
 
-    // Already signed in (e.g. the proxy cookie expired but the tokens are still here):
-    // restore the cookie and continue instead of asking for the password again.
+    // Already signed in (the refresh cookie is still valid, e.g. a new tab): continue instead of
+    // asking for the password again.
     useEffect(() => {
-        if (getAccessToken()) {
+        let cancelled = false
+        void restoreSession().then((ok) => {
+            if (!ok || cancelled) return
             restoreAuthCookie()
             router.replace(redirectTarget())
-        }
+        })
+        return () => { cancelled = true }
     }, [router])
 
     function clearFieldError(field: "email" | "password") {
@@ -71,55 +86,51 @@ export default function Login() {
             const trimmedEmail = email.trim()
             setEmail(trimmedEmail) // pin it, so clearing the remembered email below doesn't blank the field
             const tokens = await LoginAgent({ email: trimmedEmail, password })
-            saveTokens(tokens.access_token, tokens.refresh_token, rememberMe)
+            await startSession(tokens.access_token, tokens.refresh_token, rememberMe)
             setRememberedEmail(rememberMe ? trimmedEmail : null)
             if (rememberMe) void saveBrowserCredential(trimmedEmail, password)
-            setAlert({ status: "success", message: "Login berhasil! Mengarahkan ke dashboard..." })
-            setTimeout(() => router.replace(redirectTarget()), 1500)
+            setAlert({ status: "success", message: "Login berhasil! Mengarahkan..." })
+            // Stay "loading" until the page changes, so the button can't be pressed again meanwhile.
+            router.replace(redirectTarget())
         } catch (err: unknown) {
-            setAlert({ status: "error", message: err instanceof Error && err.message ? err.message : "Email atau password salah. Silakan coba lagi." })
-        } finally {
+            // Password benar tetapi akun belum diverifikasi (AC-31): lanjut ke halaman OTP.
+            if ((err as { code?: string } | null)?.code === ERR_ACCOUNT_PENDING) {
+                router.replace(`/verify-account?email=${encodeURIComponent(email.trim())}`)
+                return
+            }
+            setAlert({ status: "error", ...errorInfo(err, "Email atau password salah. Silakan coba lagi.") })
             setLoading(false)
         }
     }
 
     return (
+        <Box backgroundColor="#FAF9FC" minH="100vh">
+        <Header />
         <Flex
-            backgroundColor="#0D1B3E"
-            p={{ base: 4, md: 16 }}
-            gap="31.18px"
+            minH="calc(100vh - 85px)"
+            p={{ base: 4, md: 12 }}
+            gap="24px"
             flexDir="column"
-            minH="100vh"
             alignItems="center"
             justifyContent="center"
         >
-            <Card.Root backgroundColor="#FFFFFF" p={{ base: "20px", md: "32px" }} w="100%" maxW={{ base: "450px", md: "500px" }}>
-                <Card.Body alignItems="center" w="100%">
-                    <Flex pb="32px" flexDir="column" alignItems="center" gap="4px">
-                        <Text as="h1" m={0}><Logo height={48} priority /></Text>
-                        <Text color="#5D6D7E" fontSize="14px" textAlign="center">
+            <Card.Root boxShadow="sm" border="1px solid" borderColor="#E5E7EB" w="100%" maxW="480px">
+                <Card.Body alignItems="stretch" w="100%" p="32px">
+                    <Flex pb="28px" flexDir="column" gap="8px">
+                        <Text as="h1" color="#001F40" fontWeight="bold" fontSize="22px">Masuk ke Agentra</Text>
+                        <Text color="#5D6D7E" fontSize="14px" lineHeight="1.6">
                             Masuk ke Agentra CRM untuk mengelola polis dan nasabah Anda.
                         </Text>
                     </Flex>
 
                     {alert && (
-                        <Alert.Root
-                            status={alert.status}
-                            mb="20px"
-                            borderRadius="8px"
-                            w="100%"
-                            backgroundColor={alert.status === "error" ? "#FEE2E2" : "#DCFCE7"}
-                            color={alert.status === "error" ? "#991B1B" : "#166534"}
-                        >
-                            <Alert.Indicator />
-                            <Alert.Description fontSize="14px">{alert.message}</Alert.Description>
-                        </Alert.Root>
+                        <ErrorAlert status={alert.status} message={alert.message} requestId={alert.requestId} />
                     )}
 
                     <chakra.form display="flex" gap="20px" flexDir="column" w="100%" onSubmit={handleLogin} noValidate>
-                        <Field.Root invalid={!!fieldErrors.email}>
+                        <Field.Root required invalid={!!fieldErrors.email}>
                             <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px">
-                                Email
+                                Email <Field.RequiredIndicator />
                             </Field.Label>
                             <Input
                                 type="email"
@@ -139,17 +150,14 @@ export default function Login() {
                             )}
                         </Field.Root>
 
-                        <Field.Root invalid={!!fieldErrors.password}>
+                        <Field.Root required invalid={!!fieldErrors.password}>
                             <Flex justify="space-between" align="center" w="100%" mb="4px">
                                 <Field.Label color="#1C2833" fontWeight="semibold" fontSize="14px" mb={0}>
-                                    Password
+                                    Password <Field.RequiredIndicator />
                                 </Field.Label>
-                                <Link
-                                    href="/forgot-password"
-                                    style={{ fontSize: "12px", color: "#006397", textDecoration: "none" }}
-                                >
+                                <Link asChild style={{ fontSize: "12px", color: "#006397", textDecoration: "none" }}><NextLink href="/forgot-password">
                                     Lupa password?
-                                </Link>
+                                </NextLink></Link>
                             </Flex>
                             <PasswordInput
                                 name="password"
@@ -182,30 +190,30 @@ export default function Login() {
 
                         <Button
                             type="submit"
-                            backgroundColor="#001F40"
+                            backgroundColor="#0D1B3E"
                             color="#FFFFFF"
                             fontSize="16px"
                             borderRadius="8px"
                             loading={loading}
                             loadingText="Memproses..."
-                            _hover={{ bg: "#0a2d5a" }}
+                            _hover={{ bg: "#1a2f5c" }}
                             disabled={loading}
                         >
                             Masuk
                         </Button>
                     </chakra.form>
 
-                    <Text color="#AEB6BF" fontSize={12} pt="32px">
-                        Agent Portal v2.4.0 — Secured by Movira
+                    <Text color="#AEB6BF" fontSize={12} pt="28px" textAlign="center" w="100%">
+                        Agent Portal — Secured by Movira
                     </Text>
                 </Card.Body>
 
-                <Card.Footer p={0} justifyContent="center">
+                <Card.Footer px="32px" py="20px" justifyContent="center" bg="#F9FAFB" borderTop="1px solid" borderColor="#E5E7EB" borderBottomRadius="inherit">
                     <Text color="#5D6D7E" fontSize="14px" fontWeight="semibold">
                         Belum punya akun?{" "}
-                        <Link href="/register" style={{ color: "#006397" }}>
+                        <Link asChild style={{ color: "#006397" }}><NextLink href="/register">
                             Daftar Disini
-                        </Link>
+                        </NextLink></Link>
                     </Text>
                 </Card.Footer>
             </Card.Root>
@@ -215,11 +223,12 @@ export default function Login() {
                     © {new Date().getFullYear()} Agentra. Seluruh hak cipta dilindungi undang-undang.
                 </Text>
                 <Flex justifyContent="space-between" width="max-content" gap="16px">
-                    <Link href="/terms" color="#859EC6" fontSize={12}>Syarat &amp; Ketentuan</Link>
-                    <Link href="/privacy" color="#859EC6" fontSize={12}>Kebijakan Privasi</Link>
-                    <Link href="/help" color="#859EC6" fontSize={12}>Bantuan</Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/terms">Syarat &amp; Ketentuan</NextLink></Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/privacy">Kebijakan Privasi</NextLink></Link>
+                    <Link asChild color="#859EC6" fontSize={12}><NextLink href="/help">Bantuan</NextLink></Link>
                 </Flex>
             </Flex>
         </Flex>
+        </Box>
     )
 }

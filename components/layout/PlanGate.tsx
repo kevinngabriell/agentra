@@ -1,11 +1,10 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
-import { Box, Button, Dialog, Flex, IconButton, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, IconButton, Portal, Text } from "@chakra-ui/react"
 import { LuCrown, LuTriangleAlert, LuX } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { PLAN_LIMIT_EVENT, errorMessage, type PlanLimitDetail } from "@/lib/api/client"
+import { PLAN_LIMIT_EVENT, type PlanLimitDetail } from "@/lib/api/client"
 import { checkoutPlan, getCurrentSubscription, type ApiSubscription } from "@/lib/api/subscription"
 import { useAgentMode } from "./AgentMode"
 
@@ -21,15 +20,13 @@ function writeDismissed(value: string) {
   try { window.sessionStorage.setItem(DISMISS_KEY, value) } catch { /* private mode: dismiss for this render only */ }
 }
 
-/** Opens the SumoPod payment page for a paid plan, reusing a pending payment if there is one. */
-export async function startPlanPayment(token: string, sub: ApiSubscription | null, serviceId: string): Promise<void> {
-  const pending = sub?.pending_payment
-  if (pending?.payment_link_url && pending.service_id === serviceId) {
-    window.location.assign(pending.payment_link_url)
-    return
-  }
-  const checkout = await checkoutPlan(token, serviceId)
-  window.location.assign(checkout.payment_link_url)
+/**
+ * Membuat tagihan untuk paket berbayar (transfer bank manual). Kalau tagihan untuk paket ini sudah ada,
+ * tidak dibuat ulang: rekeningnya tampil di halaman Paket. Paket aktif setelah transfer dikonfirmasi admin.
+ */
+export async function startPlanPayment(sub: ApiSubscription | null, serviceId: string): Promise<void> {
+  if (sub?.pending_payment && sub.pending_payment.service_id === serviceId) return
+  await checkoutPlan(serviceId)
 }
 
 /**
@@ -43,19 +40,16 @@ export function PlanGate() {
   const isSubAgent = useAgentMode() === "sub-agent"
   const [sub, setSub] = useState<ApiSubscription | null>(null)
   const [limit, setLimit] = useState<PlanLimitDetail | null>(null)
-  const [paying, setPaying] = useState(false)
-  const [payError, setPayError] = useState<string | null>(null)
   // The banner kind ("unpaid:<plan>" / "near-limit") the user closed this session; a different state shows again.
-  const [dismissed, setDismissed] = useState<string | null>(null)
-
-  useEffect(() => { setDismissed(readDismissed()) }, [])
+  // Read synchronously from sessionStorage (null on the server) instead of a setState-in-effect (FI-05).
+  const stored = useSyncExternalStore(() => () => {}, readDismissed, () => null)
+  const [dismissedLocal, setDismissed] = useState<string | null>(null)
+  const dismissed = dismissedLocal ?? stored
 
   useEffect(() => {
     if (isSubAgent) return
-    const token = getAccessToken()
-    if (!token) return
     let cancelled = false
-    getCurrentSubscription(token).then((s) => { if (!cancelled) setSub(s) }).catch(() => {})
+    getCurrentSubscription().then((s) => { if (!cancelled) setSub(s) }).catch(() => {})
     return () => { cancelled = true }
   }, [isSubAgent])
 
@@ -64,19 +58,6 @@ export function PlanGate() {
     window.addEventListener(PLAN_LIMIT_EVENT, onLimit)
     return () => window.removeEventListener(PLAN_LIMIT_EVENT, onLimit)
   }, [])
-
-  const pay = useCallback(async () => {
-    const token = getAccessToken()
-    if (!token || !sub) return
-    setPaying(true)
-    setPayError(null)
-    try {
-      await startPlanPayment(token, sub, sub.plan.plan_id)
-    } catch (err) {
-      setPayError(errorMessage(err, "Gagal membuat pembayaran. Silakan coba lagi."))
-      setPaying(false)
-    }
-  }, [sub])
 
   if (isSubAgent) return null
 
@@ -91,9 +72,9 @@ export function PlanGate() {
       key: `unpaid:${sub.plan.plan_id}`,
       tone: "warn",
       title: `Paket ${sub.plan.name} belum aktif`,
-      text: "Selesaikan pembayaran untuk membuka semua fitur paket. Sementara itu akun memakai batas Starter.",
-      action: paying ? "Memproses…" : "Bayar Sekarang",
-      onAction: pay,
+      text: "Transfer sesuai rekening di halaman Paket untuk membuka semua fitur paket. Sementara itu akun memakai batas Starter.",
+      action: "Lihat Cara Bayar",
+      onAction: () => router.push(SETTINGS_SUBSCRIPTION),
     }
   } else if (nearLimit && cap !== null) {
     bar = {
@@ -119,10 +100,11 @@ export function PlanGate() {
     <>
       {visible && t && (
         <Box
+          className="no-print"
           position="fixed" zIndex={30}
-          // Bottom-right toast stacked above the help button (52px tall at bottom 24px / 84px on mobile).
+          // Bottom-right toast stacked above the help button (52px tall at bottom 24px / 84px below lg).
           left={{ base: "12px", md: "auto" }} right={{ base: "12px", md: "16px" }}
-          bottom={{ base: "148px", md: "88px" }}
+          bottom={{ base: "148px", lg: "88px" }}
           w={{ md: "400px" }} maxW="calc(100vw - 24px)"
           bg={t.bg} border="1px solid" borderColor={t.border} borderLeft="4px solid" borderLeftColor={t.accent}
           borderRadius="12px" boxShadow="0 10px 30px rgba(15,23,42,0.14)"
@@ -144,10 +126,9 @@ export function PlanGate() {
             <Box minW={0}>
               <Text fontSize="15px" fontWeight="bold" lineHeight="1.3" color={t.title}>{visible.title}</Text>
               <Text mt="4px" fontSize="15px" lineHeight="1.45" color={t.text}>{visible.text}</Text>
-              {payError && <Text mt="6px" fontSize="15px" fontWeight="medium" color="#B91C1C">{payError}</Text>}
               <Button
                 mt="12px" size="sm" bg="#0D1B3E" color="white" _hover={{ bg: "#1a2f5c" }}
-                onClick={visible.onAction} disabled={paying} loading={paying && visible.tone === "warn"}
+                onClick={visible.onAction}
               >
                 {visible.action}
               </Button>
@@ -157,6 +138,7 @@ export function PlanGate() {
       )}
 
       <Dialog.Root open={limit !== null} onOpenChange={({ open }) => { if (!open) setLimit(null) }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="420px" mx="16px">
@@ -177,6 +159,7 @@ export function PlanGate() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </>
   )

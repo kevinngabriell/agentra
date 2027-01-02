@@ -41,24 +41,24 @@ export interface TaskInput {
     claim_id?: string | null
 }
 
-export async function getTasks(token: string, params: TaskListParams = {}, signal?: AbortSignal): Promise<TaskListResponse> {
+export async function getTasks(params: TaskListParams = {}, signal?: AbortSignal): Promise<TaskListResponse> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
-    return apiFetch<TaskListResponse>(withQuery('/tasks', qs), { token, signal })
+    return apiFetch<TaskListResponse>(withQuery('/tasks', qs), { signal })
 }
 
-export async function createTask(token: string, data: TaskInput): Promise<{ task_id: string }> {
-    return apiFetch<{ task_id: string }>('/tasks', { method: 'POST', token, body: data, errorMessage: 'Gagal menyimpan tugas' })
+export async function createTask(data: TaskInput): Promise<{ task_id: string }> {
+    return apiFetch<{ task_id: string }>('/tasks', { method: 'POST', body: data, errorMessage: 'Gagal menyimpan tugas' })
 }
 
-export async function updateTask(token: string, id: string, data: TaskInput): Promise<void> {
-    await apiFetch(apiPath`/tasks/${id}`, { method: 'PUT', token, body: data, errorMessage: 'Gagal menyimpan tugas' })
+export async function updateTask(id: string, data: TaskInput): Promise<void> {
+    await apiFetch(apiPath`/tasks/${id}`, { method: 'PUT', body: data, errorMessage: 'Gagal menyimpan tugas' })
 }
 
-export async function setTaskDone(token: string, id: string, done: boolean): Promise<void> {
-    await apiFetch(apiPath`/tasks/${id}/${done ? 'complete' : 'reopen'}`, { method: 'POST', token })
+export async function setTaskDone(id: string, done: boolean): Promise<void> {
+    await apiFetch(apiPath`/tasks/${id}/${done ? 'complete' : 'reopen'}`, { method: 'POST' })
 }
 
-export async function deleteTask(token: string, id: string): Promise<void> {
-    await apiFetch(apiPath`/tasks/${id}`, { method: 'DELETE', token, errorMessage: 'Gagal menghapus tugas' })
+export async function deleteTask(id: string): Promise<void> {
+    await apiFetch(apiPath`/tasks/${id}`, { method: 'DELETE', errorMessage: 'Gagal menghapus tugas' })
 }

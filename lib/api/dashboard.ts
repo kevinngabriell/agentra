@@ -48,23 +48,21 @@ export interface TodayAction {
     last_follow_up_status: string | null
 }
 
-export async function getDashboardStats(token: string): Promise<DashboardStats> {
-    return apiFetch<DashboardStats>('/dashboard/stats', { token })
+export async function getDashboardStats(): Promise<DashboardStats> {
+    return apiFetch<DashboardStats>('/dashboard/stats')
 }
 
 export async function getDashboardActivity(
-    token: string,
     limit = 10,
-): Promise<{ items: ActivityItem[] }> {
-    return apiFetch<{ items: ActivityItem[] }>(withQuery('/dashboard/activity', new URLSearchParams({ limit: String(limit) })), { token })
+): Promise<{ data: ActivityItem[]; pagination: null }> {
+    return apiFetch<{ data: ActivityItem[]; pagination: null }>(withQuery('/dashboard/activity', new URLSearchParams({ limit: String(limit) })))
 }
 
 export async function getTodayActions(
-    token: string,
     limit = 10,
 ): Promise<{ items: TodayAction[]; total_today: number; total_week: number }> {
     return apiFetch<{ items: TodayAction[]; total_today: number; total_week: number }>(
         withQuery('/dashboard/today-actions', new URLSearchParams({ limit: String(limit) })),
-        { token },
+        {  },
     )
 }

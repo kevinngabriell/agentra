@@ -76,13 +76,15 @@ const GROUP_FIELDS: Record<RiskGroup, (keyof RiskForm)[]> = {
 }
 
 export function riskFormFrom(details: RiskDetails | null | undefined): RiskForm {
-    const form: Record<string, string | boolean> = { ...EMPTY_RISK_FORM }
-    if (!details) return form as unknown as RiskForm
+    if (!details) return { ...EMPTY_RISK_FORM }
+    // Only keys the form knows are copied, and each value keeps the primitive type of its default
+    // (boolean flags stay boolean, everything else becomes text), so the data never needs a double cast (FF-50).
+    const target: Record<string, string | boolean> = {}
     for (const [key, value] of Object.entries(details)) {
         if (!(key in EMPTY_RISK_FORM) || value === null || value === undefined) continue
-        form[key] = typeof value === "boolean" ? value : String(value)
+        target[key] = typeof value === "boolean" ? value : String(value)
     }
-    return form as unknown as RiskForm
+    return Object.assign({ ...EMPTY_RISK_FORM }, target)
 }
 
 export function riskFormToPayload(form: RiskForm, group: RiskGroup): NonNullable<RiskDetailsPayload["risk_details"]> {
@@ -136,10 +138,13 @@ export function membersToPayload(members: MemberForm[]): RiskMember[] {
     }))
 }
 
+/** Shown inline under "Jumlah Kursi Penumpang" when PA penumpang is filled without seats. */
+export const PA_SEATS_REQUIRED = "Jumlah kursi penumpang wajib diisi jika PA penumpang diambil"
+
 /** Client-side checks that mirror the API, so the user sees the problem before submitting. Returns a message or null. */
 export function validateRisk(form: RiskForm, members: MemberForm[], group: RiskGroup): string | null {
     if (group === "motor") {
-        if (form.pa_passenger_limit && !form.pa_passenger_seats) return "Isi jumlah kursi penumpang untuk PA penumpang"
+        if (form.pa_passenger_limit && !form.pa_passenger_seats) return PA_SEATS_REQUIRED
         const year = Number(form.vehicle_year)
         if (form.vehicle_year && (year < 1950 || year > new Date().getFullYear() + 1)) return "Tahun kendaraan tidak valid"
     }

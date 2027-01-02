@@ -1,3 +1,5 @@
+import { SUPPORT_WHATSAPP_URL } from "@/app/seo"
+
 // Single source of truth for page names and the one-line "what is this page for" hint.
 // Keys are the titles pages pass to <TopBar>; values are the plain Bahasa shown to agents.
 // Keep wording to what agents already say in daily work, not literal translations.
@@ -17,7 +19,6 @@ export const PAGE_INFO: Record<string, { title: string; hint: string }> = {
   "Sub-Agents": { title: "Tim Saya", hint: "Agen yang bekerja di bawah Anda dan polis yang mereka bawa." },
   Documents: { title: "Dokumen", hint: "Simpan dan buka kembali dokumen polis dan KTP nasabah." },
   Reports: { title: "Laporan", hint: "Ringkasan penjualan, komisi, dan perpanjangan. Bisa diunduh." },
-  "Import Data": { title: "Pindahkan Data dari Excel", hint: "Masukkan daftar nasabah atau polis lama dari file Excel sekaligus." },
   Settings: { title: "Pengaturan", hint: "Data akun Anda, kata sandi, dan paket langganan." },
   "Tambah Polis Baru": { title: "Tambah Polis Baru", hint: "Isi data langkah demi langkah. Kolom bertanda * wajib diisi." },
   "Detail Polis": { title: "Detail Polis", hint: "Semua keterangan polis ini: nasabah, premi, dan dokumen." },
@@ -25,9 +26,5 @@ export const PAGE_INFO: Record<string, { title: string; hint: string }> = {
   "Tambah Nasabah": { title: "Tambah Nasabah", hint: "Isi data nasabah baru. Kolom bertanda * wajib diisi." },
 }
 
-export const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP?.replace(/\D/g, "") ?? ""
-
 export const helpUrl = (topic = "") =>
-  SUPPORT_WHATSAPP
-    ? `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Halo, saya butuh bantuan Agentra${topic ? ` di halaman ${topic}` : ""}.`)}`
-    : "/help"
+  `${SUPPORT_WHATSAPP_URL}?text=${encodeURIComponent(`Halo, saya butuh bantuan Agentra${topic ? ` di halaman ${topic}` : ""}.`)}`

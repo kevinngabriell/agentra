@@ -38,6 +38,13 @@ export interface SearchSelectProps
   ariaLabel?: string
   /** Red border, for a failed validation. */
   invalid?: boolean
+  /**
+   * When set, a typed name that matches no option gets a "create" row. Choosing it calls
+   * onCreate(name) instead of onChange, and the value is left as it was.
+   */
+  onCreate?: (name: string) => void
+  /** Label of the create row. Defaults to: Buat "name". */
+  createLabel?: (name: string) => string
 }
 
 // zag-js drops falsy item values, so an option whose value is "" (e.g.
@@ -45,6 +52,8 @@ export interface SearchSelectProps
 const EMPTY = "__search_select_empty__"
 const toItemValue = (v: string) => (v === "" ? EMPTY : v)
 const fromItemValue = (v: string | undefined) => (!v || v === EMPTY ? "" : v)
+// Value of the "create" row (see onCreate). Never reaches onChange.
+const CREATE = "__search_select_create__"
 
 // Case- and accent-insensitive "contains". A plain module function (rather than
 // Chakra's useFilter) keeps the memoized collection below from rebuilding on every render.
@@ -78,6 +87,8 @@ export function SearchSelect({
   positioning,
   ariaLabel,
   invalid = false,
+  onCreate,
+  createLabel,
   ...rootProps
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false)
@@ -94,16 +105,21 @@ export function SearchSelect({
     if (selected && !visible.some((o) => o.value === selected.value) && matches.includes(selected)) {
       visible = [...visible, selected]
     }
+    const typed = (query ?? "").trim()
+    const canCreate = !!onCreate && typed !== "" && !options.some((o) => normalize(o.label) === normalize(typed))
+    const createItems = canCreate
+      ? [{ value: CREATE, label: createLabel ? createLabel(typed) : `Buat "${typed}"`, disabled: false }]
+      : []
     return {
       truncated: matches.length > visible.length,
       collection: createListCollection({
-        items: visible.map((o) => ({ ...o, value: toItemValue(o.value) })),
+        items: [...visible.map((o) => ({ ...o, value: toItemValue(o.value) })), ...createItems],
         itemToString: (o) => o.label,
         itemToValue: (o) => o.value,
         isItemDisabled: (o) => Boolean(o.disabled),
       }),
     }
-  }, [options, searching, query, selected])
+  }, [options, searching, query, selected, onCreate, createLabel])
 
   // While the list is open and untouched, show the current label as a hint so
   // typing starts from an empty field instead of appending to the label.
@@ -114,7 +130,16 @@ export function SearchSelect({
     <Combobox.Root
       collection={collection}
       value={selected ? [toItemValue(value)] : []}
-      onValueChange={({ value: next }) => onChange(fromItemValue(next[0]))}
+      onValueChange={({ value: next }) => {
+        if (next[0] === CREATE) {
+          const name = (query ?? "").trim()
+          setQuery(null)
+          setOpen(false)
+          if (onCreate && name) onCreate(name)
+          return
+        }
+        onChange(fromItemValue(next[0]))
+      }}
       inputValue={inputValue}
       onInputValueChange={({ inputValue: next, reason }) => {
         if (reason === "input-change") setQuery(next)
@@ -132,7 +157,7 @@ export function SearchSelect({
       unmountOnExit
       disabled={disabled}
       invalid={invalid}
-      positioning={{ placement: "bottom-start", sameWidth: true, gutter: 4, ...positioning }}
+      positioning={{ placement: "bottom-start", sameWidth: false, gutter: 4, ...positioning }}
       {...rootProps}
     >
       <Combobox.Control
@@ -149,6 +174,8 @@ export function SearchSelect({
         <Combobox.Input
           autoComplete="off"
           aria-label={ariaLabel}
+          // Hover shows the full label when the closed field truncates it.
+          title={selected?.label}
           // Tabbing into a filled field then typing should replace the label, not append to it.
           onFocus={(e) => e.currentTarget.select()}
           placeholder={showLabelAsHint ? selected?.label : placeholder}
@@ -194,6 +221,11 @@ export function SearchSelect({
             borderRadius="10px"
             shadow="lg"
             p="4px"
+            // Wider than the trigger when needed, so long option names show in full.
+            // Never narrower than the trigger; capped to the viewport on small screens.
+            w="max-content"
+            minW="var(--reference-width)"
+            maxW="min(420px, var(--available-width))"
             maxH="320px"
             overflowY="auto"
             // Above the app's dialogs, which sit at 1500 (backdrop) / 1501 (positioner).
@@ -214,7 +246,7 @@ export function SearchSelect({
                 _selected={{ color: "#0D1B3E", fontWeight: "semibold" }}
                 _disabled={{ opacity: 0.45, cursor: "not-allowed" }}
               >
-                <Combobox.ItemText flex="1" truncate>
+                <Combobox.ItemText flex="1">
                   {item.label}
                 </Combobox.ItemText>
                 <Combobox.ItemIndicator color="#1D4ED8">

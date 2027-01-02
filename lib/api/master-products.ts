@@ -1,4 +1,4 @@
-import { apiFetch, apiPath } from "./client"
+import { apiFetch, apiPath, unwrapList } from "./client"
 
 /** Fixed insurance lines; mirrors PRODUCT_TYPES in the API (helpers/product_types.php). */
 export type ApiProductTypeCode =
@@ -20,6 +20,8 @@ export interface ApiMasterProduct {
     product_id: string
     product_code: string
     product_name: string
+    /** The insurer this product (and its commission) belongs to. null = legacy product not yet assigned to an insurer. */
+    insurer_id: string | null
     /** null until the product is classified (migration_product_types.sql backfill / manual edit). */
     product_type: ApiProductTypeCode | null
     commission_rate: string
@@ -31,6 +33,8 @@ export interface ApiMasterProduct {
 }
 
 export interface CreateMasterProductPayload {
+    /** Required: the product and its commission belong to one insurer (API answers 422 otherwise). */
+    insurer_id: string
     product_code: string
     product_name: string
     product_type: ApiProductTypeCode
@@ -39,32 +43,30 @@ export interface CreateMasterProductPayload {
     policy_prefixes?: string
 }
 
-export async function getMasterProducts(token: string): Promise<ApiMasterProduct[]> {
-    const res = await apiFetch<ApiMasterProduct[] | { data?: ApiMasterProduct[] }>('/master-products', { token })
+export async function getMasterProducts(): Promise<ApiMasterProduct[]> {
+    const res = await apiFetch<ApiMasterProduct[] | { data?: ApiMasterProduct[] }>('/master-products')
     // The endpoint wraps the list as `data: { data: [...] }`; accept a flat `data: [...]` too.
-    return Array.isArray(res) ? res : res?.data ?? []
+    return unwrapList(res)
 }
 
-export async function getProductTypes(token: string): Promise<ApiProductTypeInfo[]> {
-    const res = await apiFetch<ApiProductTypeInfo[] | { data?: ApiProductTypeInfo[] }>('/master-products/types', { token })
-    return Array.isArray(res) ? res : res?.data ?? []
+export async function getProductTypes(): Promise<ApiProductTypeInfo[]> {
+    const res = await apiFetch<ApiProductTypeInfo[] | { data?: ApiProductTypeInfo[] }>('/master-products/types')
+    return unwrapList(res)
 }
 
 export async function createMasterProduct(
-    token: string,
     data: CreateMasterProductPayload,
 ): Promise<{ product_id: string }> {
-    return apiFetch<{ product_id: string }>('/master-products', { method: 'POST', token, body: data })
+    return apiFetch<{ product_id: string }>('/master-products', { method: 'POST', body: data })
 }
 
 export async function updateMasterProduct(
-    token: string,
     productId: string,
-    data: Partial<CreateMasterProductPayload> & { is_active?: boolean },
+    data: Partial<CreateMasterProductPayload> & { is_active?: boolean; insurer_id?: string },
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'PUT', token, body: data })
+    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'PUT', body: data })
 }
 
-export async function deleteMasterProduct(token: string, productId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'DELETE', token })
+export async function deleteMasterProduct(productId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/master-products/${productId}`, { method: 'DELETE' })
 }

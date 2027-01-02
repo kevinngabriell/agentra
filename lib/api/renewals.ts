@@ -128,20 +128,18 @@ export interface RenewalCalendarItem {
 }
 
 export async function getRenewalCalendar(
-    token: string,
     month: string,
     filters: RenewalFilters = {},
     signal?: AbortSignal,
 ): Promise<RenewalCalendarItem[]> {
     const qs = new URLSearchParams({ month })
     applyFilters(qs, filters)
-    const res = await apiFetchOr<{ data: RenewalCalendarItem[] }>(withQuery('/renewals/calendar', qs), { token, signal }, { data: [] })
+    const res = await apiFetchOr<{ data: RenewalCalendarItem[] }>(withQuery('/renewals/calendar', qs), { signal }, { data: [] })
     return res.data ?? []
 }
 
 
 export async function getRenewals(
-    token: string,
     params: RenewalsListParams = {},
 ): Promise<RenewalsListResponse> {
     const qs = new URLSearchParams()
@@ -155,7 +153,7 @@ export async function getRenewals(
     qs.set('limit', String(limit))
 
     // 404 = no renewals in that month.
-    return apiFetchOr<RenewalsListResponse>(withQuery('/renewals', qs), { token }, {
+    return apiFetchOr<RenewalsListResponse>(withQuery('/renewals', qs), {  }, {
         month: params.month ?? '',
         data: [],
         pagination: { total: 0, page, limit, total_pages: 0 },
@@ -163,14 +161,13 @@ export async function getRenewals(
 }
 
 export async function getRenewalStats(
-    token: string,
     month?: string,
     filters: RenewalFilters = {},
 ): Promise<RenewalStatsResponse> {
     const qs = new URLSearchParams()
     if (month) qs.set('month', month)
     applyFilters(qs, filters)
-    return apiFetch<RenewalStatsResponse>(withQuery('/renewals/stats', qs), { token })
+    return apiFetch<RenewalStatsResponse>(withQuery('/renewals/stats', qs))
 }
 
 export interface SendRenewalWhatsappResult {
@@ -179,13 +176,11 @@ export interface SendRenewalWhatsappResult {
 }
 
 export async function sendRenewalWhatsapp(
-    token: string,
     policyId: string,
     message?: string,
 ): Promise<SendRenewalWhatsappResult> {
     return apiFetch<SendRenewalWhatsappResult>(apiPath`/renewals/${policyId}/send-whatsapp`, {
         method: 'POST',
-        token,
         body: message !== undefined ? { message } : {},
         errorMessage: 'Gagal mengirim WhatsApp',
     })
@@ -242,18 +237,17 @@ export interface RenewalWorkflowTerms {
     review_note?: string | null
 }
 
-export async function getRenewalWorkflow(token: string, policyId: string): Promise<RenewalWorkflow> {
-    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow`, { token })
+export async function getRenewalWorkflow(policyId: string): Promise<RenewalWorkflow> {
+    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow`)
 }
 
-export async function updateRenewalWorkflow(token: string, policyId: string, data: RenewalWorkflowTerms): Promise<RenewalWorkflow> {
-    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow`, { method: 'PUT', token, body: data })
+export async function updateRenewalWorkflow(policyId: string, data: RenewalWorkflowTerms): Promise<RenewalWorkflow> {
+    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow`, { method: 'PUT', body: data })
 }
 
 export async function changeRenewalStage(
-    token: string,
     policyId: string,
     data: { stage: RenewalStage; note?: string; lost_reason?: RenewalLostReason; lost_note?: string },
 ): Promise<RenewalWorkflow> {
-    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow/stage`, { method: 'PUT', token, body: data })
+    return apiFetch<RenewalWorkflow>(apiPath`/renewals/${policyId}/workflow/stage`, { method: 'PUT', body: data })
 }

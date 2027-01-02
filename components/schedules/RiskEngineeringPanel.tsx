@@ -3,20 +3,20 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuClipboardCheck, LuPackage, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { ApiError, errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate, localMonth } from "@/lib/format"
+import { ApiError, errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { fmtIDR, localISODate, localMonth, fmtDateID } from "@/lib/format"
 import {
     adjustStockDeclarations, deleteRecommendation, deleteStockDeclaration, getLocations, getRecommendations, getStockDeclarations,
     saveRecommendation, saveStockDeclaration,
     type PolicyLocation, type RiskRecommendation, type StockDeclarationsResponse,
 } from "@/lib/api/schedules"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const PRIORITY = { low: { label: "Rendah", bg: "#F1F5F9", color: "#475569" }, medium: { label: "Sedang", bg: "#FEF3C7", color: "#B45309" }, high: { label: "Tinggi", bg: "#FEE2E2", color: "#B91C1C" } }
 
 type Loc = Pick<PolicyLocation, "location_id" | "label" | "seq">
@@ -27,38 +27,38 @@ function RecDialog({ policyId, editing, locations, onClose, onSaved }: { policyI
         warranty: editing?.is_warranty ?? false, due: editing?.due_date ?? "", source: editing?.source ?? "", notes: editing?.notes ?? "",
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
+    const [fieldErr, setFieldErr] = useState<{ description?: string }>({})
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (!f.description.trim()) { setError("Isi rekomendasinya"); return }
+        if (!f.description.trim()) { setFieldErr({ description: "Isi rekomendasinya" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
         try {
-            await saveRecommendation(token, policyId, editing?.recommendation_id ?? null, {
+            await saveRecommendation(policyId, editing?.recommendation_id ?? null, {
                 description: f.description.trim(), location_id: f.location || null, priority: f.priority as RiskRecommendation["priority"],
                 is_warranty: f.warranty, due_date: f.due || null, source: f.source.trim() || null, notes: f.notes.trim() || null,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? "Ubah rekomendasi" : "Tambah rekomendasi survei / warranty"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
-            <FormField label="Rekomendasi"><Textarea {...CLAIM_INPUT} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
+            <CheckedField label="Rekomendasi" required error={fieldErr.description}><Textarea {...CLAIM_INPUT} {...errBorder(fieldErr.description)} rows={3} maxLength={1000} placeholder="Mis: Tambah 4 APAR di area gudang B" value={f.description} onChange={(e) => { setFieldErr({}); set({ description: e.target.value }) }} /></CheckedField>
             <FormRow>
-                <FormField label="Lokasi"><SearchSelect value={f.location} onChange={(v) => set({ location: v })} clearable placeholder="Seluruh polis"
-                    options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} /></FormField>
-                <FormField label="Prioritas"><SearchSelect value={f.priority} onChange={(v) => set({ priority: v as typeof f.priority })}
-                    options={(Object.keys(PRIORITY) as (keyof typeof PRIORITY)[]).map((k) => ({ value: k, label: PRIORITY[k].label }))} /></FormField>
+                <CheckedField label="Lokasi"><SearchSelect value={f.location} onChange={(v) => set({ location: v })} clearable placeholder="Seluruh polis"
+                    options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} /></CheckedField>
+                <CheckedField label="Prioritas"><SearchSelect value={f.priority} onChange={(v) => set({ priority: v as typeof f.priority })}
+                    options={(Object.keys(PRIORITY) as (keyof typeof PRIORITY)[]).map((k) => ({ value: k, label: PRIORITY[k].label }))} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Batas waktu"><Input {...CLAIM_INPUT} type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} /></FormField>
-                <FormField label="Sumber"><Input {...CLAIM_INPUT} maxLength={150} placeholder="Laporan survei, tanggal" value={f.source} onChange={(e) => set({ source: e.target.value })} /></FormField>
+                <CheckedField label="Batas waktu"><Input {...CLAIM_INPUT} type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} /></CheckedField>
+                <CheckedField label="Sumber"><Input {...CLAIM_INPUT} maxLength={150} placeholder="Laporan survei, tanggal" value={f.source} onChange={(e) => set({ source: e.target.value })} /></CheckedField>
             </FormRow>
             <Switch.Root checked={f.warranty} onCheckedChange={(e) => set({ warranty: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Warranty: pelanggaran bisa membatalkan klaim</Switch.Label>
             </Switch.Root>
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></FormField>
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan" maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></CheckedField>
         </FormDialog>
     )
 }
@@ -69,25 +69,25 @@ function DeclarationDialog({ policyId, locations, onClose, onSaved }: { policyId
     const [loc, setLoc] = useState("")
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
+    const [fieldErr, setFieldErr] = useState<{ value?: string }>({})
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (!value) { setError("Isi nilai stok yang dideklarasikan"); return }
+        if (!value) { setFieldErr({ value: "Isi nilai stok yang dideklarasikan" }); return }
+        setFieldErr({})
         setSaving(true); setError(null)
-        try { onSaved(await saveStockDeclaration(token, policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        try { onSaved(await saveStockDeclaration(policyId, null, { period_month: month, declared_value: Number(value), location_id: loc || null, notes: notes.trim() || null })) }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Deklarasi stok bulanan" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Bulan"><Input {...CLAIM_INPUT} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></FormField>
-                <FormField label="Nilai stok (Rp)"><MoneyInput value={value} onChange={setValue} /></FormField>
+                <CheckedField label="Bulan"><Input {...CLAIM_INPUT} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></CheckedField>
+                <CheckedField label="Nilai stok (Rp)" required error={fieldErr.value}><MoneyInput value={value} onChange={(v) => { setFieldErr({}); setValue(v) }} /></CheckedField>
             </FormRow>
-            {locations.length > 0 && <FormField label="Lokasi" hint="Satu bulan bisa punya deklarasi per lokasi; nilainya dijumlah">
+            {locations.length > 0 && <CheckedField label="Lokasi" hint="Satu bulan bisa punya deklarasi per lokasi; nilainya dijumlah">
                 <SearchSelect value={loc} onChange={setLoc} clearable placeholder="Semua lokasi" options={locations.map((l) => ({ value: l.location_id, label: l.label ?? `Lokasi ${l.seq}` }))} />
-            </FormField>}
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormField>
+            </CheckedField>}
+            <CheckedField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></CheckedField>
         </FormDialog>
     )
 }
@@ -97,39 +97,31 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
     const [locations, setLocations] = useState<Loc[]>([])
     const [recs, setRecs] = useState<RiskRecommendation[] | null>(null)
     const [stock, setStock] = useState<StockDeclarationsResponse | null | "off">(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | { rec: RiskRecommendation | null } | "declare">(null)
     const [adjusting, setAdjusting] = useState(false)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getRecommendations(token, policyId).then(setRecs).catch((err) => setError(errorMessage(err, "Rekomendasi belum bisa dimuat.")))
-        getLocations(token, policyId).then((r) => setLocations(r.items)).catch(() => setLocations([]))
-        getStockDeclarations(token, policyId).then(setStock).catch((err) => setStock(err instanceof ApiError && err.code === "ERR_V21_009" ? "off" : null))
+        getRecommendations(policyId).then(setRecs).catch((err) => setError(errorInfo(err, "Rekomendasi belum bisa dimuat.")))
+        getLocations(policyId).then((r) => setLocations(r.items)).catch(() => setLocations([]))
+        getStockDeclarations(policyId).then(setStock).catch((err) => setStock(err instanceof ApiError && err.code === "ERR_V21_009" ? "off" : null))
     }, [policyId])
     useEffect(() => { load() }, [load, refreshKey])
 
     async function markDone(r: RiskRecommendation) {
-        const token = getAccessToken()
-        if (!token) return
-        try { await saveRecommendation(token, policyId, r.recommendation_id, { status: "done", completed_date: localISODate() }); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menyimpan")) }
+        try { await saveRecommendation(policyId, r.recommendation_id, { status: "done", completed_date: localISODate() }); load(); onChanged?.() }
+        catch (err) { setError(errorInfo(err, "Gagal menyimpan")) }
     }
     async function removeRec(r: RiskRecommendation) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: "Hapus rekomendasi?", danger: true, confirmLabel: "Hapus" }))) return
-        try { await deleteRecommendation(token, policyId, r.recommendation_id); load() } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: "Hapus rekomendasi risiko ini?", message: "Rekomendasi ini dihapus dari daftar rekomendasi polis ini.", danger: true, confirmLabel: "Hapus" }))) return
+        try { await deleteRecommendation(policyId, r.recommendation_id); load() } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     async function removeDecl(id: string) {
-        const token = getAccessToken()
-        if (!token) return
-        try { setStock(await deleteStockDeclaration(token, policyId, id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        try { setStock(await deleteStockDeclaration(policyId, id)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
     async function adjust() {
-        const token = getAccessToken()
-        if (!token || !stock || stock === "off") return
+        if (!stock || stock === "off") return
         const c = stock.calculation
         const ok = await confirm({
             title: c.adjustment >= 0 ? `Tagih penyesuaian ${fmtIDR(c.adjustment)}?` : `Kembalikan ${fmtIDR(-c.adjustment)}?`,
@@ -138,14 +130,14 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
         })
         if (!ok) return
         setAdjusting(true)
-        try { await adjustStockDeclarations(token, policyId); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal membuat penyesuaian")) }
+        try { await adjustStockDeclarations(policyId); load(); onChanged?.() }
+        catch (err) { setError(errorInfo(err, "Gagal membuat penyesuaian")) }
         finally { setAdjusting(false) }
     }
 
     const open = (recs ?? []).filter((r) => r.status === "open")
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="14px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuClipboardCheck size={16} color="#0D1B3E" />
@@ -154,7 +146,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                 </Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ rec: null })}><LuPlus size={12} /> Tambah</Button>}
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!recs ? <Skeleton h="50px" /> : recs.length === 0
                 ? <Text color="#64748B" fontSize="14px">Belum ada rekomendasi. Catat temuan surveyor agar tenggatnya diingatkan, terutama warranty.</Text>
                 : recs.map((r) => (
@@ -163,11 +155,11 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                             <Flex gap="6px" align="center" flexWrap="wrap">
                                 {r.is_warranty && <Badge fontSize="13px" bg="#FEE2E2" color="#B91C1C">Warranty</Badge>}
                                 <Badge fontSize="13px" bg={PRIORITY[r.priority].bg} color={PRIORITY[r.priority].color}>{PRIORITY[r.priority].label}</Badge>
-                                {r.status !== "open" && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{r.status === "done" ? `Selesai ${fmtDate(r.completed_date)}` : "Dibebaskan"}</Badge>}
+                                {r.status !== "open" && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{r.status === "done" ? `Selesai ${fmtDateID(r.completed_date)}` : "Dibebaskan"}</Badge>}
                                 {r.is_overdue && <Badge fontSize="13px" bg="#DC2626" color="white">Lewat tenggat</Badge>}
                             </Flex>
                             <Text fontSize="14px" color="#1C2833" mt="2px">{r.description}</Text>
-                            <Text fontSize="13px" color="#64748B">{[r.location_label, r.due_date && `tenggat ${fmtDate(r.due_date)}`, r.source].filter(Boolean).join(" · ")}</Text>
+                            <Text fontSize="13px" color="#64748B">{[r.location_label, r.due_date && `tenggat ${fmtDateID(r.due_date)}`, r.source].filter(Boolean).join(" · ")}</Text>
                         </Box>
                         <Flex flexShrink={0}>
                             {r.status === "open" && !cancelled && <IconButton size="2xs" variant="ghost" color="#16A34A" aria-label="Tandai selesai" onClick={() => markDone(r)}><LuCheck size={13} /></IconButton>}
@@ -191,7 +183,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
                         rata-rata {fmtIDR(stock.calculation.average_declared)} ({stock.calculation.months_declared} bulan) · puncak {fmtIDR(stock.calculation.peak_declared)}
                     </Text>
                     {stock.calculation.months_over_max > 0 && (
-                        <Text fontSize="13px" color="#B91C1C">{stock.calculation.months_over_max} bulan melebihi nilai maksimum: stok di atas batas tidak terjamin penuh. Pertimbangkan endorsemen kenaikan nilai.</Text>
+                        <Text fontSize="13px" color="#B91C1C">{stock.calculation.months_over_max} bulan melebihi nilai maksimum: stok di atas batas tidak terjamin penuh. Pertimbangkan endosemen kenaikan nilai.</Text>
                     )}
                     <Text fontSize="13px" color="#0D1B3E" fontWeight="semibold" mt="4px">
                         Premi akhir {fmtIDR(stock.calculation.earned_premium)} → {stock.calculation.adjustment >= 0 ? "tagihan tambahan" : "pengembalian"} {fmtIDR(Math.abs(stock.calculation.adjustment))}

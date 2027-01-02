@@ -3,20 +3,20 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import { Badge, Box, Button, Dialog, Flex, Skeleton, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, Portal, Skeleton, Text } from "@chakra-ui/react"
 import {
     LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCircleDashed, LuFileText, LuMessageSquare, LuPencil,
     LuRefreshCw, LuShieldAlert, LuTrash2, LuUpload,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     CLAIM_CHANNEL_LABELS, CLAIM_TRANSITIONS, deleteClaim, getClaimDetail,
     type ApiClaimChecklistItem, type ApiClaimDetail, type ApiClaimEvent,
 } from "@/lib/api/claims"
 import { getDocuments, type ApiDocument } from "@/lib/api/documents"
-import { fmtIDR } from "@/lib/format"
+import { fmtIDR, fmtDateID } from "@/lib/format"
 import { DocumentsTable, UploadDocumentDialog } from "@/components/documents"
 import { ClaimStatusBadge } from "@/components/claims"
 import { TasksPanel } from "@/components/tasks"
@@ -31,10 +31,6 @@ const EVENT_STYLE: Record<ApiClaimEvent["event_type"], { label: string; bg: stri
     updated:           { label: "Data Diperbarui",   bg: "#EDE9FE", color: "#7C3AED" },
     document_uploaded: { label: "Dokumen Diunggah",  bg: "#E0F2FE", color: "#0369A1" },
     document_deleted:  { label: "Dokumen Dihapus",   bg: "#FEE2E2", color: "#DC2626" },
-}
-
-function fmtDate(iso: string | null) {
-    return iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—"
 }
 
 const CARD = { bg: "white", borderRadius: "12px", border: "1px solid", borderColor: "#E2E8F0" } as const
@@ -52,25 +48,23 @@ export default function ClaimDetailPage() {
     const router = useRouter()
     const { id } = useParams<{ id: string }>()
     const [claim, setClaim]     = useState<ApiClaimDetail | null>(null)
-    const [loadedFor, setLoadedFor] = useState<{ id: string; error: string | null } | null>(null)
+    const [loadedFor, setLoadedFor] = useState<{ id: string; error: FormError | null } | null>(null)
     const [docs, setDocs]       = useState<ApiDocument[]>([])
     const [reloadKey, setReload] = useState(0)
     const [dialog, setDialog]   = useState<"status" | "followup" | "edit" | "delete" | null>(null)
     const [upload, setUpload]   = useState<{ requirement?: ApiClaimChecklistItem } | null>(null)
     const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState<string | null>(null)
+    const [deleteError, setDeleteError] = useState<FormError | null>(null)
 
     const loading = loadedFor?.id !== id
     const error   = loading ? null : loadedFor?.error ?? null
     const refresh = useCallback(() => setReload((k) => k + 1), [])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
         let cancelled = false
         Promise.all([
-            getClaimDetail(token, id),
-            getDocuments(token, { claim_id: id, status: "all", limit: 50 }),
+            getClaimDetail(id),
+            getDocuments({ claim_id: id, status: "all", limit: 50 }),
         ])
             .then(([detail, documents]) => {
                 if (cancelled) return
@@ -80,21 +74,19 @@ export default function ClaimDetailPage() {
             })
             .catch((err: unknown) => {
                 if (cancelled) return
-                setLoadedFor({ id, error: errorStatus(err) === 404 ? "Klaim tidak ditemukan." : errorMessage(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                setLoadedFor({ id, error: errorStatus(err) === 404 ? { message: "Klaim tidak ditemukan." } : errorInfo(err, "Data klaim belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
     }, [id, reloadKey, router])
 
     async function handleDelete() {
-        const token = getAccessToken()
-        if (!token) return
         setDeleting(true)
         setDeleteError(null)
         try {
-            await deleteClaim(token, id)
+            await deleteClaim(id)
             router.replace("/agentra/claims")
         } catch (err) {
-            setDeleteError(errorMessage(err, "Gagal menghapus klaim"))
+            setDeleteError(errorInfo(err, "Gagal menghapus klaim"))
             setDeleting(false)
         }
     }
@@ -105,14 +97,9 @@ export default function ClaimDetailPage() {
     const canDelete = !!c && c.status === "reported" && docs.length === 0
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+        <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Claims" />
-                </Box>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column" maxW="1200px">
                     <Link href="/agentra/claims" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#64748B", fontSize: "15px", width: "fit-content" }}>
@@ -122,7 +109,7 @@ export default function ClaimDetailPage() {
                     {error && (
                         <Flex {...CARD} p="32px" direction="column" align="center" gap="8px">
                             <LuShieldAlert size={36} color="#CBD5E1" />
-                            <Text color="#64748B" fontSize="15px">{error}</Text>
+                            <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
                         </Flex>
                     )}
 
@@ -142,7 +129,7 @@ export default function ClaimDetailPage() {
                                         <ClaimStatusBadge status={c.status} />
                                     </Flex>
                                     <Text color="#5D6D7E" fontSize="15px">
-                                        {c.cause} · {fmtDate(c.date_of_loss)}
+                                        {c.cause} · {fmtDateID(c.date_of_loss)}
                                         {c.insurer_claim_number ? ` · No. asuransi ${c.insurer_claim_number}` : ""}
                                     </Text>
                                 </Flex>
@@ -179,7 +166,7 @@ export default function ClaimDetailPage() {
                                 </Flex>
                             )}
 
-                            <Flex gap="20px" flexDir={{ base: "column", lg: "row" }} align="flex-start">
+                            <Flex gap="20px" flexDir={{ base: "column", xl: "row" }} align="flex-start">
                                 <Flex flexDir="column" gap="20px" flex="1" minW="0" w="100%">
                                     <Box {...CARD} p="20px">
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold" mb="8px">Detail Klaim</Text>
@@ -191,12 +178,12 @@ export default function ClaimDetailPage() {
                                             {c.insurer_short_name ? ` · ${c.insurer_short_name}` : ""}
                                         </Row>
                                         {c.object_insured && <Row label="Objek Pertanggungan">{c.object_insured}</Row>}
-                                        <Row label="Masa Pertanggungan">{fmtDate(c.coverage_start)} – {fmtDate(c.coverage_end)}</Row>
-                                        <Row label="Tanggal Kejadian">{fmtDate(c.date_of_loss)}</Row>
-                                        <Row label="Tanggal Lapor">{fmtDate(c.reported_date)}</Row>
+                                        <Row label="Masa Pertanggungan">{fmtDateID(c.coverage_start)} – {fmtDateID(c.coverage_end)}</Row>
+                                        <Row label="Tanggal Kejadian">{fmtDateID(c.date_of_loss)}</Row>
+                                        <Row label="Tanggal Lapor">{fmtDateID(c.reported_date)}</Row>
                                         <Row label="Lokasi Kejadian">{c.loss_location || "—"}</Row>
                                         {(c.surveyor_name || c.survey_date) && (
-                                            <Row label="Survei">{c.surveyor_name ?? "—"}{c.survey_date ? ` · ${fmtDate(c.survey_date)}` : ""}</Row>
+                                            <Row label="Survei">{c.surveyor_name ?? "—"}{c.survey_date ? ` · ${fmtDateID(c.survey_date)}` : ""}</Row>
                                         )}
                                         {c.description && (
                                             <Box pt="10px">
@@ -227,11 +214,11 @@ export default function ClaimDetailPage() {
 
                                         <Flex flexDir="column" px="20px" pb="16px">
                                             {c.checklist.map((item) => (
-                                                <Flex key={item.key} align="center" gap="10px" py="8px" borderTop="1px solid" borderColor="#F1F5F9">
+                                                <Flex key={item.key} align="center" gap="6px 10px" flexWrap="wrap" py="8px" borderTop="1px solid" borderColor="#F1F5F9">
                                                     <Box color={item.provided ? "#16A34A" : item.required ? "#B45309" : "#94A3B8"} flexShrink={0}>
                                                         {item.provided ? <LuCircleCheck size={16} /> : item.required ? <LuCircleAlert size={16} /> : <LuCircleDashed size={16} />}
                                                     </Box>
-                                                    <Text flex="1" minW="0" color="#1C2833" fontSize="15px">{item.label}</Text>
+                                                    <Text flex="1 1 140px" minW="0" color="#1C2833" fontSize="15px">{item.label}</Text>
                                                     {!item.required && <Badge px="6px" py="0" borderRadius="full" fontSize="15px" bg="#F1F5F9" color="#64748B">Opsional</Badge>}
                                                     <Button size="2xs" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="15px" gap="4px"
                                                         onClick={() => setUpload({ requirement: item })}>
@@ -253,7 +240,7 @@ export default function ClaimDetailPage() {
                                     </Box>
                                 </Flex>
 
-                                <Flex flexDir="column" gap="20px" w={{ base: "100%", lg: "380px" }} flexShrink={0}>
+                                <Flex flexDir="column" gap="20px" w={{ base: "100%", xl: "380px" }} flexShrink={0}>
                                     <Box {...CARD} p="20px">
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold" mb="8px">Nilai Klaim</Text>
                                         <Row label="Estimasi Kerugian">{fmtIDR(c.estimated_loss)}</Row>
@@ -262,7 +249,7 @@ export default function ClaimDetailPage() {
                                         <Row label="Jumlah Dibayar">
                                             <Text as="span" fontWeight="bold">{c.settlement_amount === null ? "—" : fmtIDR(c.settlement_amount)}</Text>
                                         </Row>
-                                        <Row label="Tanggal Pembayaran">{fmtDate(c.payment_date)}</Row>
+                                        <Row label="Tanggal Pembayaran">{fmtDateID(c.payment_date)}</Row>
                                     </Box>
 
                                     <ClaimDeadlinesCard claim={c} />
@@ -283,7 +270,7 @@ export default function ClaimDetailPage() {
                                                         </Flex>
                                                         {e.description && <Text color="#1C2833" fontSize="15px" whiteSpace="pre-wrap">{e.description}</Text>}
                                                         <Text color="#64748B" fontSize="15px">
-                                                            {fmtDate(e.event_date)}{e.created_by_name ? ` · ${e.created_by_name}` : ""}
+                                                            {fmtDateID(e.event_date)}{e.created_by_name ? ` · ${e.created_by_name}` : ""}
                                                         </Text>
                                                     </Flex>
                                                 )
@@ -301,6 +288,7 @@ export default function ClaimDetailPage() {
                                 open={upload !== null}
                                 onClose={() => setUpload(null)}
                                 onUploaded={refresh}
+                                customerId={c.customer_id}
                                 claim={{
                                     id: c.claim_id, number: c.claim_number,
                                     requirement: upload?.requirement ? { key: upload.requirement.key, label: upload.requirement.label } : undefined,
@@ -308,15 +296,16 @@ export default function ClaimDetailPage() {
                             />
 
                             <Dialog.Root open={dialog === "delete"} onOpenChange={(d) => { if (!d.open && !deleting) setDialog(null) }}>
+                                <Portal>
                                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                                 <Dialog.Positioner zIndex={1501}>
                                     <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="92vw" shadow="xl">
                                         <Dialog.Header px="24px" pt="24px" pb="0">
-                                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus klaim?</Dialog.Title>
+                                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus klaim {c.claim_number}?</Dialog.Title>
                                         </Dialog.Header>
                                         <Dialog.Body px="24px" py="16px">
-                                            <Text color="#475569" fontSize="15px">Klaim {c.claim_number} akan dihapus. Hanya klaim yang baru dilaporkan dan belum memiliki dokumen yang dapat dihapus.</Text>
-                                            {deleteError && <Text mt="8px" fontSize="15px" color="#DC2626">{deleteError}</Text>}
+                                            <Text color="#475569" fontSize="15px">Klaim ini akan dihapus dari daftar klaim polis. Hanya klaim yang baru dilaporkan dan belum memiliki dokumen yang bisa dihapus.</Text>
+                                            {deleteError && <Box mt="8px"><ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} /></Box>}
                                         </Dialog.Body>
                                         <Dialog.Footer px="24px" pb="24px" gap="8px">
                                             <Button flex="1" variant="outline" bg="white" borderColor="#E2E8F0" color="#374151" disabled={deleting} onClick={() => setDialog(null)}>Batal</Button>
@@ -324,12 +313,12 @@ export default function ClaimDetailPage() {
                                         </Dialog.Footer>
                                     </Dialog.Content>
                                 </Dialog.Positioner>
+                                </Portal>
                             </Dialog.Root>
                         </>
                     )}
                 </Flex>
             </Box>
-            <MobileBottomNav />
         </Box>
     )
 }

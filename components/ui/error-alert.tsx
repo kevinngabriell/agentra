@@ -9,9 +9,14 @@ interface ErrorAlertProps {
   message: string
   /** API `error.request_id`; shown with a copy button so users can quote it to support. */
   requestId?: string
+  /** For screens with a dark surface (the light box would be jarring there). */
+  dark?: boolean
 }
 
-export function ErrorAlert({ status, message, requestId }: ErrorAlertProps) {
+// Dark-surface palette: a translucent red tint with light text, the counterpart of the success banner's dark tint.
+const DARK_TONE = { bg: "rgba(248,113,113,0.14)", borderColor: "rgba(252,165,165,0.45)", color: "#FECACA", border: "1px solid" } as const
+
+export function ErrorAlert({ status, message, requestId, dark = false }: ErrorAlertProps) {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
@@ -25,7 +30,7 @@ export function ErrorAlert({ status, message, requestId }: ErrorAlertProps) {
   }
 
   return (
-    <Alert.Root status={status} mb="16px" borderRadius="8px" alignItems="flex-start">
+    <Alert.Root status={status} mb="16px" borderRadius="8px" alignItems="flex-start" {...(dark && status === "error" ? DARK_TONE : {})}>
       <Alert.Indicator />
       <Box flex="1" minW={0}>
         <Alert.Description fontSize="15px">{message}</Alert.Description>

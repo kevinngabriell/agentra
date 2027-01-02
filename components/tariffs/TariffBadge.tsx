@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import { Badge } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { checkTariff, type TariffCheck } from "@/lib/api/tariffs"
 
 /**
@@ -15,10 +14,9 @@ export function TariffBadge({ params, showMissing = false }: { params: Record<st
     const key = params ? JSON.stringify(params) : ""
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !key) return
+        if (!key) return
         let cancelled = false
-        checkTariff(token, JSON.parse(key))
+        checkTariff(JSON.parse(key))
             .then((r) => { if (!cancelled) setResult({ key, res: r }) })
             .catch(() => { if (!cancelled) setResult({ key, res: null }) })
         return () => { cancelled = true }

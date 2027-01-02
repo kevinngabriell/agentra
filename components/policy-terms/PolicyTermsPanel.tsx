@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuSearch, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     DEDUCTIBLE_TYPE_LABELS, TERM_TYPE_LABELS, addPolicyTerm, deletePolicyTerm, getPolicyTerms, updatePolicyTerm,
     type DeductibleType, type PolicyTerm, type PolicyTermPayload, type TermType,
 } from "@/lib/api/policy-terms"
 import { COVERAGE_TYPE_LABELS, type ApiCoverageItem } from "@/lib/api/policies"
 import { SearchSelect } from "@/components/ui/search-select"
-import { FormDialog, FormField } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, type FormError } from "@/components/ui/form-dialog"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { ChangeKindFields } from "@/components/policy-change/ChangeKindFields"
 import { changeFields, newChange, validateChange } from "@/lib/api/policy-change"
 import { CATALOG_BY_CODE, catalogFor, deductibleText } from "./catalog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 
 export interface PolicyTermsPanelProps {
     policyId: string
@@ -71,8 +72,15 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
     const [form, setForm] = useState<TermForm>(() => formFrom(type, editing))
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const set = (p: Partial<TermForm>) => setForm(f => ({ ...f, ...p }))
+    const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages: under each field, or under the change-reason block ("change").
+    const [errs, setErrs] = useState<Partial<Record<"title" | "amount" | "percent" | "change", string>>>({})
+    const set = (p: Partial<TermForm>) => {
+        setForm(f => ({ ...f, ...p }))
+        // Changing the risk type or the title/percent clears the message on the field it affects.
+        const cleared = { title: p.title !== undefined || p.pick !== undefined, amount: p.dType !== undefined || p.amount !== undefined, percent: p.percent !== undefined }
+        setErrs(e => ({ ...e, ...(cleared.title && { title: undefined }), ...(cleared.amount && { amount: undefined }), ...(cleared.percent && { percent: undefined }) }))
+    }
     const isDeductible = type === "deductible"
 
     function pickCatalog(code: string) {
@@ -83,37 +91,37 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
     }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token && !onDraft) return
         const body: PolicyTermPayload = {
             term_type: type,
             coverage_id: form.coverage === WHOLE_POLICY ? null : form.coverage,
             description: form.description.trim() || null,
         }
+        const found: typeof errs = {}
         if (isDeductible) {
-            if (form.dType === "fixed" && !form.amount) { setError("Nominal risiko sendiri wajib diisi"); return }
+            if (form.dType === "fixed" && !form.amount) found.amount = "Nominal risiko sendiri wajib diisi"
             const percent = Number(form.percent.replace(",", "."))
-            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) { setError("Persentase harus lebih dari 0 dan paling banyak 100"); return }
+            if (form.dType !== "fixed" && !(percent > 0 && percent <= 100)) found.percent = "Persentase harus lebih dari 0 dan paling banyak 100"
             body.title = form.title.trim() || null
             body.deductible_type = form.dType
             body.deductible_amount = form.amount ? Number(form.amount) : null
             body.deductible_percent = form.dType === "fixed" ? null : percent
         } else {
-            if (!form.title.trim()) { setError(`Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi`); return }
+            if (!form.title.trim()) found.title = `Nama ${TERM_TYPE_LABELS[type].toLowerCase()} wajib diisi`
             body.title = form.title.trim()
             body.clause_code = form.pick && form.pick !== FREE_TEXT ? form.pick : null
         }
+        if (Object.keys(found).length > 0) { setErrs(found); return }
         if (onDraft) { onDraft(body); return }
         const changeProblem = validateChange(change)
-        if (changeProblem) { setError(changeProblem); return }
+        if (changeProblem) { setErrs({ change: changeProblem }); return }
+        setErrs({})
         setSaving(true); setError(null)
         try {
-            if (!token) return
-            if (editing) await updatePolicyTerm(token, policyId, editing.term_id, body, changeFields(change))
-            else await addPolicyTerm(token, policyId, body, changeFields(change))
+            if (editing) await updatePolicyTerm(policyId, editing.term_id, body, changeFields(change))
+            else await addPolicyTerm(policyId, body, changeFields(change))
             onSaved()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan"))
+            setError(errorInfo(err, "Gagal menyimpan"))
             setSaving(false)
         }
     }
@@ -132,16 +140,16 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                             options={(Object.entries(DEDUCTIBLE_TYPE_LABELS) as [DeductibleType, string][]).map(([value, label]) => ({ value, label }))} />
                     </FormField>
                     {form.dType !== "fixed" && (
-                        <FormField label="Persentase (%)">
-                            <Input {...CLAIM_INPUT} inputMode="decimal" placeholder="10" maxLength={7} value={form.percent}
+                        <CheckedField label="Persentase (%)" required error={errs.percent}>
+                            <Input {...CLAIM_INPUT} {...errBorder(errs.percent)} inputMode="decimal" placeholder="10" maxLength={7} value={form.percent}
                                 onChange={(e) => set({ percent: e.target.value.replace(/[^\d.,]/g, "") })} />
-                        </FormField>
+                        </CheckedField>
                     )}
-                    <FormField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"}>
+                    <CheckedField label={form.dType === "fixed" ? "Nominal (Rp)" : "Minimum (Rp, opsional)"} required={form.dType === "fixed"} error={errs.amount}>
                         <MoneyInput value={form.amount} onChange={(v) => set({ amount: v })} />
-                    </FormField>
+                    </CheckedField>
                     <FormField label="Judul (opsional)" hint="Contoh: Risiko sendiri kendaraan, Risiko sendiri banjir. Kosong = Risiko Sendiri.">
-                        <Input {...CLAIM_INPUT} maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
+                        <Input {...CLAIM_INPUT} placeholder="Kosongkan untuk Risiko Sendiri" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
                     </FormField>
                 </>
             ) : (
@@ -150,21 +158,26 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
                         <SearchSelect value={form.pick} onChange={pickCatalog} placeholder="Pilih atau tulis sendiri"
                             options={[...catalogFor(type).map(e => ({ value: e.code, label: e.label })), { value: FREE_TEXT, label: "Lainnya (tulis sendiri)" }]} />
                     </FormField>
-                    <FormField label="Nama">
-                        <Input {...CLAIM_INPUT} maxLength={200} value={form.title}
+                    <CheckedField label="Nama" required error={errs.title}>
+                        <Input {...CLAIM_INPUT} {...errBorder(errs.title)} placeholder={`Tulis nama ${TERM_TYPE_LABELS[type].toLowerCase()}`} maxLength={200} value={form.title}
                             onChange={(e) => set({ title: e.target.value, pick: form.pick && form.pick !== FREE_TEXT && e.target.value !== CATALOG_BY_CODE.get(form.pick)?.label ? FREE_TEXT : form.pick })} />
-                    </FormField>
+                    </CheckedField>
                 </>
             )}
             <FormField label="Keterangan / bunyi klausula (opsional)">
-                <Textarea {...CLAIM_INPUT} rows={3} maxLength={4000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+                <Textarea {...CLAIM_INPUT} rows={3} placeholder="Tulis bunyi klausula (opsional)" maxLength={4000} value={form.description} onChange={(e) => set({ description: e.target.value })} />
             </FormField>
             {coverages.length > 0 && (
                 <FormField label="Berlaku untuk">
                     <SearchSelect value={form.coverage} onChange={(v) => set({ coverage: v })} options={targets} />
                 </FormField>
             )}
-            {!onDraft && <ChangeKindFields value={change} onChange={setChange} />}
+            {!onDraft && (
+                <>
+                    <ChangeKindFields value={change} onChange={(c) => { setChange(c); setErrs(e => ({ ...e, change: undefined })) }} />
+                    {errs.change && <Text fontSize="13px" color="#DC2626">{errs.change}</Text>}
+                </>
+            )}
         </FormDialog>
     )
 }
@@ -172,26 +185,27 @@ function TermDialog({ policyId, coverages, type, editing, onClose, onSaved, onDr
 function DeleteTermDialog({ policyId, term, onClose, onDeleted }: { policyId: string; term: PolicyTerm; onClose: () => void; onDeleted: () => void }) {
     const [change, setChange] = useState(() => newChange())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
+    const [changeError, setChangeError] = useState<string | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const problem = validateChange(change)
-        if (problem) { setError(problem); return }
+        if (problem) { setChangeError(problem); return }
+        setChangeError(null)
         setSaving(true); setError(null)
         try {
-            await deletePolicyTerm(token, policyId, term.term_id, changeFields(change))
+            await deletePolicyTerm(policyId, term.term_id, changeFields(change))
             onDeleted()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menghapus"))
+            setError(errorInfo(err, "Gagal menghapus"))
             setSaving(false)
         }
     }
 
     return (
         <FormDialog title={`Hapus "${term.title}"?`} saving={saving} error={error} submitLabel="Hapus" onClose={onClose} onSubmit={submit}>
-            <ChangeKindFields value={change} onChange={setChange} />
+            <Text fontSize="13px" color="#64748B">Klausul ini dihapus dari ketentuan polis ini. Isi alasan perubahan di bawah.</Text>
+            <ChangeKindFields value={change} onChange={(c) => { setChange(c); setChangeError(null) }} reasonError={changeError} />
         </FormDialog>
     )
 }
@@ -215,7 +229,7 @@ function TermRow({ term, onEdit, onDelete }: { term: PolicyTerm; onEdit: () => v
             <Flex flexDir="column" gap="3px" minW="0">
                 <Flex align="center" gap="8px" flexWrap="wrap">
                     <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{term.title}</Text>
-                    <Badge px="8px" py="1px" borderRadius="full" fontSize="13px" bg={term.coverage_id ? "#FEF3C7" : "#E0F2FE"} color={term.coverage_id ? "#B45309" : "#0369A1"}>
+                    <Badge px="8px" py="1px" borderRadius="12px" fontSize="13px" whiteSpace="normal" bg={term.coverage_id ? "#FEF3C7" : "#E0F2FE"} color={term.coverage_id ? "#B45309" : "#0369A1"}>
                         {term.coverage_id ? coverageName(term) : "Seluruh polis"}
                     </Badge>
                 </Flex>
@@ -233,7 +247,7 @@ function TermRow({ term, onEdit, onDelete }: { term: PolicyTerm; onEdit: () => v
 /** "Risiko Sendiri, Klausula & Perluasan" card: what the policy covers beyond the sum insured, searchable for "am I covered for X?". */
 export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTermsPanelProps) {
     const [terms, setTerms] = useState<PolicyTerm[] | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [query, setQuery] = useState("")
     const [dialog, setDialog] = useState<{ type: TermType; editing: PolicyTerm | null } | null>(null)
     const [deleting, setDeleting] = useState<PolicyTerm | null>(null)
@@ -242,9 +256,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
     const coverageKey = coverages.map(c => c.coverage_id).join(",")
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getPolicyTerms(token, policyId).then(setTerms).catch((err) => setError(errorMessage(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getPolicyTerms(policyId).then(setTerms).catch((err) => setError(errorInfo(err, "Data ketentuan polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policyId])
 
     useEffect(() => { load() }, [load, coverageKey])
@@ -258,7 +270,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
     const sections: TermType[] = ["deductible", "clause", "extension"]
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" gap="8px" mb="16px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuShieldCheck size={16} color="#0D1B3E" />
@@ -273,7 +285,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
                 )}
             </Flex>
 
-            {error && <Text color="#DC2626" fontSize="13px" role="alert" mb="8px">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!terms ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="18px">
                     {terms.length === 0 && (

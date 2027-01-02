@@ -36,6 +36,10 @@ export function validateChange(c: ChangeInfo): string | null {
     if (c.change_kind === 'correction' && c.reason.trim().length < CHANGE_REASON_MIN) {
         return `Alasan koreksi wajib diisi (minimal ${CHANGE_REASON_MIN} karakter)`
     }
+    if (c.change_kind === 'endorsement') {
+        if (!c.endorsement_number.trim()) return 'Nomor endosemen wajib diisi'
+        if (!c.effective_date) return 'Tanggal efektif endosemen wajib diisi'
+    }
     return null
 }
 

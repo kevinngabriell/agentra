@@ -1,36 +1,13 @@
-import { getAccessToken, getRefreshToken, saveTokens, clearTokens, isTokenExpired, wasPersisted } from "@/lib/auth/session"
-import { RefreshToken } from "@/lib/auth/auth"
+import { getAccessToken, requestAccessToken, saveAccessToken, isOtherAccount, endServerSession, clearTokens, isTokenExpired, onSessionEndedElsewhere } from "@/lib/auth/session"
+import { ApiError, NETWORK_ERROR, TIMEOUT_ERROR, baseUrl, errorFromBody, rawFetch, safeParse, translateApiMessage, unwrapList } from "./http"
+
+export { ApiError, translateApiMessage, unwrapList }
 
 // Shared fetch layer for every authenticated call to the Agentra API.
 // - Refreshes an expired access token before the request, and retries once on 401.
 // - Never calls res.json() blindly: non-JSON bodies (502 HTML pages, 204s) keep their HTTP status.
 // - Turns network failures into ApiError(status 0) instead of a bare "Failed to fetch".
 // - When the session can't be recovered it clears the tokens and sends the user to /login.
-
-export class ApiError extends Error {
-  status: number
-  /** Most specific error text the API returned (e.g. `data.error` on a failed delete). */
-  detail?: string
-  /** Raw parsed JSON body, when there was one. */
-  body?: Record<string, unknown>
-  /** `error.request_id` from the API envelope, for support to trace the failure. */
-  requestId?: string
-  /** `error.code` from the API envelope (e.g. ERR_PLAN_005). */
-  code?: string
-  /** `error.details.required_plan` on plan errors, e.g. "Tim". */
-  requiredPlan?: string
-  constructor(message: string, status: number, detail?: string, body?: Record<string, unknown>) {
-    super(message)
-    this.name = "ApiError"
-    this.status = status
-    this.detail = detail
-    this.body = body
-    const env = body?.error as { request_id?: unknown; code?: unknown; details?: { required_plan?: unknown } } | null | undefined
-    if (typeof env?.request_id === "string" && env.request_id) this.requestId = env.request_id
-    if (typeof env?.code === "string" && env.code) this.code = env.code
-    if (typeof env?.details?.required_plan === "string") this.requiredPlan = env.details.required_plan
-  }
-}
 
 /** True when the API refused a feature because the company's plan doesn't include it (ERR_PLAN_005). */
 export function isPlanLockedError(err: unknown): err is ApiError {
@@ -48,13 +25,11 @@ export function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL
-
-if (!BASE_URL && typeof window !== "undefined") {
-  console.error("[api] NEXT_PUBLIC_API_URL is not set — all API calls will fail")
+/** Message plus the API `request_id` (when there is one), for error surfaces that show an ID to quote to support. */
+export function errorInfo(err: unknown, fallback: string): { message: string; requestId?: string } {
+  return { message: errorMessage(err, fallback), requestId: err instanceof ApiError ? err.requestId : undefined }
 }
 
-const NETWORK_ERROR = "Koneksi terputus. Periksa internet Anda."
 const SESSION_EXPIRED = "Sesi berakhir. Silakan login kembali."
 
 /**
@@ -74,101 +49,104 @@ export function withQuery(path: string, qs: URLSearchParams): string {
   return q ? `${path}?${q}` : path
 }
 
-// Refresh tokens are usually rotated on use, so several requests refreshing in
-// parallel would invalidate each other and log the user out. All callers share
-// one in-flight refresh instead.
+// Refresh tokens rotate on use, so several requests refreshing in parallel would look like a replay.
+// Callers in this tab share one in-flight refresh, and navigator.locks serialises it across tabs
+// (FI-17), so each tab sends the cookie the previous one left behind.
 let refreshInFlight: Promise<string | null> | null = null
 
-function refreshAccessToken(): Promise<string | null> {
+async function doRefresh(stale?: string): Promise<string | null> {
+  const current = getAccessToken()
+  if (current && current !== stale && !isTokenExpired(current)) return current
+  let fresh: string | null
+  try {
+    fresh = await requestAccessToken()
+  } catch {
+    // Only a definitive rejection ends the session; a network blip or 5xx must not log the user out.
+    throw new ApiError(NETWORK_ERROR, 0)
+  }
+  if (!fresh) return null
+  // Another tab signed in as someone else: this page still shows the old account's data, so reload.
+  if (isOtherAccount(fresh)) window.location.assign("/agentra/dashboard")
+  saveAccessToken(fresh)
+  return fresh
+}
+
+function refreshAccessToken(stale?: string): Promise<string | null> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      const rt = getRefreshToken()
-      if (!rt) return null
-      try {
-        const fresh = await RefreshToken(rt)
-        saveTokens(fresh.access_token, fresh.refresh_token, wasPersisted())
-        return fresh.access_token
-      } catch (err) {
-        const status = errorStatus(err)
-        // Only a definitive rejection ends the session; a network blip or 5xx must not log the user out.
-        if (status === 400 || status === 401 || status === 403) return null
-        throw new ApiError(NETWORK_ERROR, 0)
-      }
-    })().finally(() => { refreshInFlight = null })
+    const run: Promise<string | null> = typeof navigator !== "undefined" && navigator.locks
+      ? navigator.locks.request("agentra-refresh", () => doRefresh(stale)).then((v) => v)
+      : doRefresh(stale)
+    const p: Promise<string | null> = run.finally(() => { refreshInFlight = null })
+    refreshInFlight = p
+    return p
   }
   return refreshInFlight
 }
 
-async function getValidToken(hint?: string | null): Promise<string | null> {
-  const at = getAccessToken() ?? hint ?? null
-  if (!at) return null
-  if (!isTokenExpired(at)) return at
-  return refreshAccessToken()
+async function getValidToken(): Promise<string | null> {
+  const at = getAccessToken()
+  if (at && !isTokenExpired(at)) return at
+  // Nothing in memory after a reload: the refresh cookie brings the session back.
+  return refreshAccessToken(at ?? undefined)
 }
 
 let redirecting = false
 
-function endSession(): ApiError {
-  clearTokens()
+// A page restored from the back/forward cache keeps module state; without this reset a later
+// expired session would no longer redirect (FI-32).
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (e) => { if (e.persisted) redirecting = false })
+  // Logout/expiry in another tab: leave here too instead of failing on the next request (FI-07).
+  onSessionEndedElsewhere(() => {
+    if (window.location.pathname.startsWith("/agentra")) {
+      redirectToLogin()
+    }
+  })
+}
+
+function redirectToLogin() {
+  clearTokens(false)
   if (typeof window !== "undefined" && !redirecting && !window.location.pathname.startsWith("/login")) {
     redirecting = true
     const from = window.location.pathname + window.location.search
     window.location.assign(`/login?from=${encodeURIComponent(from)}`)
   }
+}
+
+// Also drops the refresh cookie: a session the API no longer accepts must not be revived by /login.
+function endSession(): ApiError {
+  endServerSession().catch(() => {})
+  clearTokens()
+  redirectToLogin()
   return new ApiError(SESSION_EXPIRED, 401)
 }
 
-function safeParse(text: string): Record<string, unknown> {
-  if (!text) return {}
-  try {
-    const parsed: unknown = JSON.parse(text)
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
+/**
+ * For route guards: resolves true once an access token is in memory, otherwise sends the user to
+ * /login?from=<current page> (FI-08). Rejects when the server can't be reached.
+ */
+export async function ensureSession(): Promise<boolean> {
+  if (await getValidToken()) return true
+  endSession()
+  return false
 }
 
-// The API answers in English; users see Indonesian. Specific phrases first, generic ones after.
-const MESSAGE_ID: Array<[RegExp, string]> = [
-  [/a master product with this code already exists/i, "Kode produk ini sudah digunakan. Gunakan kode lain."],
-  [/(?:an? )?(.+?) with this (.+?) already exists/i, "$1 dengan $2 ini sudah terdaftar."],
-  [/(.+?) already exists/i, "$1 sudah terdaftar."],
-  [/(.+?) not found/i, "$1 tidak ditemukan."],
-  [/(.+?) is required/i, "$1 wajib diisi."],
-  [/(.+?) cannot be empty/i, "$1 tidak boleh kosong."],
-  [/invalid (.+)/i, "$1 tidak valid."],
-  [/^(?:forbidden|access denied|permission denied)\.?$/i, "Anda tidak memiliki akses untuk tindakan ini."],
-  [/^unauthorized\.?$/i, "Sesi berakhir. Silakan login kembali."],
-  [/^internal server error\.?$/i, "Terjadi kesalahan pada server. Coba lagi nanti."],
-  [/too many requests|rate limit/i, "Terlalu banyak permintaan. Coba lagi sebentar lagi."],
-  [/^validation (?:failed|error)\.?$/i, "Data yang dikirim belum valid. Periksa kembali isian Anda."],
-]
-
-export function translateApiMessage(msg: string): string {
-  for (const [re, id] of MESSAGE_ID) {
-    if (re.test(msg)) return msg.replace(re, id)
-  }
-  return msg
+/** Like ensureSession, but stays put when there is no session (the login page). */
+export async function restoreSession(): Promise<boolean> {
+  return (await getValidToken().catch(() => null)) !== null
 }
 
-function errorFromBody(json: Record<string, unknown>, status: number, fallback: string): ApiError {
-  // Current envelope: { success: false, error: { code, message } }; older endpoints used status_message.
-  const envelope = json.error as { message?: unknown } | null | undefined
-  const msg = (typeof envelope?.message === "string" && envelope.message)
-    || (typeof json.status_message === "string" && json.status_message)
-    || (typeof json.message === "string" && json.message)
-    || fallback
-  const data = json.data as { error?: unknown } | undefined
-  const detail = typeof data?.error === "string" ? translateApiMessage(data.error) : undefined
-  return new ApiError(translateApiMessage(msg), status, detail, json)
+/** Synchronous guard for pages rendered inside the /agentra layout, where the session is already loaded. */
+export function requireSession(): boolean {
+  if (getAccessToken()) return true
+  endSession()
+  return false
 }
 
 export interface ApiRequestOptions {
   method?: string
   /** Plain objects are sent as JSON; FormData is passed through untouched. */
   body?: unknown
-  /** Token the caller already holds; the stored (possibly refreshed) token takes precedence. */
-  token?: string | null
   signal?: AbortSignal
   headers?: Record<string, string>
   /** Message used when the API returns an error without one. */
@@ -180,31 +158,32 @@ export interface ApiRequestOptions {
  * Use for non-JSON payloads (file exports); everything else should use apiFetch.
  */
 export async function apiRequest(path: string, opts: ApiRequestOptions = {}): Promise<Response> {
-  const token = await getValidToken(opts.token)
+  const token = await getValidToken()
   if (!token) throw endSession()
 
   const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData
   const hasBody = opts.body !== undefined
 
-  const send = (bearer: string) => fetch(`${BASE_URL}/api/v1${path}`, {
-    method: opts.method ?? "GET",
+  const method = opts.method ?? "GET"
+  const send = (bearer: string) => rawFetch(path, {
+    method,
     signal: opts.signal,
     cache: "no-store",
+    // File uploads can legitimately take longer than a JSON call.
+    timeoutMs: isForm ? 120_000 : undefined,
+    retry: method === "GET",
     headers: {
       Authorization: `Bearer ${bearer}`,
       ...(hasBody && !isForm ? { "Content-Type": "application/json" } : {}),
       ...opts.headers,
     },
     body: !hasBody ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body),
-  }).catch((e: unknown) => {
-    if (e instanceof DOMException && e.name === "AbortError") throw e
-    throw new ApiError(NETWORK_ERROR, 0)
   })
 
   let res = await send(token)
 
   if (res.status === 401) {
-    const fresh = await refreshAccessToken()
+    const fresh = await refreshAccessToken(token)
     if (!fresh) throw endSession()
     res = await send(fresh)
     if (res.status === 401) throw endSession()
@@ -214,7 +193,7 @@ export async function apiRequest(path: string, opts: ApiRequestOptions = {}): Pr
     const json = safeParse(await res.text().catch(() => ""))
     // Reads (page loads, background pickers) show their own inline locked state; only actions the user triggered get the dialog.
     if (opts.method && opts.method !== "GET") announcePlanLimit(json)
-    throw errorFromBody(json, res.status, opts.errorMessage ?? `Permintaan gagal (HTTP ${res.status})`)
+    throw errorFromBody(json, res.status, opts.errorMessage)
   }
 
   return res
@@ -238,11 +217,77 @@ function announcePlanLimit(json: Record<string, unknown>) {
 }
 
 /** Sends an authenticated request and returns the `data` field of the JSON envelope. */
+/**
+ * `T` describes the `data` field. Endpoints that answer `{ success: true }` without data resolve to
+ * `undefined` at runtime, so declare `T` as `X | undefined` for those (FI-33).
+ */
 export async function apiFetch<T>(path: string, opts: ApiRequestOptions = {}): Promise<T> {
-  const res = await apiRequest(path, opts)
+  let res: Response
+  try {
+    res = await apiRequest(path, opts)
+  } catch (err) {
+    // Lists answer 404 ERR_COMMON_020 when no row matches (API listResponse). For the caller that is an
+    // empty page, the same shape a 200 list would have had, not an error.
+    if (err instanceof ApiError && err.code === EMPTY_LIST_CODE) return { data: [], pagination: null } as T
+    throw err
+  }
   const json = safeParse(await res.text())
   return json.data as T
 }
+
+export interface ApiUploadOptions {
+  /** Message used when the API returns an error without one. */
+  errorMessage?: string
+  /** Called with 0–100 as the request body is sent, and 100 once it is fully sent (the server may still be working). */
+  onProgress?: (percent: number) => void
+}
+
+/**
+ * Sends a FormData upload with the same auth as apiRequest (refresh and retry once on 401), and reports
+ * upload progress. fetch cannot report upload progress, so this uses XMLHttpRequest. Resolves to the `data` field.
+ */
+export async function apiUpload<T>(path: string, form: FormData, opts: ApiUploadOptions = {}): Promise<T> {
+  const token = await getValidToken()
+  if (!token) throw endSession()
+
+  let res = await sendUpload(path, form, token, opts)
+  if (res.status === 401) {
+    const fresh = await refreshAccessToken(token)
+    if (!fresh) throw endSession()
+    res = await sendUpload(path, form, fresh, opts)
+    if (res.status === 401) throw endSession()
+  }
+
+  const json = safeParse(res.text)
+  if (res.status < 200 || res.status >= 300) {
+    announcePlanLimit(json)
+    throw errorFromBody(json, res.status, opts.errorMessage)
+  }
+  return json.data as T
+}
+
+function sendUpload(path: string, form: FormData, bearer: string, opts: ApiUploadOptions): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", `${baseUrl()}/api/v1${path}`)
+    xhr.setRequestHeader("Authorization", `Bearer ${bearer}`)
+    // Same budget as a form request in apiRequest: uploads can take longer than a JSON call.
+    xhr.timeout = 120_000
+    xhr.responseType = "text"
+    opts.onProgress?.(0)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) opts.onProgress?.(Math.min(100, Math.round((e.loaded / e.total) * 100)))
+    }
+    xhr.upload.onload = () => opts.onProgress?.(100)
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+    xhr.onerror = () => reject(new ApiError(NETWORK_ERROR, 0))
+    xhr.ontimeout = () => reject(new ApiError(TIMEOUT_ERROR, 0))
+    xhr.send(form)
+  })
+}
+
+/** Error code of a list endpoint with no matching rows. Keep in step with listResponse() in agentra_api/general.php. */
+export const EMPTY_LIST_CODE = "ERR_COMMON_020"
 
 /**
  * Like apiFetch, but resolves to `notFoundValue` on 404 — several list endpoints

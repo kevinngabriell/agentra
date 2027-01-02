@@ -48,25 +48,24 @@ export interface PolicyTermPayload {
     deductible_percent?: number | null
 }
 
-export async function getPolicyTerms(token: string, policyId: string): Promise<PolicyTerm[]> {
-    const res = await apiFetch<{ items: PolicyTerm[] }>(apiPath`/policies/${policyId}/terms`, { token })
-    return res.items ?? []
+export async function getPolicyTerms(policyId: string): Promise<PolicyTerm[]> {
+    const res = await apiFetch<{ data: PolicyTerm[]; pagination: null }>(apiPath`/policies/${policyId}/terms`)
+    return res.data ?? []
 }
 
-export async function addPolicyTerm(token: string, policyId: string, data: PolicyTermPayload, change?: Partial<ChangeInfo>): Promise<PolicyTerm> {
-    return apiFetch<PolicyTerm>(apiPath`/policies/${policyId}/terms`, { method: 'POST', token, body: { ...data, ...change } })
+export async function addPolicyTerm(policyId: string, data: PolicyTermPayload, change?: Partial<ChangeInfo>): Promise<PolicyTerm> {
+    return apiFetch<PolicyTerm>(apiPath`/policies/${policyId}/terms`, { method: 'POST', body: { ...data, ...change } })
 }
 
 export async function updatePolicyTerm(
-    token: string,
     policyId: string,
     termId: string,
     data: PolicyTermPayload,
     change?: Partial<ChangeInfo>,
 ): Promise<PolicyTerm> {
-    return apiFetch<PolicyTerm>(apiPath`/policies/${policyId}/terms/${termId}`, { method: 'PUT', token, body: { ...data, ...change } })
+    return apiFetch<PolicyTerm>(apiPath`/policies/${policyId}/terms/${termId}`, { method: 'PUT', body: { ...data, ...change } })
 }
 
-export async function deletePolicyTerm(token: string, policyId: string, termId: string, change?: Partial<ChangeInfo>): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/terms/${termId}`, { method: 'DELETE', token, body: change })
+export async function deletePolicyTerm(policyId: string, termId: string, change?: Partial<ChangeInfo>): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/terms/${termId}`, { method: 'DELETE', body: change })
 }

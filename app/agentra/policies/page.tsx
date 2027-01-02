@@ -1,20 +1,22 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
 import {
   Avatar, Badge, Box, Button, ButtonGroup, Checkbox, Dialog, Flex, Grid, IconButton, Input,
-  Pagination, Skeleton, Table, Text,
+  Pagination, Skeleton, Table, Text, Portal,
 } from "@chakra-ui/react"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import {
-  LuEye, LuPencil, LuFlame, LuCar, LuSettings, LuHospital, LuPlus,
+  LuEye, LuFlame, LuCar, LuSettings, LuHospital, LuPlus,
   LuChevronLeft, LuChevronRight, LuFileStack, LuTrendingUp, LuTriangleAlert, LuSearch, LuX,
   LuShip, LuPlane, LuDownload, LuUpload,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus, saveBlob } from "@/lib/api/client"
-import { getInitials } from "@/lib/format"
+import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { ImportDialog } from "@/components/imports/ImportDialog"
+import type { FormError } from "@/components/ui/form-dialog"
+import { daysUntilLocal, fmtDateID, getInitials, fmtIDR, fmtNumberID } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
 import {
   getPolicies, exportPolicies,
@@ -47,18 +49,10 @@ const STATUS_CFG: Record<PolicyStatus, { bg: string; color: string }> = {
 
 function getPolicyStatus(p: ApiPolicy): PolicyStatus {
   if (p.renewal_status === "lapsed" || p.renewal_status === "cancelled") return "Sudah Berakhir"
-  const daysLeft = Math.ceil((new Date(p.coverage_end).getTime() - Date.now()) / 86400000)
+  const daysLeft = daysUntilLocal(p.coverage_end) // calendar days: the last day is still in force (FF-13)
   if (daysLeft < 0) return "Sudah Berakhir"
   if (daysLeft <= 30 && p.renewal_status === "pending") return "Akan Berakhir"
   return "Aktif"
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
-
-function fmt(n: number | string) {
-  return "Rp " + Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".")
 }
 
 function getInsurerColor(name: string | undefined | null): string {
@@ -130,22 +124,21 @@ export default function Policies() {
   const [statusFilter, setStatusFilter]     = useState<ApiRenewalStatus | "">("")
 
   // Tagged with the query it answers: `loading` is derived and stale responses are ignored.
-  const [result, setResult]     = useState<{ key: string; policies: ApiPolicy[]; total: number; error: string | null } | null>(null)
+  const [result, setResult]     = useState<{ key: string; policies: ApiPolicy[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey] = useState(0)
+  const [showImport, setShowImport] = useState(false)
 
   const [exportOpen, setExportOpen]           = useState(false)
   const [exportMonth, setExportMonth]         = useState("")
   const [exportApplyFilters, setExportApplyFilters] = useState(true)
   const [exporting, setExporting]             = useState(false)
-  const [exportError, setExportError]         = useState<string | null>(null)
+  const [exportError, setExportError]         = useState<FormError | null>(null)
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) return
     setExporting(true)
     setExportError(null)
     try {
-      const { blob, filename } = await exportPolicies(token, {
+      const { blob, filename } = await exportPolicies({
         ...(exportMonth ? { month: exportMonth } : {}),
         ...(exportApplyFilters && debouncedSearch ? { search: debouncedSearch } : {}),
         ...(exportApplyFilters && productFilter ? { product_type: productFilter } : {}),
@@ -154,7 +147,8 @@ export default function Policies() {
       saveBlob(blob, filename)
       setExportOpen(false)
     } catch (err: unknown) {
-      setExportError(errorStatus(err) === 404 ? "Tidak ada polis yang cocok untuk diekspor" : errorMessage(err, "Data belum bisa diunduh. Silakan coba lagi, atau hubungi kami lewat tombol Butuh Bantuan."))
+      const info = errorInfo(err, "Data belum bisa diunduh. Silakan coba lagi, atau hubungi kami lewat tombol Butuh Bantuan.")
+      setExportError(errorStatus(err) === 404 ? { message: "Tidak ada polis yang cocok untuk diekspor", requestId: info.requestId } : info)
     } finally {
       setExporting(false)
     }
@@ -171,13 +165,11 @@ export default function Policies() {
   const queryKey = [page, debouncedSearch, productFilter, statusFilter, retryKey].join("|")
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
 
     const key = [page, debouncedSearch, productFilter, statusFilter, retryKey].join("|")
     const controller = new AbortController()
 
-    getPolicies(token, {
+    getPolicies({
       page,
       limit: PAGE_SIZE,
       search: debouncedSearch || undefined,
@@ -190,7 +182,7 @@ export default function Policies() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key, policies: [], total: 0, error: errorMessage(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key, policies: [], total: 0, error: errorInfo(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => controller.abort()
   }, [page, debouncedSearch, productFilter, statusFilter, retryKey, router])
@@ -205,14 +197,9 @@ export default function Policies() {
   const isEmpty = !loading && !error && policies.length === 0
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
+    <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Policies" />
-        </Box>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
@@ -269,7 +256,7 @@ export default function Policies() {
               />
             </Flex>
 
-            <Flex gap="8px" ml={{ base: 0, md: "auto" }} flexDir={{ base: "column", md: "row" }} w={{ base: "100%", md: "auto" }}>
+            <Flex gap="8px" ml={{ base: 0, xl: "auto" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap" w={{ base: "100%", md: "auto" }}>
               <Button
                 variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px"
                 fontWeight="semibold" borderRadius="8px" gap="6px" px="16px"
@@ -280,10 +267,13 @@ export default function Policies() {
               <Button
                 variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="15px"
                 fontWeight="semibold" borderRadius="8px" gap="6px" px="16px"
-                onClick={() => router.push("/agentra/import?type=policies")}
+                onClick={() => setShowImport(true)}
               >
                 <LuUpload size={14} /> Impor Polis
               </Button>
+              {showImport && (
+                <ImportDialog kind="policies" onClose={() => setShowImport(false)} onDone={() => setRetryKey((k) => k + 1)} />
+              )}
               <Button
                 bg="#0D1B3E" color="white" fontSize="14px" fontWeight="semibold" borderRadius="8px"
                 gap="6px" px="16px"
@@ -295,10 +285,10 @@ export default function Policies() {
           </Flex>
 
           {/* Stats */}
-          <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="16px">
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(3, minmax(0, 1fr))" }} gap="16px">
             {[
-              { Icon: LuFileStack,    label: "Total Polis",          value: loading ? "—" : total.toLocaleString(),      iconBg: "#EFF6FF", iconColor: "#1D4ED8" },
-              { Icon: LuTriangleAlert, label: "Hasil Pencarian",     value: loading ? "—" : total.toLocaleString(),      iconBg: "#FFF7ED", iconColor: "#F97316" },
+              { Icon: LuFileStack,    label: "Total Polis",          value: loading ? "—" : fmtNumberID(total),      iconBg: "#EFF6FF", iconColor: "#1D4ED8" },
+              { Icon: LuTriangleAlert, label: "Hasil Pencarian",     value: loading ? "—" : fmtNumberID(total),      iconBg: "#FFF7ED", iconColor: "#F97316" },
               { Icon: LuTrendingUp,  label: "Filter Dipakai",          value: [productFilter, statusFilter].filter(Boolean).length > 0 ? "Ya" : "Tidak", iconBg: "#F0FDF4", iconColor: "#16A34A" },
             ].map(({ Icon, label, value, iconBg, iconColor }) => (
               <Box key={label} minW="0" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="20px">
@@ -324,7 +314,7 @@ export default function Policies() {
                 </Button>
               </Flex>
             ) : (
-              <Box overflowX="auto"><Table.Root>
+              <CardTable below={940}><Table.Root>
                 <Table.Header>
                   <Table.Row bg="#F8FAFC">
                     {["NO. POLIS", "NASABAH", "PRODUK & INSURER", "PREMI (IDR)", "PERIODE", "STATUS", "AKSI"].map((h) => (
@@ -339,7 +329,7 @@ export default function Policies() {
                     <Table.Row>
                       <Table.Cell colSpan={7} px="20px" py="40px" textAlign="center">
                         <Flex flexDir="column" align="center" gap="10px">
-                          <Text color="#DC2626" fontSize="15px">{error}</Text>
+                          <ErrorAlert status="error" message={error.message} requestId={error.requestId} />
                           <Button size="sm" variant="outline" borderColor="#E2E8F0" onClick={() => setRetryKey((k) => k + 1)}>
                             Coba Lagi
                           </Button>
@@ -352,7 +342,7 @@ export default function Policies() {
                     const ProductIcon = PRODUCT_ICONS[p.product_type] ?? LuSettings
                     const insurerColor = getInsurerColor(p.insurer_name)
                     const status = getPolicyStatus(p)
-                    const endExpired = new Date(p.coverage_end) < new Date()
+                    const endExpired = daysUntilLocal(p.coverage_end) < 0
 
                     return (
                       <Table.Row
@@ -372,9 +362,11 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Nasabah */}
-                        <Table.Cell px="20px" py="14px"
+                        <Table.Cell data-label="NASABAH" data-wide px="20px" py="14px"
                           cursor="pointer"
+                          role="link" tabIndex={0}
                           onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}
+                          onKeyDown={(e) => { if (e.key === "Enter") router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`) }}
                         >
                           <Flex align="center" gap="8px">
                             <Avatar.Root w="34px" h="34px" bg={getAvatarColor(p.customer_id)} borderRadius="full">
@@ -392,32 +384,32 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Produk & Insurer */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="PRODUK & INSURER" px="20px" py="14px">
                           <Flex align="center" gap="6px" mb="4px">
                             <Box color="#64748B"><ProductIcon size={14} /></Box>
                             <Text color="#1C2833" fontSize="14px">{productCatalog.label(p.product_type)}</Text>
                           </Flex>
                           <Badge px="6px" py="1px" borderRadius="4px" fontSize="13px" fontWeight="bold"
-                            bg={insurerColor + "20"} color={insurerColor}>
+                            bg={`color-mix(in srgb, ${insurerColor} 12%, transparent)`} color={insurerColor}>
                             {p.insurer_short_name ?? p.insurer_name}
                           </Badge>
                         </Table.Cell>
 
                         {/* Premi */}
-                        <Table.Cell px="20px" py="14px">
-                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmt(p.premium_amount)}</Text>
+                        <Table.Cell data-label="PREMI (IDR)" px="20px" py="14px">
+                          <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmtIDR(Number(p.premium_amount))}</Text>
                         </Table.Cell>
 
                         {/* Periode */}
-                        <Table.Cell px="20px" py="14px">
-                          <Text color="#64748B" fontSize="13px">{formatDate(p.coverage_start)}</Text>
+                        <Table.Cell data-label="PERIODE" px="20px" py="14px">
+                          <Text color="#64748B" fontSize="13px">{fmtDateID(p.coverage_start)}</Text>
                           <Text color={endExpired ? "#DC2626" : "#64748B"} fontSize="13px">
-                            s/d {formatDate(p.coverage_end)}
+                            s/d {fmtDateID(p.coverage_end)}
                           </Text>
                         </Table.Cell>
 
                         {/* Status */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="STATUS" px="20px" py="14px">
                           <Badge px="10px" py="3px" borderRadius="full" fontSize="13px" fontWeight="medium"
                             bg={STATUS_CFG[status].bg} color={STATUS_CFG[status].color}>
                             {status.toUpperCase()}
@@ -431,28 +423,24 @@ export default function Policies() {
                               onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
                               <LuEye size={14} />
                             </IconButton>
-                            <IconButton size="sm" variant="ghost" aria-label="Ubah polis" color="#64748B" _hover={{ bg: "#F1F5F9", color: "#0D1B3E" }}
-                              onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
-                              <LuPencil size={14} />
-                            </IconButton>
                           </Flex>
                         </Table.Cell>
                       </Table.Row>
                     )
                   })}
                 </Table.Body>
-              </Table.Root></Box>
+              </Table.Root></CardTable>
             )}
 
             {/* Pagination */}
             {!loading && !error && policies.length > 0 && (
-              <Flex px="20px" py="14px" justify="space-between" align="center" borderTop="1px solid" borderColor="#E2E8F0">
-                <Text color="#64748B" fontSize="14px">Menampilkan {start}–{end} dari {total.toLocaleString()} Polis</Text>
-                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} onPageChange={(e) => setPage(e.page)}>
-                  <ButtonGroup variant="ghost" size="sm" gap="2px">
+              <Flex px={{ base: "12px", md: "20px" }} py="14px" gap="12px" flexWrap="wrap" justify={{ base: "center", md: "space-between" }} align="center" borderTop="1px solid" borderColor="#E2E8F0">
+                <Text color="#64748B" fontSize="14px">Menampilkan {start}–{end} dari {fmtNumberID(total)} Polis</Text>
+                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} siblingCount={0} onPageChange={(e) => setPage(e.page)}>
+                  <ButtonGroup variant="ghost" size="sm" gap="2px" flexWrap="wrap" justifyContent="center">
                     <Pagination.PrevTrigger asChild>
-                      <Button variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px="12px" _hover={{ bg: "#F1F5F9" }}>
-                        <LuChevronLeft size={14} /> Sebelumnya
+                      <Button aria-label="Halaman sebelumnya" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px={{ base: "8px", md: "12px" }} _hover={{ bg: "#F1F5F9" }}>
+                        <LuChevronLeft size={14} /> <Box as="span" display={{ base: "none", md: "inline" }}>Sebelumnya</Box>
                       </Button>
                     </Pagination.PrevTrigger>
                     <Pagination.Items render={(item) => (
@@ -467,8 +455,8 @@ export default function Policies() {
                       </Pagination.Item>
                     )} ellipsis={<Flex w="32px" h="32px" align="center" justify="center" color="#64748B">…</Flex>} />
                     <Pagination.NextTrigger asChild>
-                      <Button variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px="12px" _hover={{ bg: "#F1F5F9" }}>
-                        Selanjutnya <LuChevronRight size={14} />
+                      <Button aria-label="Halaman berikutnya" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px={{ base: "8px", md: "12px" }} _hover={{ bg: "#F1F5F9" }}>
+                        <Box as="span" display={{ base: "none", md: "inline" }}>Selanjutnya</Box> <LuChevronRight size={14} />
                       </Button>
                     </Pagination.NextTrigger>
                   </ButtonGroup>
@@ -479,13 +467,13 @@ export default function Policies() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* ── Export Dialog ──────────────────────────────────────────────────── */}
       <Dialog.Root
         open={exportOpen}
         onOpenChange={({ open }) => { if (!open) { setExportOpen(false); setExportError(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="16px" maxW="400px" w="90vw" shadow="xl">
@@ -535,9 +523,7 @@ export default function Policies() {
                   </Checkbox.Root>
                 </Flex>
 
-                {exportError && (
-                  <Text fontSize="14px" color="#DC2626">{exportError}</Text>
-                )}
+                {exportError && <ErrorAlert status="error" message={exportError.message} requestId={exportError.requestId} />}
               </Flex>
             </Dialog.Body>
 
@@ -558,6 +544,7 @@ export default function Policies() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

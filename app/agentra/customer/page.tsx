@@ -1,10 +1,12 @@
 "use client"
 
-import { MobileBottomNav, MobileHeader, Sidebar, TopBar } from "@/components/layout";
-import { getAccessToken } from "@/lib/auth/session";
 import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type ApiCustomerStatus, type ApiCustomerType } from "@/lib/api/customers";
-import { ApiError, errorMessage, errorStatus, saveBlob } from "@/lib/api/client";
-import { getInitials } from "@/lib/format";
+import { ApiError, errorInfo, errorStatus, saveBlob } from "@/lib/api/client";
+import { CardTable } from "@/components/ui/card-table";
+import type { FormError } from "@/components/ui/form-dialog";
+import { ErrorAlert } from "@/components/ui/error-alert";
+import { ImportDialog } from "@/components/imports/ImportDialog";
+import { getInitials, maskId, maskPhone, maskEmail } from "@/lib/format";
 import {
   Avatar,
   Badge,
@@ -19,7 +21,7 @@ import {
   Popover,
   Skeleton,
   Table,
-  Text,
+  Text, Portal,
 } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -52,24 +54,6 @@ const avatarColors = ["#1D4ED8", "#047857", "#B45309", "#7C3AED", "#BE123C", "#0
 function getAvatarColor(id: string) {
   const hash = id.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0)
   return avatarColors[hash % avatarColors.length]
-}
-
-function maskId(value: string | null | undefined): string {
-  if (!value || value === "—" || value.length <= 8) return value ?? "—"
-  return `${value.slice(0, 4)}****${value.slice(-4)}`
-}
-
-function maskPhone(value: string | null | undefined): string {
-  if (!value || value === "—") return "—"
-  if (value.length <= 4) return value
-  return `${value.slice(0, 3)}***${value.slice(-3)}`
-}
-
-function maskEmail(value: string | null | undefined): string {
-  if (!value || value === "—") return "—"
-  const at = value.indexOf("@")
-  if (at <= 1) return value
-  return `${value.slice(0, 1)}***${value.slice(at)}`
 }
 
 function getNik(c: ApiCustomer): string {
@@ -137,13 +121,14 @@ export default function Customer() {
 
   // Result of the last list request, tagged with the query it answered: `loading` is
   // derived from it, so a slow response for an old query can never overwrite a newer one.
-  const [result, setResult] = useState<{ key: string; customers: ApiCustomer[]; total: number; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; customers: ApiCustomer[]; total: number; error: FormError | null } | null>(null)
   const [retryKey, setRetryKey]           = useState(0)
+  const [showImport, setShowImport] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState<ApiCustomer | null>(null)
   const [deleting, setDeleting]                 = useState(false)
-  const [deleteErrorMsg, setDeleteErrorMsg]     = useState<string>("")
+  const [deleteErrorMsg, setDeleteErrorMsg]     = useState<FormError | null>(null)
   const [exporting, setExporting]               = useState(false)
-  const [exportErrorMsg, setExportErrorMsg]     = useState<string>("")
+  const [exportErrorMsg, setExportErrorMsg]     = useState<FormError | null>(null)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -159,13 +144,11 @@ export default function Customer() {
   const queryKey = [debouncedQuery, filterType, filterStatus, page, retryKey].join("|")
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
 
     const key = [debouncedQuery, filterType, filterStatus, page, retryKey].join("|")
     const controller = new AbortController()
 
-    getCustomers(token, {
+    getCustomers({
       params: debouncedQuery || undefined,
       customer_type: filterType || undefined,
       status: filterStatus || undefined,
@@ -178,7 +161,7 @@ export default function Customer() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key, customers: [], total: 0, error: errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key, customers: [], total: 0, error: errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => controller.abort()
   }, [debouncedQuery, filterType, filterStatus, page, retryKey, router])
@@ -190,41 +173,42 @@ export default function Customer() {
 
   async function handleDelete() {
     if (!customerToDelete) return
-    const token = getAccessToken()
-    if (!token) return
     setDeleting(true)
-    setDeleteErrorMsg("")
+    setDeleteErrorMsg(null)
     try {
-      await deleteCustomer(token, customerToDelete.customer_id)
+      await deleteCustomer(customerToDelete.customer_id)
       setCustomerToDelete(null)
       // Reload so pagination stays correct (e.g. deleting the last row of a page).
       if (customers.length === 1 && page > 1) setPage(page - 1)
       else setRetryKey((k) => k + 1)
     } catch (err: unknown) {
-      const raw: string = (err instanceof ApiError ? err.detail : undefined) ?? errorMessage(err, "")
-      const friendly = raw.toLowerCase().includes("foreign key")
+      // Decide by status, not by matching backend text (FF-41): 409 / a constraint error means the customer is still in use.
+      const info = errorInfo(err, "")
+      const raw: string = (err instanceof ApiError ? err.detail : undefined) ?? info.message
+      const inUse = errorStatus(err) === 409 || /foreign key|constraint|referenced/i.test(raw)
+      const friendly = inUse
         ? "Nasabah tidak dapat dihapus karena masih memiliki polis atau data terkait. Hapus polis nasabah terlebih dahulu."
-        : raw || "Gagal menghapus nasabah. Coba lagi."
-      setDeleteErrorMsg(friendly)
+        : errorStatus(err) !== undefined && errorStatus(err)! >= 500 || /sql|mysqli/i.test(raw)
+          ? "Gagal menghapus nasabah. Coba lagi nanti."
+          : raw || "Gagal menghapus nasabah. Coba lagi."
+      setDeleteErrorMsg({ message: friendly, requestId: info.requestId })
     } finally {
       setDeleting(false)
     }
   }
 
   async function handleExport() {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
     setExporting(true)
-    setExportErrorMsg("")
+    setExportErrorMsg(null)
     try {
-      const { blob, filename } = await exportCustomers(token, {
+      const { blob, filename } = await exportCustomers({
         params: debouncedQuery || undefined,
         customer_type: filterType || undefined,
         status: filterStatus || undefined,
       })
       saveBlob(blob, filename)
     } catch (err: unknown) {
-      setExportErrorMsg(errorStatus(err) === 404 ? "Tidak ada nasabah yang cocok untuk diekspor" : errorMessage(err, "Gagal mengekspor data nasabah"))
+      setExportErrorMsg(errorStatus(err) === 404 ? { message: "Tidak ada nasabah yang cocok untuk diekspor" } : errorInfo(err, "Gagal mengekspor data nasabah"))
     } finally {
       setExporting(false)
     }
@@ -250,14 +234,9 @@ export default function Customer() {
   }
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
+    <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Customer" />
-        </Box>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column">
           {/* Heading */}
@@ -397,11 +376,14 @@ export default function Customer() {
 
                 <Button
                   size="sm" variant="outline" borderColor="#E2E8F0" color="#374151" fontWeight="medium" fontSize="15px" gap="6px"
-                  onClick={() => router.push("/agentra/import?type=customers")}
+                  onClick={() => setShowImport(true)}
                 >
                   <LuUpload size={14} />
                   Impor
                 </Button>
+                {showImport && (
+                  <ImportDialog kind="customers" onClose={() => setShowImport(false)} onDone={() => setRetryKey((k) => k + 1)} />
+                )}
 
                 {/* Always-visible create button */}
                 <Button
@@ -416,9 +398,9 @@ export default function Customer() {
             </Flex>
 
             {exportErrorMsg && (
-              <Flex px="20px" py="10px" bg="#FEF2F2" borderBottom="1px solid" borderColor="#FECACA">
-                <Text fontSize="14px" color="#DC2626">{exportErrorMsg}</Text>
-              </Flex>
+              <Box px="20px" py="10px">
+                <ErrorAlert status="error" message={exportErrorMsg.message} requestId={exportErrorMsg.requestId} />
+              </Box>
             )}
 
             {/* Empty state — inside the card, no table rendered */}
@@ -444,7 +426,7 @@ export default function Customer() {
 
             {/* Table — only rendered when loading, error, or has data */}
             {(loading || error || customers.length > 0) && (
-            <Table.Root bg="white">
+            <CardTable below={860}><Table.Root bg="white">
               <Table.Header>
                 <Table.Row bg="#F8FAFC">
                   <Table.ColumnHeader color="#64748B" fontSize="13px" fontWeight="bold" letterSpacing="0.05em" px="20px" py="12px">NAMA NASABAH</Table.ColumnHeader>
@@ -464,7 +446,7 @@ export default function Customer() {
                   <Table.Row>
                     <Table.Cell colSpan={5} px="20px" py="40px" textAlign="center">
                       <Flex flexDir="column" align="center" gap="10px">
-                        <Text color="#DC2626" fontSize="15px">{error}</Text>
+                        <Box maxW="520px" w="100%"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
                         <Button size="sm" variant="outline" borderColor="#E2E8F0" onClick={() => setRetryKey((k) => k + 1)}>
                           Coba Lagi
                         </Button>
@@ -497,16 +479,16 @@ export default function Customer() {
                       </Flex>
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px" color="#64748B" fontSize="13px" fontFamily="mono">
+                    <Table.Cell data-label="NIK / NPWP" px="20px" py="14px" color="#64748B" fontSize="13px" fontFamily="mono">
                       {getNik(c)}
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px">
+                    <Table.Cell data-label="PIC / KONTAK" px="20px" py="14px">
                       <Text color="#1C2833" fontSize="14px">{getPic(c)}</Text>
                       <Text color="#64748B" fontSize="13px">{getPicSub(c)}</Text>
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px">
+                    <Table.Cell data-label="STATUS" px="20px" py="14px">
                       <Badge px="10px" py="3px" borderRadius="full" fontSize="13px" fontWeight="medium" bg={STATUS_CONFIG[c.status].bg} color={STATUS_CONFIG[c.status].color}>
                         {STATUS_LABELS[c.status]}
                       </Badge>
@@ -530,7 +512,7 @@ export default function Customer() {
                         <IconButton
                           size="sm" variant="ghost" aria-label="Hapus nasabah"
                           color="#64748B" _hover={{ bg: "#FEF2F2", color: "#DC2626" }}
-                          onClick={() => { setDeleteErrorMsg(""); setCustomerToDelete(c) }}
+                          onClick={() => { setDeleteErrorMsg(null); setCustomerToDelete(c) }}
                         >
                           <LuTrash2 size={14} />
                         </IconButton>
@@ -539,17 +521,17 @@ export default function Customer() {
                   </Table.Row>
                 ))}
               </Table.Body>
-            </Table.Root>
+            </Table.Root></CardTable>
             )}
 
             {/* Pagination */}
             {!loading && !error && customers.length > 0 && (
-              <Flex px="20px" py="14px" justify="space-between" align="center" borderTop="1px solid" borderColor="#E2E8F0">
+              <Flex px={{ base: "12px", md: "20px" }} py="14px" gap="12px" flexWrap="wrap" justify={{ base: "center", md: "space-between" }} align="center" borderTop="1px solid" borderColor="#E2E8F0">
                 <Text color="#64748B" fontSize="14px">
                   Menampilkan {start}–{end} dari {total} nasabah
                 </Text>
-                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} onPageChange={(e) => setPage(e.page)}>
-                  <ButtonGroup variant="ghost" size="sm" gap="2px">
+                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} siblingCount={0} onPageChange={(e) => setPage(e.page)}>
+                  <ButtonGroup variant="ghost" size="sm" gap="2px" flexWrap="wrap" justifyContent="center">
                     <Pagination.PrevTrigger asChild>
                       <IconButton aria-label="Halaman sebelumnya" borderRadius="6px" border="1px solid" borderColor="#E2E8F0" color="#374151" _hover={{ bg: "#F1F5F9" }}>
                         <LuChevronLeft />
@@ -586,13 +568,13 @@ export default function Customer() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {/* Delete confirmation dialog */}
       <Dialog.Root
         open={customerToDelete !== null}
-        onOpenChange={(d) => { if (!d.open && !deleting) { setCustomerToDelete(null); setDeleteErrorMsg("") } }}
+        onOpenChange={(d) => { if (!d.open && !deleting) { setCustomerToDelete(null); setDeleteErrorMsg(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="420px" w="90vw" shadow="xl">
@@ -612,14 +594,9 @@ export default function Customer() {
               </Text>
 
               {deleteErrorMsg && (
-                <Flex
-                  mt="14px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA"
-                  borderRadius="8px" px="12px" py="10px"
-                >
-                  <Text fontSize="14px" color="#DC2626" lineHeight="1.5">
-                    {deleteErrorMsg}
-                  </Text>
-                </Flex>
+                <Box mt="14px">
+                  <ErrorAlert status="error" message={deleteErrorMsg.message} requestId={deleteErrorMsg.requestId} />
+                </Box>
               )}
             </Dialog.Body>
 
@@ -629,7 +606,7 @@ export default function Customer() {
                 fontSize="15px" borderRadius="8px"
                 _hover={{ bg: "#F1F5F9" }}
                 disabled={deleting}
-                onClick={() => { setCustomerToDelete(null); setDeleteErrorMsg("") }}
+                onClick={() => { setCustomerToDelete(null); setDeleteErrorMsg(null) }}
               >
                 Batal
               </Button>
@@ -645,6 +622,7 @@ export default function Customer() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

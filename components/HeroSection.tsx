@@ -19,7 +19,7 @@ function DashboardPreview() {
       width={2916}
       height={1674}
       sizes="(max-width: 1024px) 100vw, 600px"
-      loading="eager"
+      preload
       style={{ width: "100%", maxWidth: "640px", height: "auto" }}
     />
   )

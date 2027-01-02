@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Button, Flex, Text } from "@chakra-ui/react"
-import { FiHome, FiUsers, FiRefreshCw, FiDollarSign, FiUserCheck, FiFolder, FiBarChart2, FiLogOut, FiAlertCircle, FiCreditCard, FiTarget, FiMessageSquare, FiCheckSquare, FiUpload } from "react-icons/fi"
+import { FiHome, FiUsers, FiRefreshCw, FiDollarSign, FiUserCheck, FiFolder, FiBarChart2, FiLogOut, FiAlertCircle, FiCreditCard, FiTarget, FiMessageSquare, FiCheckSquare } from "react-icons/fi"
 import { MdOutlinePolicy } from "react-icons/md"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -34,7 +34,6 @@ export const agencyItems = [
   { icon: <FiUserCheck size={22} />, label: "Tim Saya", href: "/agentra/sub-agents" },
   { icon: <FiFolder size={22} />, label: "Dokumen", href: "/agentra/documents" },
   { icon: <FiBarChart2 size={22} />, label: "Laporan", href: "/agentra/reports" },
-  { icon: <FiUpload size={22} />, label: "Pindahkan Data dari Excel", href: "/agentra/import" },
 ]
 
 function NavItem({ icon, label, href, active }: { icon: React.ReactNode; label: string; href: string; active: boolean }) {
@@ -74,7 +73,7 @@ export function Sidebar() {
   }
 
   return (
-    <Flex as="nav" aria-label="Menu utama" display={{ base: "none", md: "flex" }} flexDir="column" w="250px" h="100vh" bg="#F8FAFC" borderRight="1px solid" borderColor="#E2E8F0" py="16px" px="12px" position="fixed" top={0} left={0} zIndex={10}>
+    <Flex as="nav" aria-label="Menu utama" display={{ base: "none", lg: "flex" }} flexDir="column" w="250px" h="100dvh" bg="#F8FAFC" borderRight="1px solid" borderColor="#E2E8F0" py="16px" px="12px" position="fixed" top={0} left={0} zIndex={10}>
       <Flex align="center" mb="16px" px="4px" flexShrink={0}>
         <Link href="/agentra/dashboard" aria-label="Agentra CRM – Beranda"><Logo height={32} /></Link>
       </Flex>

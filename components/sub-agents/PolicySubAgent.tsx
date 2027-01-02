@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Button, Dialog, Flex, Text } from "@chakra-ui/react"
+import { Button, Dialog, Flex, Portal, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { updatePolicy } from "@/lib/api/policies"
 import { getSubAgent } from "@/lib/api/sub-agents"
 import { SubAgentSelect, subAgentLabel } from "./SubAgentSelect"
@@ -23,28 +23,25 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
     const [open, setOpen] = useState(false)
     const [value, setValue] = useState(current)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!current || !token) return
+        if (!current) return
         let cancelled = false
-        getSubAgent(token, current)
+        getSubAgent(current)
             .then((a) => { if (!cancelled) setName({ id: current, label: subAgentLabel(a) }) })
             .catch(() => { if (!cancelled) setName({ id: current, label: "Sub-agen tidak dikenal" }) })
         return () => { cancelled = true }
     }, [current])
 
     async function save() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await updatePolicy(token, policyId, { issuing_agent_id: value })
+            await updatePolicy(policyId, { issuing_agent_id: value })
             await onChanged()
             setOpen(false)
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengubah sub-agen"))
+            setError(errorInfo(err, "Gagal mengubah sub-agen"))
         } finally {
             setSaving(false)
         }
@@ -69,6 +66,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
             {open && (
                 <OpenOnMount>{(shown) => (
                 <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) setOpen(false) }}>
+                    <Portal>
                     <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                     <Dialog.Positioner zIndex={1501}>
                         <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
@@ -81,7 +79,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
                                     <Text color="#64748B" fontSize="13px">
                                         Komisi polis yang masih berstatus pending akan dihitung ulang dengan bagi hasil sub-agen yang baru.
                                     </Text>
-                                    {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                                    {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                                 </Flex>
                             </Dialog.Body>
                             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -92,6 +90,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
                             </Dialog.Footer>
                         </Dialog.Content>
                     </Dialog.Positioner>
+                    </Portal>
                 </Dialog.Root>
                 )}</OpenOnMount>
             )}

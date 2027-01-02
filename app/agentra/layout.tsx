@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
+import { Box } from "@chakra-ui/react";
 import type { ReactNode } from "react";
 import { AgentModeProvider } from "@/components/layout/AgentMode";
+import { AppShell } from "@/components/layout/AppShell";
 import { PlanGate } from "@/components/layout/PlanGate";
 import { HelpButton } from "@/components/layout/HelpButton";
 import { WelcomeGuide } from "@/components/layout/WelcomeGuide";
@@ -25,10 +28,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AgentraLayout({ children }: { children: ReactNode }) {
+export default async function AgentraLayout({ children }: { children: ReactNode }) {
+  // The per-request CSP nonce (proxy.ts) is only applied when the page renders per request.
+  await connection();
   return (
     <AgentModeProvider>
-      {children}
+      <Box bg="#F4F6F9" minH="100vh">
+        <AppShell />
+        {children}
+      </Box>
       <PlanGate />
       <HelpButton />
       <WelcomeGuide />

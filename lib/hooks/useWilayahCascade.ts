@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { getAccessToken } from "@/lib/auth/session"
 import {
     getWilayahProvinces, getWilayahCities, getWilayahDistricts, getWilayahVillages,
     type ApiWilayahProvince, type ApiWilayahCity, type ApiWilayahDistrict, type ApiWilayahVillage,
@@ -63,10 +62,8 @@ export function useWilayahCascade(
     const [villageCode, setVillageCode] = useState("")
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getWilayahProvinces(token).then(list => {
+        getWilayahProvinces().then(list => {
             if (cancelled) return
             setProvinces(list)
             setProvinceManual(list.length === 0)
@@ -84,10 +81,8 @@ export function useWilayahCascade(
 
     useEffect(() => {
         if (!provinceCode) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getWilayahCities(token, provinceCode).then(list => {
+        getWilayahCities(provinceCode).then(list => {
             if (cancelled) return
             setCityLevel({ parent: provinceCode, list, manual: list.length === 0 })
             const want = initialRef.current.risk_city
@@ -104,10 +99,8 @@ export function useWilayahCascade(
 
     useEffect(() => {
         if (!cityCode) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getWilayahDistricts(token, cityCode).then(list => {
+        getWilayahDistricts(cityCode).then(list => {
             if (cancelled) return
             setDistrictLevel({ parent: cityCode, list, manual: list.length === 0 })
             const want = initialRef.current.risk_district
@@ -123,10 +116,8 @@ export function useWilayahCascade(
 
     useEffect(() => {
         if (!districtCode) return
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getWilayahVillages(token, districtCode).then(list => {
+        getWilayahVillages(districtCode).then(list => {
             if (cancelled) return
             setVillageLevel({ parent: districtCode, list, manual: list.length === 0 })
             const want = initialRef.current.risk_village

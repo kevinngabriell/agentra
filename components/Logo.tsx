@@ -36,7 +36,7 @@ export function Logo({
       alt={alt}
       width={Math.round(height * asset.ratio)}
       height={height}
-      priority={priority}
+      preload={priority}
       unoptimized
       style={{ height, width: "auto", display: "block" }}
     />

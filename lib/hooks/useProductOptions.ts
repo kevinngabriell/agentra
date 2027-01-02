@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { getAccessToken } from "@/lib/auth/session"
+import { onSessionEnd } from "@/lib/auth/session"
 import { getMasterProducts, type ApiMasterProduct } from "@/lib/api/master-products"
 
 // Policies, quotes and prospects store the company's own product code (master products: "01", "kebakaran",
@@ -14,16 +14,27 @@ export const LEGACY_PRODUCT_LABELS: Record<string, string> = {
 }
 
 let cache: Promise<ApiMasterProduct[]> | null = null
+// Bumped on every invalidation so a request started before a logout or edit cannot repopulate the cache.
+let generation = 0
 
 function loadProducts(): Promise<ApiMasterProduct[]> {
-    const token = getAccessToken()
-    if (!token) return Promise.resolve([])
-    cache ??= getMasterProducts(token).catch(() => { cache = null; return [] })
-    return cache
+    if (cache) return cache
+    const gen = generation
+    const request = getMasterProducts().catch(() => {
+        if (gen === generation) cache = null
+        return [] as ApiMasterProduct[]
+    })
+    if (gen === generation) cache = request
+    return request
 }
 
-/** Drops the cached list, e.g. after products were edited in Settings. */
-export function invalidateProductOptions() { cache = null }
+/** Drops the cached list, e.g. after products were edited in Settings. Also runs on session end. */
+export function invalidateProductOptions() {
+    generation++
+    cache = null
+}
+
+onSessionEnd(invalidateProductOptions)
 
 export function useProductOptions() {
     const [products, setProducts] = useState<ApiMasterProduct[]>([])
@@ -33,8 +44,10 @@ export function useProductOptions() {
         return () => { cancelled = true }
     }, [])
 
+    // The same product code can exist once per insurer (PAR at AIA and PAR at Generali); filter lists show it once.
     const options = products
         .filter((p) => Number(p.is_active) === 1)
+        .filter((p, i, all) => all.findIndex((x) => x.product_code === p.product_code && Number(x.is_active) === 1) === i)
         .map((p) => ({ value: p.product_code, label: p.product_name }))
 
     function label(code: string | null | undefined): string {

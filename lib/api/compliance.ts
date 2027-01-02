@@ -38,23 +38,23 @@ export interface CustomerCompliance {
     screening_stale: boolean
 }
 
-export async function getCompliance(token: string, customerId: string): Promise<CustomerCompliance> {
-    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/compliance`, { token })
+export async function getCompliance(customerId: string): Promise<CustomerCompliance> {
+    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/compliance`)
 }
 
-export async function updateCompliance(token: string, customerId: string, data: Partial<Pick<CustomerCompliance,
+export async function updateCompliance(customerId: string, data: Partial<Pick<CustomerCompliance,
     'risk_rating' | 'is_pep' | 'screening_status' | 'screened_at' | 'screening_lists' | 'screening_note'>>): Promise<CustomerCompliance> {
-    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/compliance`, { method: 'PUT', token, body: data })
+    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/compliance`, { method: 'PUT', body: data })
 }
 
 export type BeneficialOwnerPayload = Partial<Omit<BeneficialOwner, 'owner_id'>>
 
-export async function saveBeneficialOwner(token: string, customerId: string, ownerId: string | null, data: BeneficialOwnerPayload): Promise<CustomerCompliance> {
+export async function saveBeneficialOwner(customerId: string, ownerId: string | null, data: BeneficialOwnerPayload): Promise<CustomerCompliance> {
     return ownerId
-        ? apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners/${ownerId}`, { method: 'PUT', token, body: data })
-        : apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners`, { method: 'POST', token, body: data })
+        ? apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners/${ownerId}`, { method: 'PUT', body: data })
+        : apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners`, { method: 'POST', body: data })
 }
 
-export async function deleteBeneficialOwner(token: string, customerId: string, ownerId: string): Promise<CustomerCompliance> {
-    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners/${ownerId}`, { method: 'DELETE', token })
+export async function deleteBeneficialOwner(customerId: string, ownerId: string): Promise<CustomerCompliance> {
+    return apiFetch<CustomerCompliance>(apiPath`/customers/${customerId}/beneficial-owners/${ownerId}`, { method: 'DELETE' })
 }

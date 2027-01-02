@@ -1,21 +1,21 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Field, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuShieldAlert, LuShieldCheck, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { errorInfo } from "@/lib/api/client"
+import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     RISK_RATING_LABELS, SCREENING_STATUS_LABELS, deleteBeneficialOwner, getCompliance, saveBeneficialOwner, updateCompliance,
     type BeneficialOwner, type CustomerCompliance, type RiskRating, type ScreeningStatus,
 } from "@/lib/api/compliance"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const RATING_COLOR: Record<RiskRating, [string, string]> = { low: ["#DCFCE7", "#15803D"], medium: ["#FEF3C7", "#B45309"], high: ["#FEE2E2", "#B91C1C"] }
 
 function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: string; data: CustomerCompliance; onClose: () => void; onSaved: (d: CustomerCompliance) => void }) {
@@ -24,18 +24,16 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
         at: data.screened_at ?? localISODate(), lists: data.screening_lists ?? "DTTOT, daftar PEP", note: data.screening_note ?? "",
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            onSaved(await updateCompliance(token, customerId, {
+            onSaved(await updateCompliance(customerId, {
                 risk_rating: (f.rating || null) as RiskRating | null, is_pep: f.pep, screening_status: f.status,
                 screened_at: f.status === "not_screened" ? null : f.at || null, screening_lists: f.lists.trim() || null, screening_note: f.note.trim() || null,
             }))
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title="Profil risiko & screening APU-PPT" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
@@ -48,12 +46,12 @@ function ScreeningDialog({ customerId, data, onClose, onSaved }: { customerId: s
             </FormRow>
             <FormRow>
                 <FormField label="Tanggal screening"><Input {...CLAIM_INPUT} type="date" value={f.at} onChange={(e) => set({ at: e.target.value })} /></FormField>
-                <FormField label="Daftar yang dicek"><Input {...CLAIM_INPUT} maxLength={200} value={f.lists} onChange={(e) => set({ lists: e.target.value })} /></FormField>
+                <FormField label="Daftar yang dicek"><Input {...CLAIM_INPUT} placeholder="mis. DTTOT, PEP" maxLength={200} value={f.lists} onChange={(e) => set({ lists: e.target.value })} /></FormField>
             </FormRow>
             <Switch.Root checked={f.pep} onCheckedChange={(e) => set({ pep: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">Nasabah adalah PEP (pejabat publik / keluarga / rekan dekat)</Switch.Label>
             </Switch.Root>
-            <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></FormField>
+            <FormField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Contoh: dicek manual, tidak ada kecocokan" maxLength={500} value={f.note} onChange={(e) => set({ note: e.target.value })} /></FormField>
         </FormDialog>
     )
 }
@@ -64,31 +62,36 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
         pct: editing?.ownership_percent != null ? String(editing.ownership_percent) : "", role: editing?.role ?? "", pep: editing?.is_pep ?? false,
     })
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (!f.name.trim()) { setError("Isi nama pemilik manfaat"); return }
+        if (!f.name.trim()) { setErrors({ name: "Isi nama pemilik manfaat" }); return }
+        setErrors({})
         setSaving(true); setError(null)
         try {
-            onSaved(await saveBeneficialOwner(token, customerId, editing?.owner_id ?? null, {
+            onSaved(await saveBeneficialOwner(customerId, editing?.owner_id ?? null, {
                 full_name: f.name.trim(), id_number: f.id.trim() || null, nationality: f.nat.trim() || null,
                 ownership_percent: f.pct ? Number(f.pct.replace(",", ".")) : null, role: f.role.trim() || null, is_pep: f.pep,
             }))
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
     return (
         <FormDialog title={editing ? "Ubah pemilik manfaat" : "Tambah pemilik manfaat"} saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <FormRow>
-                <FormField label="Nama lengkap"><Input {...CLAIM_INPUT} maxLength={200} value={f.name} onChange={(e) => set({ name: e.target.value })} /></FormField>
-                <FormField label="NIK / paspor"><Input {...CLAIM_INPUT} maxLength={40} value={f.id} onChange={(e) => set({ id: e.target.value })} /></FormField>
+                <Field.Root required invalid={!!errors.name}>
+                    <Field.Label {...FIELD_LABEL}>Nama lengkap <Field.RequiredIndicator /></Field.Label>
+                    <Input {...CLAIM_INPUT} placeholder="mis. Budi Santoso" maxLength={200} value={f.name}
+                        onChange={(e) => { set({ name: e.target.value }); if (errors.name) setErrors((p) => ({ ...p, name: undefined })) }} />
+                    {errors.name && <Field.ErrorText fontSize="14px">{errors.name}</Field.ErrorText>}
+                </Field.Root>
+                <FormField label="NIK / paspor"><Input {...CLAIM_INPUT} placeholder="mis. 3271xxxxxxxxxxxx" maxLength={40} value={f.id} onChange={(e) => set({ id: e.target.value })} /></FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Kepemilikan (%)" hint="Pemilik manfaat: ≥ 25% saham atau pengendali"><Input {...CLAIM_INPUT} inputMode="decimal" maxLength={6} value={f.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
+                <FormField label="Kepemilikan (%)" hint="Pemilik manfaat: ≥ 25% saham atau pengendali"><Input {...CLAIM_INPUT} placeholder="mis. 25" inputMode="decimal" maxLength={6} value={f.pct} onChange={(e) => set({ pct: e.target.value.replace(/[^\d.,]/g, "") })} /></FormField>
                 <FormField label="Jabatan / peran"><Input {...CLAIM_INPUT} maxLength={100} placeholder="Direktur Utama / pemegang saham" value={f.role} onChange={(e) => set({ role: e.target.value })} /></FormField>
             </FormRow>
-            <FormField label="Kewarganegaraan"><Input {...CLAIM_INPUT} maxLength={60} value={f.nat} onChange={(e) => set({ nat: e.target.value })} /></FormField>
+            <FormField label="Kewarganegaraan"><Input {...CLAIM_INPUT} placeholder="mis. Indonesia" maxLength={60} value={f.nat} onChange={(e) => set({ nat: e.target.value })} /></FormField>
             <Switch.Root checked={f.pep} onCheckedChange={(e) => set({ pep: e.checked })} colorPalette="red" size="sm">
                 <Switch.HiddenInput /><Switch.Control /><Switch.Label fontSize="14px">PEP</Switch.Label>
             </Switch.Root>
@@ -99,25 +102,22 @@ function OwnerDialog({ customerId, editing, onClose, onSaved }: { customerId: st
 /** "Kepatuhan APU-PPT": risk rating, PEP, DTTOT / PEP screening result and beneficial owners, with the EDD flag. */
 export function CompliancePanel({ customerId, isCompany }: { customerId: string; isCompany: boolean }) {
     const [data, setData] = useState<CustomerCompliance | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | "screening" | { owner: BeneficialOwner | null }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getCompliance(token, customerId).then(setData).catch((err) => setError(errorMessage(err, "Data kepatuhan belum bisa dimuat.")))
+        getCompliance(customerId).then(setData).catch((err) => setError(errorInfo(err, "Data kepatuhan belum bisa dimuat.")))
     }, [customerId])
     useEffect(() => { load() }, [load])
     const done = (d: CustomerCompliance) => { setDialog(null); setData(d) }
 
     async function removeOwner(o: BeneficialOwner) {
-        const token = getAccessToken()
-        if (!token || !(await confirm({ title: `Hapus ${o.full_name}?`, danger: true, confirmLabel: "Hapus" }))) return
-        try { setData(await deleteBeneficialOwner(token, customerId, o.owner_id)) } catch (err) { setError(errorMessage(err, "Gagal menghapus")) }
+        if (!(await confirm({ title: `Hapus pemilik manfaat ${o.full_name}?`, message: "Data pemilik manfaat ini dihapus dari kepatuhan nasabah ini.", danger: true, confirmLabel: "Hapus" }))) return
+        try { setData(await deleteBeneficialOwner(customerId, o.owner_id)) } catch (err) { setError(errorInfo(err, "Gagal menghapus")) }
     }
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="12px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     {data?.edd_required ? <LuShieldAlert size={16} color="#B91C1C" /> : <LuShieldCheck size={16} color="#0D1B3E" />}
@@ -126,7 +126,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
                 </Flex>
                 <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("screening")}><LuPencil size={12} /> Screening & profil risiko</Button>
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="60px" /> : (
                 <Flex flexDir="column" gap="10px">
                     <Flex gap="8px" flexWrap="wrap" fontSize="13px">
@@ -135,7 +135,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
                             : <Badge fontSize="13px" bg="#F1F5F9" color="#64748B">Profil risiko belum dinilai</Badge>}
                         <Badge fontSize="13px" bg={data.screening_status === "clear" ? "#DCFCE7" : data.screening_status === "not_screened" ? "#F1F5F9" : "#FEE2E2"}
                             color={data.screening_status === "clear" ? "#15803D" : data.screening_status === "not_screened" ? "#64748B" : "#B91C1C"}>
-                            {SCREENING_STATUS_LABELS[data.screening_status]}{data.screened_at ? ` · ${fmtDate(data.screened_at)}` : ""}
+                            {SCREENING_STATUS_LABELS[data.screening_status]}{data.screened_at ? ` · ${fmtDateID(data.screened_at)}` : ""}
                         </Badge>
                         {data.is_pep && <Badge fontSize="13px" bg="#FEE2E2" color="#B91C1C">PEP</Badge>}
                         {data.screening_stale && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">Screening lebih dari 12 bulan</Badge>}

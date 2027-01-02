@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 
 // page.tsx is a Client Component and can't export metadata, so it lives in this layout.
@@ -19,6 +20,9 @@ export const metadata: Metadata = {
   },
 };
 
-export default function LoginLayout({ children }: { children: ReactNode }) {
+// The login page reads stored tokens, so it gets the nonce-based CSP (proxy.ts), which needs
+// per-request rendering.
+export default async function LoginLayout({ children }: { children: ReactNode }) {
+  await connection();
   return <>{children}</>;
 }

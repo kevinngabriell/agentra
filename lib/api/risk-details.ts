@@ -115,16 +115,15 @@ export interface RiskDetailsPayload {
     members?: RiskMember[]
 }
 
-export async function getRiskDetails(token: string, policyId: string): Promise<PolicyRiskDetails> {
-    return apiFetch<PolicyRiskDetails>(apiPath`/policies/${policyId}/risk-details`, { token })
+export async function getRiskDetails(policyId: string): Promise<PolicyRiskDetails> {
+    return apiFetch<PolicyRiskDetails>(apiPath`/policies/${policyId}/risk-details`)
 }
 
 export async function saveRiskDetails(
-    token: string,
     policyId: string,
     data: RiskDetailsPayload,
 ): Promise<PolicyRiskDetails> {
-    return apiFetch<PolicyRiskDetails>(apiPath`/policies/${policyId}/risk-details`, { method: 'PUT', token, body: data })
+    return apiFetch<PolicyRiskDetails>(apiPath`/policies/${policyId}/risk-details`, { method: 'PUT', body: data })
 }
 
 // ── Cargo open cover declarations ────────────────────────────────────────────
@@ -152,27 +151,25 @@ export interface CargoDeclarations {
 
 export type CargoDeclarationPayload = Partial<Omit<CargoDeclaration, 'declaration_id' | 'created_at'>>
 
-export async function getDeclarations(token: string, policyId: string): Promise<CargoDeclarations> {
-    return apiFetch<CargoDeclarations>(apiPath`/policies/${policyId}/declarations`, { token })
+export async function getDeclarations(policyId: string): Promise<CargoDeclarations> {
+    return apiFetch<CargoDeclarations>(apiPath`/policies/${policyId}/declarations`)
 }
 
 export async function addDeclaration(
-    token: string,
     policyId: string,
     data: CargoDeclarationPayload,
 ): Promise<{ declaration_id: string }> {
-    return apiFetch<{ declaration_id: string }>(apiPath`/policies/${policyId}/declarations`, { method: 'POST', token, body: data })
+    return apiFetch<{ declaration_id: string }>(apiPath`/policies/${policyId}/declarations`, { method: 'POST', body: data })
 }
 
 export async function updateDeclaration(
-    token: string,
     policyId: string,
     declarationId: string,
     data: CargoDeclarationPayload,
 ): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/declarations/${declarationId}`, { method: 'PUT', token, body: data })
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/declarations/${declarationId}`, { method: 'PUT', body: data })
 }
 
-export async function deleteDeclaration(token: string, policyId: string, declarationId: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/policies/${policyId}/declarations/${declarationId}`, { method: 'DELETE', token })
+export async function deleteDeclaration(policyId: string, declarationId: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/policies/${policyId}/declarations/${declarationId}`, { method: 'DELETE' })
 }

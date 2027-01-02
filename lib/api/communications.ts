@@ -103,22 +103,22 @@ export interface BroadcastRecord {
     created_at: string
 }
 
-export async function getMessageTemplates(token: string, type?: MessageTemplateType): Promise<{ data: MessageTemplate[]; placeholders: string[] }> {
+export async function getMessageTemplates(type?: MessageTemplateType): Promise<{ data: MessageTemplate[]; placeholders: string[] }> {
     const qs = new URLSearchParams()
     if (type) qs.set('type', type)
-    return apiFetch(withQuery('/communications/templates', qs), { token })
+    return apiFetch(withQuery('/communications/templates', qs))
 }
 
-export async function createMessageTemplate(token: string, data: MessageTemplateInput): Promise<MessageTemplate> {
-    return apiFetch<MessageTemplate>('/communications/templates', { method: 'POST', token, body: data })
+export async function createMessageTemplate(data: MessageTemplateInput): Promise<MessageTemplate> {
+    return apiFetch<MessageTemplate>('/communications/templates', { method: 'POST', body: data })
 }
 
-export async function updateMessageTemplate(token: string, id: string, data: MessageTemplateInput): Promise<MessageTemplate> {
-    return apiFetch<MessageTemplate>(apiPath`/communications/templates/${id}`, { method: 'PUT', token, body: data })
+export async function updateMessageTemplate(id: string, data: MessageTemplateInput): Promise<MessageTemplate> {
+    return apiFetch<MessageTemplate>(apiPath`/communications/templates/${id}`, { method: 'PUT', body: data })
 }
 
-export async function deleteMessageTemplate(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/communications/templates/${id}`, { method: 'DELETE', token })
+export async function deleteMessageTemplate(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/communications/templates/${id}`, { method: 'DELETE' })
 }
 
 export interface MessageDraft {
@@ -130,32 +130,33 @@ export interface MessageDraft {
     message_type?: MessageType
 }
 
-export async function previewMessage(token: string, data: MessageDraft): Promise<{ message: string; message_type: MessageType; has_whatsapp: boolean }> {
-    return apiFetch('/communications/preview', { method: 'POST', token, body: data })
+export async function previewMessage(data: MessageDraft): Promise<{ message: string; message_type: MessageType; has_whatsapp: boolean }> {
+    return apiFetch('/communications/preview', { method: 'POST', body: data })
 }
 
-export async function sendMessage(token: string, data: MessageDraft): Promise<{ message: string; log_id: string }> {
-    return apiFetch('/communications/send', { method: 'POST', token, body: data, errorMessage: 'Gagal mengirim WhatsApp' })
+export async function sendMessage(data: MessageDraft): Promise<{ message: string; log_id: string }> {
+    return apiFetch('/communications/send', { method: 'POST', body: data, errorMessage: 'Gagal mengirim WhatsApp' })
 }
 
-export async function getMessageLog(token: string, params: MessageLogParams = {}): Promise<MessageLogResponse> {
+export async function getMessageLog(params: MessageLogParams = {}): Promise<MessageLogResponse> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
-    return apiFetch<MessageLogResponse>(withQuery('/communications/log', qs), { token })
+    return apiFetch<MessageLogResponse>(withQuery('/communications/log', qs))
 }
 
-export async function previewBroadcast(token: string, filters: BroadcastFilters): Promise<BroadcastPreview> {
-    return apiFetch<BroadcastPreview>('/communications/broadcast/preview', { method: 'POST', token, body: { filters } })
+export async function previewBroadcast(filters: BroadcastFilters): Promise<BroadcastPreview> {
+    return apiFetch<BroadcastPreview>('/communications/broadcast/preview', { method: 'POST', body: { filters } })
 }
 
 export async function sendBroadcast(
-    token: string,
     data: { name: string; filters: BroadcastFilters; template_id?: string; body?: string },
-): Promise<{ broadcast_id: string; recipients: number; sent: number; failed: number }> {
-    return apiFetch('/communications/broadcast', { method: 'POST', token, body: data })
+    /** Same key on a retry = the API returns the broadcast already queued instead of queueing it again. */
+    idempotencyKey: string,
+): Promise<{ broadcast_id: string; recipients: number; status: string }> {
+    return apiFetch('/communications/broadcast', { method: 'POST', body: data, headers: { 'Idempotency-Key': idempotencyKey } })
 }
 
-export async function getBroadcasts(token: string): Promise<BroadcastRecord[]> {
-    const res = await apiFetch<{ data: BroadcastRecord[] }>('/communications/broadcasts', { token })
+export async function getBroadcasts(): Promise<BroadcastRecord[]> {
+    const res = await apiFetch<{ data: BroadcastRecord[] }>('/communications/broadcasts')
     return res.data
 }

@@ -1,21 +1,22 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Box, Button, Dialog, Flex, Input, Spinner, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Portal, Progress, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
-import { getCustomers, getCustomerPolicies, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { getCustomers, getCustomerDetail, getCustomerPolicies, updateCustomer, type ApiCustomer, type ApiCustomerPolicy } from "@/lib/api/customers"
 import {
-    DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, uploadDocument,
+    DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_TYPE_LABELS, KYC_DOCUMENT_TYPES, uploadDocument,
     type ApiDocument, type ApiDocumentType,
 } from "@/lib/api/documents"
-import { fmtFileSize } from "@/lib/format"
+import { fmtFileSize, maskId, fmtMonthYearID } from "@/lib/format"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
+import { PdpConsentBox } from "./PdpConsentBox"
 
 const LABEL = { fontSize: "13px", color: "#5D6D7E", fontWeight: "medium" } as const
-const ACCEPTED_TYPES = DOCUMENT_ACCEPT.split(",")
 const TYPE_OPTIONS = (Object.entries(DOCUMENT_TYPE_LABELS) as [ApiDocumentType, string][]).map(([value, label]) => ({ value, label }))
 
 export interface UploadDocumentDialogProps {
@@ -28,6 +29,10 @@ export interface UploadDocumentDialogProps {
     policy?: { id: string; number: string }
     /** Fixed claim — the API takes the policy and customer from it. `requirement` is the checklist item being filled. */
     claim?: { id: string; number: string; requirement?: { key: string; label: string } }
+    /** Customer id when the picker is hidden (claim or policy context), so KYC consent can still be checked. */
+    customerId?: string
+    /** Called after the PDP consent was recorded from this dialog, so the caller can refresh its customer data. */
+    onConsentRecorded?: () => void
     defaultType?: ApiDocumentType
 }
 
@@ -37,7 +42,7 @@ export function UploadDocumentDialog(props: UploadDocumentDialogProps) {
     return <UploadDocumentForm {...props} />
 }
 
-function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defaultType }: UploadDocumentDialogProps) {
+function UploadDocumentForm({ onClose, onUploaded, onConsentRecorded, customer, customerId, policy, claim, defaultType }: UploadDocumentDialogProps) {
     const [file, setFile]                 = useState<File | null>(null)
     const [dragging, setDragging]         = useState(false)
     const [documentType, setDocumentType] = useState<ApiDocumentType>(defaultType ?? (claim ? "claim" : policy ? "policy" : "other"))
@@ -47,31 +52,57 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
     const [year, setYear]                 = useState("")
     const [notes, setNotes]               = useState("")
     const [saving, setSaving]             = useState(false)
-    const [error, setError]               = useState<string | null>(null)
+    const [progress, setProgress]         = useState(0)
+    const [error, setError]               = useState<FormError | null>(null)
+    const [errors, setErrors]             = useState<Record<string, string | undefined>>({})
     const inputRef = useRef<HTMLInputElement>(null)
+
+    // Persetujuan PDP: hanya relevan untuk dokumen KYC, dan dicek terhadap nasabah yang sudah diketahui.
+    const consentCustomerId = customer?.id ?? pickedCustomer?.id ?? customerId ?? null
+    const [consent, setConsent] = useState<{ customerId: string; recordedAt: string | null } | null>(null)
+    const [consentChecked, setConsentChecked] = useState(false)
+    useEffect(() => {
+        if (!consentCustomerId) return
+        let cancelled = false
+        getCustomerDetail(consentCustomerId)
+            .then((d) => { if (!cancelled) setConsent({ customerId: consentCustomerId, recordedAt: d.pdp_consent_at ?? null }) })
+            .catch(() => { /* Tidak dicek di sini; API tetap menolak unggahan tanpa persetujuan. */ })
+        return () => { cancelled = true }
+    }, [consentCustomerId])
+    const consentPending = !!consentCustomerId && consent?.customerId === consentCustomerId && !consent.recordedAt
+    const needsConsent = consentPending && KYC_DOCUMENT_TYPES.includes(documentType)
 
     function pickFile(f: File | undefined) {
         if (!f) return
-        if (!ACCEPTED_TYPES.includes(f.type)) { setError("Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG."); return }
-        if (f.size > DOCUMENT_MAX_BYTES) { setError("File terlalu besar. Maksimal 10MB."); return }
-        setError(null)
+        if (f.size > DOCUMENT_MAX_BYTES) { setErrors((p) => ({ ...p, file: "File terlalu besar. Maksimal 10MB." })); return }
+        setErrors((p) => ({ ...p, file: undefined }))
         setFile(f)
     }
 
     async function handleSubmit() {
-        if (!file) { setError("Pilih file yang akan diunggah."); return }
-        if (!policy && !claim && !pickedCustomer) { setError("Pilih nasabah pemilik dokumen."); return }
+        const next: Record<string, string | undefined> = {}
+        if (!file) next.file = "Pilih file yang akan diunggah."
+        if (!policy && !claim && !pickedCustomer) next.customer = "Pilih nasabah pemilik dokumen."
         const yearNum = year ? Number(year) : undefined
         if (yearNum !== undefined && (!Number.isInteger(yearNum) || yearNum < 1990 || yearNum > new Date().getFullYear() + 5)) {
-            setError("Tahun tidak valid."); return
+            next.year = "Tahun tidak valid."
         }
-        const token = getAccessToken()
-        if (!token) return
+        if (needsConsent && !consentChecked) next.pdp = "Centang persetujuan PDP nasabah sebelum mengunggah dokumen KYC."
+        if (!file || Object.keys(next).length) { setErrors(next); return }
+        setErrors({})
         setSaving(true)
+        setProgress(0)
         setError(null)
         try {
-            const doc = await uploadDocument(token, {
+            // Persetujuan dicatat dulu (sekali per nasabah), baru file diunggah; API menolak KYC tanpa persetujuan.
+            if (needsConsent && consentCustomerId) {
+                await updateCustomer(consentCustomerId, { pdp_consent: true })
+                setConsent({ customerId: consentCustomerId, recordedAt: new Date().toISOString() })
+                onConsentRecorded?.()
+            }
+            const doc = await uploadDocument({
                 file,
+                onProgress: setProgress,
                 document_type: documentType,
                 claim_id: claim?.id,
                 claim_requirement: claim?.requirement?.key,
@@ -84,9 +115,10 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
             onUploaded(doc)
             onClose()
         } catch (err) {
-            setError(errorMessage(err, "Gagal mengunggah dokumen"))
+            setError(errorInfo(err, "Gagal mengunggah dokumen"))
         } finally {
             setSaving(false)
+            setProgress(0)
         }
     }
 
@@ -94,6 +126,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
 
     return (
         <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="480px" w="92vw" shadow="xl">
@@ -112,9 +145,10 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                             {/* File */}
                             <input ref={inputRef} type="file" accept={DOCUMENT_ACCEPT} hidden
                                 onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = "" }} />
+                            <Field.Root invalid={!!errors.file} w="100%">
                             {file ? (
-                                <Flex align="center" gap="10px" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
-                                    <Box color="#0D1B3E" flexShrink={0}>{file.type === "application/pdf" ? <LuFileText size={20} /> : <LuImage size={20} />}</Box>
+                                <Flex align="center" gap="10px" w="100%" px="12px" py="10px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
+                                    <Box color="#0D1B3E" flexShrink={0}>{file.type.startsWith("image/") ? <LuImage size={20} /> : <LuFileText size={20} />}</Box>
                                     <Flex flexDir="column" minW="0" flex="1">
                                         <Text color="#1C2833" fontSize="14px" fontWeight="medium" truncate>{file.name}</Text>
                                         <Text color="#64748B" fontSize="13px">{fmtFileSize(file.size)}</Text>
@@ -125,7 +159,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 </Flex>
                             ) : (
                                 <Flex
-                                    as="button" flexDir="column" align="center" gap="6px" py="22px" px="16px"
+                                    as="button" flexDir="column" align="center" gap="6px" w="100%" py="22px" px="16px"
                                     border="2px dashed" borderColor={dragging ? "#3B82F6" : "#CBD5E1"} borderRadius="10px"
                                     bg={dragging ? "#EFF6FF" : "#F8FAFC"} cursor="pointer" textAlign="center"
                                     _hover={{ borderColor: "#3B82F6" }}
@@ -136,9 +170,11 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                 >
                                     <Box color="#0D1B3E"><LuUpload size={22} /></Box>
                                     <Text color="#1C2833" fontSize="14px" fontWeight="semibold">Klik atau seret file ke sini</Text>
-                                    <Text color="#64748B" fontSize="13px">PDF, JPG, atau PNG · Maks. 10MB</Text>
+                                    <Text color="#64748B" fontSize="13px">Semua jenis file · Maks. 10MB</Text>
                                 </Flex>
                             )}
+                            {errors.file && <Field.ErrorText fontSize="13px">{errors.file}</Field.ErrorText>}
+                            </Field.Root>
 
                             <Flex flexDir="column" gap="4px">
                                 <Text {...LABEL}>Jenis Dokumen <Text as="span" color="#DC2626">*</Text></Text>
@@ -146,11 +182,22 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     options={TYPE_OPTIONS} ariaLabel="Jenis dokumen" />
                             </Flex>
 
-                            {!policy && !customer && !claim && (
+                            {needsConsent && (
                                 <Flex flexDir="column" gap="4px">
-                                    <Text {...LABEL}>Nasabah <Text as="span" color="#DC2626">*</Text></Text>
-                                    <CustomerPicker value={pickedCustomer} onChange={(c) => { setPickedCustomer(c); setPolicyId("") }} disabled={saving} />
+                                    <PdpConsentBox checked={consentChecked}
+                                        onChange={(v) => { setConsentChecked(v); if (errors.pdp) setErrors((p) => ({ ...p, pdp: undefined })) }} />
+                                    {errors.pdp && <Field.ErrorText fontSize="13px">{errors.pdp}</Field.ErrorText>}
                                 </Flex>
+                            )}
+
+                            {!policy && !customer && !claim && (
+                                <Field.Root required invalid={!!errors.customer} gap="4px">
+                                    <Text {...LABEL}>Nasabah <Text as="span" color="#DC2626">*</Text></Text>
+                                    <CustomerPicker value={pickedCustomer}
+                                        onChange={(c) => { setPickedCustomer(c); setPolicyId(""); if (errors.customer) setErrors((p) => ({ ...p, customer: undefined })) }}
+                                        disabled={saving} />
+                                    {errors.customer && <Field.ErrorText fontSize="13px">{errors.customer}</Field.ErrorText>}
+                                </Field.Root>
                             )}
 
                             {!policy && !claim && pickedCustomer && (
@@ -166,12 +213,13 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder={claim?.requirement?.label ?? "Contoh: KTP Direktur"}
                                         maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
                                 </Flex>
-                                <Flex flexDir="column" gap="4px" flex="1">
+                                <Field.Root flex="1" invalid={!!errors.year} gap="4px">
                                     <Text {...LABEL}>Tahun</Text>
                                     <Input fontSize="14px" borderColor="#E2E8F0" borderRadius="8px" placeholder="Otomatis"
                                         inputMode="numeric" maxLength={4} value={year}
-                                        onChange={(e) => setYear(e.target.value.replace(/\D/g, ""))} />
-                                </Flex>
+                                        onChange={(e) => { setYear(e.target.value.replace(/\D/g, "")); if (errors.year) setErrors((p) => ({ ...p, year: undefined })) }} />
+                                    {errors.year && <Field.ErrorText fontSize="13px">{errors.year}</Field.ErrorText>}
+                                </Field.Root>
                             </Flex>
 
                             <Flex flexDir="column" gap="4px">
@@ -180,7 +228,18 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                                     value={notes} onChange={(e) => setNotes(e.target.value)} />
                             </Flex>
 
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {saving && (
+                                <Progress.Root value={progress} max={100} size="sm" w="100%" aria-label="Progres unggah">
+                                    <Flex justify="space-between" align="center" mb="6px">
+                                        <Text color="#64748B" fontSize="13px">Mengunggah file</Text>
+                                        <Text color="#1C2833" fontSize="13px" fontWeight="medium">{progress}%</Text>
+                                    </Flex>
+                                    <Progress.Track borderRadius="full" bg="#E2E8F0">
+                                        <Progress.Range bg="#0D1B3E" />
+                                    </Progress.Track>
+                                </Progress.Root>
+                            )}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -195,6 +254,7 @@ function UploadDocumentForm({ onClose, onUploaded, customer, policy, claim, defa
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }
@@ -211,11 +271,9 @@ export function CustomerPicker({ value, onChange, disabled }: {
     useEffect(() => {
         const q = query.trim()
         if (q.length < 2) return
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
         const t = setTimeout(() => {
-            getCustomers(token, { params: q, limit: 10, signal: controller.signal })
+            getCustomers({ params: q, limit: 10, signal: controller.signal })
                 .then((res) => setResults({ q, customers: res.data ?? [] }))
                 .catch(() => { if (!controller.signal.aborted) setResults({ q, customers: [] }) })
         }, 300)
@@ -251,7 +309,7 @@ export function CustomerPicker({ value, onChange, disabled }: {
                             <Text color="#1C2833" fontSize="14px">{c.display_name}</Text>
                             <Text color="#64748B" fontSize="13px">
                                 {c.customer_type === "company" ? "Perusahaan" : "Perorangan"}
-                                {c.nik ? ` · ${c.nik}` : c.npwp_company ? ` · ${c.npwp_company}` : ""}
+                                {c.nik ? ` · ${maskId(c.nik)}` : c.npwp_company ? ` · ${maskId(c.npwp_company)}` : ""}
                             </Text>
                         </Box>
                     ))}
@@ -270,10 +328,8 @@ function PolicyPicker({ customerId, value, onChange, disabled }: {
     const [loaded, setLoaded] = useState<{ customerId: string; policies: ApiCustomerPolicy[] } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getCustomerPolicies(token, customerId, { limit: 15 })
+        getCustomerPolicies(customerId, { limit: 15 })
             .then((res) => { if (!cancelled) setLoaded({ customerId, policies: res.data ?? [] }) })
             .catch(() => { if (!cancelled) setLoaded({ customerId, policies: [] }) })
         return () => { cancelled = true }
@@ -284,7 +340,7 @@ function PolicyPicker({ customerId, value, onChange, disabled }: {
         { value: "", label: "Tanpa polis (dokumen nasabah)" },
         ...(loaded?.policies ?? []).map((p) => ({
             value: p.policy_id,
-            label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · s/d ${new Date(p.coverage_end).toLocaleDateString("id-ID", { month: "short", year: "numeric" })}`,
+            label: `${p.policy_number}${p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""} · s/d ${fmtMonthYearID(p.coverage_end)}`,
         })),
     ]
 

@@ -1,15 +1,17 @@
 "use client"
 
+import { CardTable } from "@/components/ui/card-table"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
+import { PageSkeleton } from "@/components/layout"
+import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
 import {
     LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuFileText,
     LuFolderOpen, LuSearch, LuUpload, LuUser, LuX,
 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import {
     DOCUMENT_TYPE_LABELS, archiveExpiredDocuments, getDocumentSummary, getDocuments, getKycList,
@@ -84,13 +86,14 @@ function StatCard({ icon, label, value, tone, action }: {
     icon: React.ReactNode; label: string; value: number | null; tone: { bg: string; color: string }; action?: React.ReactNode
 }) {
     return (
-        <Flex flex="1" minW="200px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="center">
+        <Flex minW={0} bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="flex-start">
             <Box p="10px" borderRadius="10px" bg={tone.bg} color={tone.color}>{icon}</Box>
             <Flex flexDir="column" flex="1" minW="0">
                 <Text color="#64748B" fontSize="13px">{label}</Text>
                 {value === null ? <Skeleton h="24px" w="40px" mt="2px" /> : <Text color="#1C2833" fontSize="20px" fontWeight="bold" lineHeight="1.2">{value}</Text>}
+                {/* Under the number, not beside it: a narrow card has no room for both. */}
+                {action && <Box mt="6px">{action}</Box>}
             </Flex>
-            {action}
         </Flex>
     )
 }
@@ -110,19 +113,17 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
     const search = useDebounced(query.trim())
 
     const queryKey = [search, type, insurerId, year, status, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; total: number; error: { message: string; requestId?: string } | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [search, type, insurerId, year, status, page, reloadKey].join("|")
         const controller = new AbortController()
-        getDocuments(token, {
+        getDocuments({
             params: search, document_type: type as ApiDocumentType | "", insurer_id: insurerId || undefined,
             year: year ? Number(year) : "", status, page, limit: PAGE_SIZE, signal: controller.signal,
         })
             .then((res) => setResult({ key, docs: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, docs: [], total: 0, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, docs: [], total: 0, error: errorInfo(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [search, type, insurerId, year, status, page, reloadKey])
 
@@ -161,7 +162,7 @@ function DocumentsTab({ summary, insurers, reloadKey, onChanged }: {
                 </Button>
             </Flex>
 
-            {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" p="20px">
@@ -201,16 +202,14 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
     const search = useDebounced(query.trim())
 
     const queryKey = [filter, search, page, reloadKey].join("|")
-    const [result, setResult] = useState<{ key: string; rows: ApiCustomerKyc[]; total: number; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; rows: ApiCustomerKyc[]; total: number; error: { message: string; requestId?: string } | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = [filter, search, page, reloadKey].join("|")
         const controller = new AbortController()
-        getKycList(token, { kyc: filter, params: search, page, limit: PAGE_SIZE, signal: controller.signal })
+        getKycList({ kyc: filter, params: search, page, limit: PAGE_SIZE, signal: controller.signal })
             .then((res) => setResult({ key, rows: res.data ?? [], total: res.pagination?.total ?? 0, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, rows: [], total: 0, error: errorMessage(err, "Gagal memuat status KYC") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setResult({ key, rows: [], total: 0, error: errorInfo(err, "Gagal memuat status KYC") }) })
         return () => controller.abort()
     }, [filter, search, page, reloadKey])
 
@@ -241,7 +240,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                 </Text>
             </Box>
 
-            {error && <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="20px" py="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" p="20px">
@@ -260,7 +259,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
 
             {!error && !loading && rows.length > 0 && (
                 <>
-                    <Table.ScrollArea>
+                    <CardTable below={900}>
                         <Table.Root size="sm">
                             <Table.Header>
                                 <Table.Row bg="#F8FAFC">
@@ -276,7 +275,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                             <Text color="#1C2833" fontSize="14px" fontWeight="medium">{r.display_name}</Text>
                                             <Text color="#64748B" fontSize="13px">{r.customer_type === "company" ? "Perusahaan" : "Perorangan"}</Text>
                                         </Table.Cell>
-                                        <Table.Cell px="16px" py="10px">
+                                        <Table.Cell data-label="DOKUMEN KYC" px="16px" py="10px">
                                             <Flex gap="6px" flexWrap="wrap">
                                                 {r.required.map((t) => {
                                                     const ok = r.present.includes(t)
@@ -289,7 +288,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                                 })}
                                             </Flex>
                                         </Table.Cell>
-                                        <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                        <Table.Cell data-label="STATUS" px="16px" py="10px" whiteSpace="nowrap">
                                             <Text fontSize="13px" fontWeight="semibold" color={r.complete ? "#16A34A" : "#B45309"}>
                                                 {r.complete ? "Lengkap" : `Kurang ${r.missing.length}`}
                                             </Text>
@@ -310,7 +309,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                 ))}
                             </Table.Body>
                         </Table.Root>
-                    </Table.ScrollArea>
+                    </CardTable>
                     <Pager page={page} total={total} onPage={setPage} />
                 </>
             )}
@@ -336,15 +335,14 @@ export default function Documents() {
     const [summary, setSummary]   = useState<DocumentSummary | null>(null)
     const [insurers, setInsurers] = useState<ApiInsurer[]>([])
     const [archiving, setArchiving] = useState(false)
-    const [notice, setNotice]     = useState<{ ok: boolean; text: string } | null>(null)
+    const { confirm, dialog: confirmDialog } = useConfirm()
+    const [notice, setNotice]     = useState<{ ok: boolean; text: string; requestId?: string } | null>(null)
 
     useEffect(() => {
         let active = true
         async function check() {
-            const token = getAccessToken()
-            if (!token) { router.replace("/login"); return }
             if (active) setChecked(true)
-            const list = await getInsurers(token).catch(() => [])
+            const list = await getInsurers().catch(() => [])
             if (active) setInsurers(list)
         }
         check()
@@ -352,52 +350,47 @@ export default function Documents() {
     }, [router])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getDocumentSummary(token)
+        getDocumentSummary()
             .then((s) => { if (!cancelled) setSummary(s) })
-            .catch((err: unknown) => { if (!cancelled) setNotice({ ok: false, text: errorMessage(err, "Data ringkasan dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!cancelled) { const info = errorInfo(err, "Data ringkasan dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi."); setNotice({ ok: false, text: info.message, requestId: info.requestId }) } })
         return () => { cancelled = true }
     }, [reloadKey])
 
     const refresh = () => setReload((k) => k + 1)
 
     async function handleArchiveExpired() {
-        const token = getAccessToken()
-        if (!token) return
+        const n = summary?.expired_policy_active
+        if (!(await confirm({ title: "Arsipkan dokumen polis yang sudah berakhir?", message: `${n ?? "Semua"} dokumen dari polis yang sudah berakhir akan dipindahkan ke arsip.`, confirmLabel: "Arsipkan" }))) return
         setArchiving(true)
         setNotice(null)
         try {
-            const { archived } = await archiveExpiredDocuments(token)
+            const { archived } = await archiveExpiredDocuments()
             setNotice({ ok: true, text: `${archived} dokumen dari polis yang sudah berakhir dipindahkan ke arsip.` })
             refresh()
         } catch (err) {
-            setNotice({ ok: false, text: errorMessage(err, "Gagal mengarsipkan dokumen") })
+            const info = errorInfo(err, "Gagal mengarsipkan dokumen")
+            setNotice({ ok: false, text: info.message, requestId: info.requestId })
         } finally {
             setArchiving(false)
         }
     }
 
-    if (!checked) return null
+    if (!checked) return <PageSkeleton />
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+        <Box bg="#F4F6F9">
+            {confirmDialog}
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Documents" />
-                </Box>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex gap="4px" flexDir="column">
                         <Text color="#1C2833" fontSize="22px" fontWeight="bold">Dokumen</Text>
-                        <Text color="#5D6D7E" fontSize="15px">Polis, endorsemen, SPPA, dokumen KYC, foto survei, dan dokumen klaim nasabah</Text>
+                        <Text color="#5D6D7E" fontSize="15px">Polis, endosemen, SPPA, dokumen KYC, foto survei, dan dokumen klaim nasabah</Text>
                     </Flex>
 
-                    <Flex gap="12px" flexWrap="wrap">
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="12px">
                         <StatCard icon={<LuFileText size={18} />} label="Dokumen Aktif" value={summary?.active ?? null} tone={{ bg: "#EFF6FF", color: "#1D4ED8" }} />
                         <StatCard icon={<LuArchive size={18} />} label="Diarsipkan" value={summary?.archived ?? null} tone={{ bg: "#F1F5F9", color: "#64748B" }} />
                         <StatCard icon={<LuCircleAlert size={18} />} label="KYC Belum Lengkap" value={summary?.kyc_incomplete ?? null}
@@ -413,18 +406,26 @@ export default function Documents() {
                                     Arsipkan
                                 </Button>
                             )} />
-                    </Flex>
+                    </Grid>
 
-                    {notice && (
+                    {notice && !notice.ok && (
+                        <Flex align="flex-start" gap="8px">
+                            <Box flex="1" minW={0}>
+                                <ErrorAlert status="error" message={notice.text} requestId={notice.requestId} />
+                            </Box>
+                            <IconButton size="xs" variant="ghost" aria-label="Tutup" color="#64748B" mt="8px" onClick={() => setNotice(null)}><LuX size={14} /></IconButton>
+                        </Flex>
+                    )}
+                    {notice && notice.ok && (
                         <Flex px="14px" py="10px" borderRadius="8px" border="1px solid" justify="space-between" align="center"
-                            bg={notice.ok ? "#F0FDF4" : "#FEF2F2"} borderColor={notice.ok ? "#BBF7D0" : "#FECACA"}>
-                            <Text fontSize="14px" color={notice.ok ? "#16A34A" : "#DC2626"}>{notice.text}</Text>
+                            bg="#F0FDF4" borderColor="#BBF7D0">
+                            <Text fontSize="14px" color="#16A34A">{notice.text}</Text>
                             <IconButton size="xs" variant="ghost" aria-label="Tutup" color="#64748B" onClick={() => setNotice(null)}><LuX size={14} /></IconButton>
                         </Flex>
                     )}
 
                     <Tabs.Root value={tab} onValueChange={(d) => setTab(d.value as "documents" | "kyc")} variant="plain">
-                        <Tabs.List bg="#EDEDF0" borderRadius="10px" p="4px" gap="2px" w="max-content" mb="16px">
+                        <Tabs.List bg="#EDEDF0" borderRadius="10px" p="4px" gap="2px" w="max-content" maxW="100%" overflowX="auto" mb="16px">
                             {([["documents", "Semua Dokumen"], ["kyc", "KYC Nasabah"]] as const).map(([v, label]) => (
                                 <Tabs.Trigger key={v} value={v} px="18px" py="8px" borderRadius="8px" fontSize="15px" fontWeight="medium" color="#64748B"
                                     _selected={{ bg: "white", color: "#0F172A", fontWeight: "bold", shadow: "sm" }}>
@@ -442,7 +443,6 @@ export default function Documents() {
                 </Flex>
             </Box>
 
-            <MobileBottomNav />
         </Box>
     )
 }

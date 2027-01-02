@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { SearchSelect } from "@/components/ui/search-select"
-import { getAccessToken } from "@/lib/auth/session"
 import { getActiveSubAgents, getSubAgent, type ApiSubAgent } from "@/lib/api/sub-agents"
 
 export const NO_SUB_AGENT_LABEL = "Langsung (tanpa sub-agen)"
@@ -25,10 +24,8 @@ export function SubAgentSelect({ value, onChange, disabled, ariaLabel = "Sub-age
     const [current, setCurrent] = useState<ApiSubAgent | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getActiveSubAgents(token)
+        getActiveSubAgents()
             .then((list) => { if (!cancelled) setAgents(list) })
             .catch(() => { if (!cancelled) setAgents([]) })
         return () => { cancelled = true }
@@ -36,10 +33,9 @@ export function SubAgentSelect({ value, onChange, disabled, ariaLabel = "Sub-age
 
     const missing = !!value && agents !== null && !agents.some((a) => a.sub_agent_id === value)
     useEffect(() => {
-        const token = getAccessToken()
-        if (!missing || !token) return
+        if (!missing) return
         let cancelled = false
-        getSubAgent(token, value)
+        getSubAgent(value)
             .then((a) => { if (!cancelled) setCurrent(a) })
             .catch(() => { /* deleted or foreign id: the value simply shows no label */ })
         return () => { cancelled = true }

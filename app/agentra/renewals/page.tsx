@@ -1,20 +1,21 @@
 "use client"
 
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, NativeSelect, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
+import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuSearch, LuList, LuCalendarDays, LuChevronDown, LuChevronUp, LuBell, LuClock, LuCircleCheck, LuRefreshCw } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRenewals, getRenewalStats, sendRenewalWhatsapp, type ApiRenewal, type RenewalFilters, type RenewalStatsResponse } from "@/lib/api/renewals"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { getActiveSubAgents, type ApiSubAgent } from "@/lib/api/sub-agents"
 import { renewPolicy } from "@/lib/api/policies"
 import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkflowDialog } from "@/components/renewals"
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
-import { errorMessage, errorStatus } from "@/lib/api/client"
-import { getInitials, localISODate, localMonth, shiftMonth } from "@/lib/format"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import { ErrorAlert } from "@/components/ui/error-alert"
+import { SearchSelect } from "@/components/ui/search-select"
+import { getInitials, localISODate, localMonth, shiftMonth, fmtIDRCompact, fmtDateID } from "@/lib/format"
 import { MonthPickerButton } from "@/components/ui/month-picker"
 import { useProductOptions } from "@/lib/hooks/useProductOptions"
 
@@ -30,10 +31,6 @@ const avatarColors = ["#F97316", "#0369A1", "#047857", "#7C3AED", "#BE123C", "#1
 function getAvatarColor(name: string | null | undefined) {
   const hash = (name ?? "").split("").reduce((a, c) => a + c.charCodeAt(0), 0)
   return avatarColors[hash % avatarColors.length]
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 const PRODUCT_LABELS: Record<string, string> = {
@@ -71,20 +68,20 @@ export default function Renewals() {
   const [query, setQuery]   = useState("")
   const [open, setOpen]     = useState<Record<string, boolean>>({ urgent: true, followup: true, done: false })
   // Tagged with the month + filters it answers, so switching quickly can't show stale data.
-  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ month: string; renewals: ApiRenewal[]; stats: RenewalStatsResponse | null; error: { message: string; requestId?: string } | null; total?: number } | null>(null)
 
   // Send WhatsApp (RN-003) dialog state
   const [waTarget, setWaTarget]   = useState<ApiRenewal | null>(null)
   const [waMessage, setWaMessage] = useState("")
   const [waSending, setWaSending] = useState(false)
-  const [waError, setWaError]     = useState<string | null>(null)
+  const [waError, setWaError]     = useState<{ message: string; requestId?: string } | null>(null)
   const [waSuccess, setWaSuccess] = useState<string | null>(null)
 
   // Renew policy (6.12) dialog state
   const [renewTarget, setRenewTarget] = useState<ApiRenewal | null>(null)
   const [renewForm, setRenewForm]     = useState({ policy_number: "", coverage_start: "", coverage_end: "" })
   const [renewSaving, setRenewSaving] = useState(false)
-  const [renewError, setRenewError]   = useState<string | null>(null)
+  const [renewError, setRenewError]   = useState<{ message: string; requestId?: string } | null>(null)
 
   // Renewal quote workflow dialog
   const [workflowId, setWorkflowId] = useState<string | null>(null)
@@ -113,12 +110,11 @@ export default function Renewals() {
   }
 
   async function handleSendWhatsapp() {
-    const token = getAccessToken()
-    if (!token || !waTarget) return
+    if (!waTarget) return
     setWaSending(true)
     setWaError(null)
     try {
-      await sendRenewalWhatsapp(token, waTarget.policy_id, waMessage.trim() || undefined)
+      await sendRenewalWhatsapp(waTarget.policy_id, waMessage.trim() || undefined)
       setWaSuccess("Pesan WhatsApp berhasil dikirim.")
       setResult((prev) => prev && {
         ...prev,
@@ -127,7 +123,7 @@ export default function Renewals() {
           : r),
       })
     } catch (err: unknown) {
-      setWaError(errorMessage(err, "Gagal mengirim pesan WhatsApp"))
+      setWaError(errorInfo(err, "Gagal mengirim pesan WhatsApp"))
     } finally {
       setWaSending(false)
     }
@@ -140,20 +136,19 @@ export default function Renewals() {
   }
 
   async function handleRenew() {
-    const token = getAccessToken()
-    if (!token || !renewTarget) return
+    if (!renewTarget) return
     if (!renewForm.policy_number.trim()) {
-      setRenewError("Nomor polis baru wajib diisi")
+      setRenewError({ message: "Nomor polis baru wajib diisi" })
       return
     }
     if (renewForm.coverage_start && renewForm.coverage_end && renewForm.coverage_end <= renewForm.coverage_start) {
-      setRenewError("Akhir periode harus setelah tanggal mulai")
+      setRenewError({ message: "Akhir periode harus setelah tanggal mulai" })
       return
     }
     setRenewSaving(true)
     setRenewError(null)
     try {
-      await renewPolicy(token, renewTarget.policy_id, {
+      await renewPolicy(renewTarget.policy_id, {
         policy_number: renewForm.policy_number.trim(),
         coverage_start: renewForm.coverage_start || undefined,
         coverage_end: renewForm.coverage_end || undefined,
@@ -166,34 +161,30 @@ export default function Renewals() {
       })
       setRenewTarget(null)
     } catch (err: unknown) {
-      setRenewError(errorMessage(err, "Gagal memperpanjang polis"))
+      setRenewError(errorInfo(err, "Gagal memperpanjang polis"))
     } finally {
       setRenewSaving(false)
     }
   }
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) return
-    getInsurers(token, true).then(setInsurers).catch(() => {})
-    getActiveSubAgents(token).then(setSubAgents).catch(() => {})
+    getInsurers(true).then(setInsurers).catch(() => {})
+    getActiveSubAgents().then(setSubAgents).catch(() => {})
   }, [])
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) { router.push("/login"); return }
 
     let cancelled = false
     Promise.all([
-      getRenewals(token, { month, limit: 200, ...JSON.parse(filterKey) }),
-      getRenewalStats(token, month, JSON.parse(filterKey)),
+      getRenewals({ month, limit: 200, ...JSON.parse(filterKey) }),
+      getRenewalStats(month, JSON.parse(filterKey)),
     ])
       .then(([renewalsRes, statsRes]) => {
-        if (!cancelled) setResult({ month: requestKey, renewals: renewalsRes.data ?? [], stats: statsRes, error: null })
+        if (!cancelled) setResult({ month: requestKey, renewals: renewalsRes.data ?? [], stats: statsRes, error: null, total: renewalsRes.pagination?.total })
       })
       .catch((err: unknown) => {
         if (!cancelled && errorStatus(err) !== 401) {
-          setResult({ month: requestKey, renewals: [], stats: null, error: errorMessage(err, "Data perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+          setResult({ month: requestKey, renewals: [], stats: null, error: errorInfo(err, "Data perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
         }
       })
     return () => { cancelled = true }
@@ -203,6 +194,7 @@ export default function Renewals() {
   const renewals = loading ? [] : result?.renewals ?? []
   const stats    = loading ? null : result?.stats ?? null
   const error    = loading ? null : result?.error ?? null
+  const truncatedTotal = !loading && result?.total && result.total > renewals.length ? result.total : null
 
   const q = query.trim().toLowerCase()
   const filtered = (urgency: Urgency) =>
@@ -219,14 +211,9 @@ export default function Renewals() {
   ]
 
   return (
-    <Box bg="#F4F6F9" minH="100vh">
-      <Sidebar />
-      <MobileHeader />
+    <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-        <Box display={{ base: "none", md: "block" }}>
-          <TopBar title="Renewals" />
-        </Box>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
           {/* Heading */}
@@ -241,12 +228,12 @@ export default function Renewals() {
 
           {/* Stats cards */}
           {stats && (
-            <Grid templateColumns={{ base: "1fr", md: "repeat(4, 1fr)" }} gap="16px">
+            <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="16px">
               {[
                 { label: "Total Polis", value: stats.total, accent: "#1D4ED8", bg: "#EFF6FF" },
                 { label: "Berhasil Diperbarui", value: `${stats.breakdown.renewed.count} (${Math.round(stats.breakdown.renewed.pct)}%)`, accent: "#16A34A", bg: "#DCFCE7" },
                 { label: "Sedang Proses", value: `${stats.breakdown.in_progress.count} (${Math.round(stats.breakdown.in_progress.pct)}%)`, accent: "#D97706", bg: "#FEF3C7" },
-                { label: "Omzet Tercapai", value: `Rp ${(stats.achieved_omzet / 1_000_000).toFixed(1)}jt`, accent: "#7C3AED", bg: "#F3E8FF" },
+                { label: "Omzet Tercapai", value: fmtIDRCompact(stats.achieved_omzet), accent: "#7C3AED", bg: "#F3E8FF" },
               ].map(({ label, value, accent, bg }) => (
                 <Box key={label} minW="0" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="16px">
                   <Box px="8px" py="3px" borderRadius="6px" bg={bg} w="max-content" mb="8px">
@@ -268,7 +255,7 @@ export default function Renewals() {
 
           {/* Search + month */}
           <Flex gap="12px" align={{ base: "stretch", md: "center" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap">
-            <Flex flex="1" minW={{ base: "0", md: "200px" }} align="center" gap="10px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="10px" px="14px" py="10px">
+            <Flex flex="1" minW={{ base: "0", md: "200px" }} align="center" gap="10px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="10px" px="14px" py="0">
               <LuSearch size={15} color="#64748B" />
               <Input flex="1" outline="none" border="none" fontSize="15px" color="#1C2833"
                 placeholder="Cari nama atau nomor polis..."
@@ -291,31 +278,21 @@ export default function Renewals() {
 
           {/* Filters */}
           <Flex gap="12px" align={{ base: "stretch", md: "center" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap">
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter perusahaan asuransi" value={filters.insurer_id ?? ""} onChange={(e) => setFilter("insurer_id", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua insurer</option>
-                {insurers.map((i) => <option key={i.insurer_id} value={i.insurer_id}>{i.short_name}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter jenis produk" value={filters.product_type ?? ""} onChange={(e) => setFilter("product_type", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua produk</option>
-                {Object.entries(PRODUCT_LABELS).filter(([k]) => !["kecelakaan", "aep"].includes(k)).map(([k, label]) => <option key={k} value={k}>{label.replace("Asuransi ", "")}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-            <NativeSelect.Root w={{ base: "100%", md: "180px" }} size="sm">
-              <NativeSelect.Field aria-label="Filter sub-agen" value={filters.sub_agent_id ?? ""} onChange={(e) => setFilter("sub_agent_id", e.target.value)}
-                bg="white" borderColor="#E2E8F0" fontSize="15px" color="#374151">
-                <option value="">Semua agen</option>
-                <option value="main">Agen utama</option>
-                {subAgents.map((a) => <option key={a.sub_agent_id} value={a.sub_agent_id}>{a.full_name}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.insurer_id ?? ""} onChange={(v) => setFilter("insurer_id", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter perusahaan asuransi" placeholder="Semua insurer"
+                options={insurers.map((i) => ({ value: i.insurer_id, label: i.short_name }))} />
+            </Box>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.product_type ?? ""} onChange={(v) => setFilter("product_type", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter jenis produk" placeholder="Semua produk"
+                options={Object.entries(PRODUCT_LABELS).filter(([k]) => !["kecelakaan", "aep"].includes(k)).map(([k, label]) => ({ value: k, label: label.replace("Asuransi ", "") }))} />
+            </Box>
+            <Box minW={{ base: "0", md: "180px" }} w={{ base: "100%", md: "auto" }}>
+              <SearchSelect value={filters.sub_agent_id ?? ""} onChange={(v) => setFilter("sub_agent_id", v)} clearable height="40px" fontSize="15px"
+                ariaLabel="Filter sub-agen" placeholder="Semua agen"
+                options={[{ value: "main", label: "Agen utama" }, ...subAgents.map((a) => ({ value: a.sub_agent_id, label: a.full_name }))]} />
+            </Box>
             {Object.keys(filters).some((k) => filters[k as keyof RenewalFilters]) && (
               <Button size="sm" variant="ghost" fontSize="15px" onClick={() => setFilters({})}>Reset filter</Button>
             )}
@@ -338,10 +315,10 @@ export default function Renewals() {
           )}
 
           {/* Error */}
-          {error && (
-            <Box bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="10px" p="16px">
-              <Text color="#DC2626" fontSize="15px">{error}</Text>
-            </Box>
+          {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
+
+          {truncatedTotal && (
+            <Text color="#92400E" fontSize="14px" role="status">Menampilkan {renewals.length} dari {truncatedTotal} polis bulan ini. Persempit dengan filter agar tidak ada yang terlewat.</Text>
           )}
 
           {/* Sections */}
@@ -371,7 +348,7 @@ export default function Renewals() {
 
                     {/* Table */}
                     {isOpen && rows.length > 0 && (
-                      <Box overflowX="auto"><Table.Root>
+                      <CardTable below={1100}><Table.Root>
                         <Table.Header>
                           <Table.Row bg="#F8FAFC">
                             {["NASABAH", "JENIS PRODUK", "NO. POLIS", "TGL. JATUH TEMPO", "SISA HARI", "TAHAP RENEWAL", "STATUS FOLLOW-UP", "AKSI"].map((h) => (
@@ -401,19 +378,19 @@ export default function Renewals() {
                                   </Flex>
                                 </Flex>
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
+                              <Table.Cell data-label="JENIS PRODUK" px="20px" py="12px" color="#64748B" fontSize="14px">
                                 {productCatalog.label(r.product_type)}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="13px" fontFamily="mono">
+                              <Table.Cell data-label="NO. POLIS" px="20px" py="12px" color="#64748B" fontSize="13px" fontFamily="mono">
                                 {r.policy_number}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
-                                {formatDate(r.coverage_end)}
+                              <Table.Cell data-label="TGL. JATUH TEMPO" px="20px" py="12px" color="#64748B" fontSize="14px">
+                                {fmtDateID(r.coverage_end)}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="SISA HARI" px="20px" py="12px">
                                 <DaysLeftBadge days={r.days_until_expiry} />
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="TAHAP RENEWAL" px="20px" py="12px">
                                 <Flex flexDir="column" gap="2px" align="flex-start">
                                   <RenewalStageBadge stage={r.workflow_stage ?? "not_started"} />
                                   {r.workflow_stage === "declined" && r.lost_reason && (
@@ -421,7 +398,7 @@ export default function Renewals() {
                                   )}
                                 </Flex>
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="STATUS FOLLOW-UP" px="20px" py="12px">
                                 {r.last_follow_up_status ? (
                                   <Badge px="8px" py="2px" borderRadius="full" fontSize="13px"
                                     bg="#EFF6FF" color="#1D4ED8">
@@ -460,7 +437,7 @@ export default function Renewals() {
                             </Table.Row>
                           ))}
                         </Table.Body>
-                      </Table.Root></Box>
+                      </Table.Root></CardTable>
                     )}
 
                     {isOpen && rows.length === 0 && (
@@ -476,7 +453,6 @@ export default function Renewals() {
         </Flex>
       </Box>
 
-      <MobileBottomNav />
 
       {workflowId && (
         <RenewalWorkflowDialog policyId={workflowId} onClose={() => setWorkflowId(null)} onChanged={handleWorkflowChanged} />
@@ -487,6 +463,7 @@ export default function Renewals() {
         open={waTarget !== null}
         onOpenChange={(d) => { if (!d.open && !waSending) setWaTarget(null) }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="460px" w="90vw" shadow="xl">
@@ -509,7 +486,7 @@ export default function Renewals() {
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setWaMessage(e.target.value)}
               />
               {waError && (
-                <Text mt="10px" fontSize="13px" color="#DC2626">{waError}</Text>
+                <Box mt="10px"><ErrorAlert status="error" message={waError.message} requestId={waError.requestId} /></Box>
               )}
               {waSuccess && (
                 <Text mt="10px" fontSize="13px" color="#16A34A">{waSuccess}</Text>
@@ -526,6 +503,7 @@ export default function Renewals() {
               <Button
                 flex="1" bg="#25D366" color="white" fontSize="15px" borderRadius="8px" gap="6px"
                 loading={waSending} loadingText="Mengirim..."
+                disabled={!!waSuccess}
                 onClick={handleSendWhatsapp}
               >
                 <FaWhatsapp /> Kirim
@@ -533,6 +511,7 @@ export default function Renewals() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Renew policy dialog (6.12) */}
@@ -540,6 +519,7 @@ export default function Renewals() {
         open={renewTarget !== null}
         onOpenChange={(d) => { if (!d.open && !renewSaving) setRenewTarget(null) }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="460px" w="90vw" shadow="xl">
@@ -588,7 +568,7 @@ export default function Renewals() {
               </Flex>
 
               {renewError && (
-                <Text mt="12px" fontSize="13px" color="#DC2626">{renewError}</Text>
+                <Box mt="12px"><ErrorAlert status="error" message={renewError.message} requestId={renewError.requestId} /></Box>
               )}
             </Dialog.Body>
             <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -609,6 +589,7 @@ export default function Renewals() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

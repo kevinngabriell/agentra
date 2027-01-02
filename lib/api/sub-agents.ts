@@ -73,23 +73,23 @@ export interface SubAgentListParams {
     signal?: AbortSignal
 }
 
-export async function getSubAgents(token: string, filters: SubAgentListParams = {}): Promise<{ data: ApiSubAgent[]; pagination: Pagination }> {
+export async function getSubAgents(filters: SubAgentListParams = {}): Promise<{ data: ApiSubAgent[]; pagination: Pagination }> {
     const qs = new URLSearchParams()
     for (const key of ['params', 'status', 'page', 'limit'] as const) {
         const v = filters[key]
         if (v !== undefined && v !== '') qs.set(key, String(v))
     }
-    return apiFetch<{ data: ApiSubAgent[]; pagination: Pagination }>(withQuery('/sub-agents', qs), { token, signal: filters.signal })
+    return apiFetch<{ data: ApiSubAgent[]; pagination: Pagination }>(withQuery('/sub-agents', qs), { signal: filters.signal })
 }
 
 /** Active sub-agents for a selector. The API caps a page at 100. */
-export async function getActiveSubAgents(token: string): Promise<ApiSubAgent[]> {
-    const res = await getSubAgents(token, { status: 'active', limit: 100 })
+export async function getActiveSubAgents(): Promise<ApiSubAgent[]> {
+    const res = await getSubAgents({ status: 'active', limit: 100 })
     return res.data ?? []
 }
 
-export async function getSubAgent(token: string, id: string): Promise<ApiSubAgentDetail> {
-    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}`, { token })
+export async function getSubAgent(id: string): Promise<ApiSubAgentDetail> {
+    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}`)
 }
 
 export interface SaveSubAgentPayload {
@@ -107,25 +107,25 @@ export interface SaveSubAgentPayload {
     insurer_rates?: { insurer_id: string; split_rate: number }[]
 }
 
-export async function createSubAgent(token: string, payload: SaveSubAgentPayload): Promise<ApiSubAgentDetail> {
-    return apiFetch<ApiSubAgentDetail>('/sub-agents', { method: 'POST', body: payload, token, errorMessage: 'Gagal menyimpan sub-agen' })
+export async function createSubAgent(payload: SaveSubAgentPayload): Promise<ApiSubAgentDetail> {
+    return apiFetch<ApiSubAgentDetail>('/sub-agents', { method: 'POST', body: payload, errorMessage: 'Gagal menyimpan sub-agen' })
 }
 
-export async function updateSubAgent(token: string, id: string, payload: SaveSubAgentPayload): Promise<ApiSubAgentDetail> {
-    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}`, { method: 'PUT', body: payload, token, errorMessage: 'Gagal menyimpan sub-agen' })
+export async function updateSubAgent(id: string, payload: SaveSubAgentPayload): Promise<ApiSubAgentDetail> {
+    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}`, { method: 'PUT', body: payload, errorMessage: 'Gagal menyimpan sub-agen' })
 }
 
 /** Creates the sub-agent's login, or resets the password and re-enables an existing one. */
-export async function saveSubAgentAccount(token: string, id: string, payload: { email?: string; password: string }): Promise<ApiSubAgentDetail> {
-    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}/account`, { method: 'POST', body: payload, token, errorMessage: 'Gagal menyimpan akun' })
+export async function saveSubAgentAccount(id: string, payload: { email?: string; password: string }): Promise<ApiSubAgentDetail> {
+    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}/account`, { method: 'POST', body: payload, errorMessage: 'Gagal menyimpan akun' })
 }
 
-export async function disableSubAgentAccount(token: string, id: string): Promise<ApiSubAgentDetail> {
-    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}/account`, { method: 'DELETE', token })
+export async function disableSubAgentAccount(id: string): Promise<ApiSubAgentDetail> {
+    return apiFetch<ApiSubAgentDetail>(apiPath`/sub-agents/${id}/account`, { method: 'DELETE' })
 }
 
-export async function deleteSubAgent(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/sub-agents/${id}`, { method: 'DELETE', token })
+export async function deleteSubAgent(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/sub-agents/${id}`, { method: 'DELETE' })
 }
 
 export interface SubAgentCustomer {
@@ -138,9 +138,9 @@ export interface SubAgentCustomer {
     total_premium: number
 }
 
-export async function getSubAgentCustomers(token: string, id: string, page = 1, signal?: AbortSignal): Promise<{ data: SubAgentCustomer[]; pagination: Pagination }> {
+export async function getSubAgentCustomers(id: string, page = 1, signal?: AbortSignal): Promise<{ data: SubAgentCustomer[]; pagination: Pagination }> {
     const qs = new URLSearchParams({ page: String(page), limit: '20' })
-    return apiFetch(withQuery(apiPath`/sub-agents/${id}/customers`, qs), { token, signal })
+    return apiFetch(withQuery(apiPath`/sub-agents/${id}/customers`, qs), { signal })
 }
 
 export interface SubAgentPolicy {
@@ -159,9 +159,9 @@ export interface SubAgentPolicy {
     sub_agent_amount: number
 }
 
-export async function getSubAgentPolicies(token: string, id: string, page = 1, signal?: AbortSignal): Promise<{ data: SubAgentPolicy[]; pagination: Pagination }> {
+export async function getSubAgentPolicies(id: string, page = 1, signal?: AbortSignal): Promise<{ data: SubAgentPolicy[]; pagination: Pagination }> {
     const qs = new URLSearchParams({ page: String(page), limit: '20' })
-    return apiFetch(withQuery(apiPath`/sub-agents/${id}/policies`, qs), { token, signal })
+    return apiFetch(withQuery(apiPath`/sub-agents/${id}/policies`, qs), { signal })
 }
 
 export interface SubAgentInsurerSummary {
@@ -181,8 +181,8 @@ export interface SubAgentSummary {
     by_insurer: SubAgentInsurerSummary[]
 }
 
-export async function getSubAgentSummary(token: string, id: string, signal?: AbortSignal): Promise<SubAgentSummary> {
-    return apiFetch<SubAgentSummary>(apiPath`/sub-agents/${id}/summary`, { token, signal })
+export async function getSubAgentSummary(id: string, signal?: AbortSignal): Promise<SubAgentSummary> {
+    return apiFetch<SubAgentSummary>(apiPath`/sub-agents/${id}/summary`, { signal })
 }
 
 export interface SubAgentPerformance {
@@ -199,6 +199,6 @@ export interface SubAgentPerformance {
     monthly: { month: string; policies_count: number; premium: number }[]
 }
 
-export async function getSubAgentPerformance(token: string, id: string, signal?: AbortSignal): Promise<SubAgentPerformance> {
-    return apiFetch<SubAgentPerformance>(apiPath`/sub-agents/${id}/performance`, { token, signal })
+export async function getSubAgentPerformance(id: string, signal?: AbortSignal): Promise<SubAgentPerformance> {
+    return apiFetch<SubAgentPerformance>(apiPath`/sub-agents/${id}/performance`, { signal })
 }

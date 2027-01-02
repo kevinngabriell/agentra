@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react"
 import { Box, Flex, Input, Text } from "@chakra-ui/react"
-import { getAccessToken } from "@/lib/auth/session"
 import { getOccupations, type Occupation } from "@/lib/api/tariffs"
 import { CLAIM_INPUT } from "@/components/claims/fields"
 
@@ -35,9 +34,7 @@ export function OccupationInput({ code, onPick, bg }: {
         if (timer.current) clearTimeout(timer.current)
         if (q.trim().length < 1) { setOptions([]); return }
         timer.current = setTimeout(() => {
-            const token = getAccessToken()
-            if (!token) return
-            getOccupations(token, q.trim()).then((rows) => { setOptions(rows.slice(0, 8)); setOpen(true) }).catch(() => setOptions([]))
+            getOccupations(q.trim()).then((rows) => { setOptions(rows.slice(0, 8)); setOpen(true) }).catch(() => setOptions([]))
         }, 250)
     }
 

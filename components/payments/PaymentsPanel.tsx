@@ -1,19 +1,20 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field as ChakraField, Flex, IconButton, Input, Portal, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { updatePaymentStatus } from "@/lib/api/policies"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getPolicyPayments, payInstallment, savePolicyPayments,
     type PolicyPayments,
 } from "@/lib/api/payments"
-import { fmtIDR, localISODate, whatsappUrl } from "@/lib/format"
-import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput } from "@/components/claims/fields"
+import { fmtIDR, localISODate, whatsappUrl, fmtDateID } from "@/lib/format"
+import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput, Required } from "@/components/claims/fields"
 import { paymentReminderText } from "./reminder"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 
@@ -24,18 +25,15 @@ export interface PaymentsPanelProps {
     onChanged?: () => void
 }
 
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
-
 function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children }: {
-    title: string; saving: boolean; error: string | null; submitLabel: string
+    title: string; saving: boolean; error: FormError | null; submitLabel: string
     onClose: () => void; onSubmit: () => void; children: ReactNode
 }) {
     const { open: shown } = useOpenOnMount()
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="480px" w="92vw" shadow="xl">
@@ -45,7 +43,7 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
                             {children}
-                            {error && <Text color="#DC2626" fontSize="13px">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -54,16 +52,19 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+/** A labelled field. `error` is a client-side validation message shown under the input with a red border. */
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
     return (
-        <Flex flexDir="column" gap="4px">
-            <Text {...CLAIM_LABEL}>{label}</Text>
+        <ChakraField.Root required={required} invalid={!!error} gap="4px">
+            <Text {...CLAIM_LABEL}>{label} {required && <Required />}</Text>
             {children}
-        </Flex>
+            {error && <ChakraField.ErrorText fontSize="13px">{error}</ChakraField.ErrorText>}
+        </ChakraField.Root>
     )
 }
 
@@ -76,15 +77,16 @@ type DialogState =
 /** "Pembayaran Premi" card: due date, payment record (date + transfer reference), instalment schedule, invoice and reminder. */
 export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProps) {
     const [data, setData] = useState<PolicyPayments | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<DialogState>(null)
 
+    // Only the latest request may set state, so a slow answer for a previous policy can't overwrite this one (FF-16).
+    const latest = useRef(0)
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getPolicyPayments(token, policy.id)
-            .then((d) => { setData(d); setError(null) })
-            .catch((err: unknown) => setError(errorMessage(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        const reqId = ++latest.current
+        getPolicyPayments(policy.id)
+            .then((d) => { if (latest.current === reqId) { setData(d); setError(null) } })
+            .catch((err: unknown) => { if (latest.current === reqId) setError(errorInfo(err, "Data pembayaran belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")) })
     }, [policy.id])
 
     useEffect(() => { load() }, [load])
@@ -138,7 +140,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                 </Flex>
             </Flex>
 
-            {error && <Text px="24px" pb="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="24px" pb="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
             {!error && !data && <Box px="24px" pb="20px"><Skeleton h="56px" borderRadius="8px" /></Box>}
 
             {data && (
@@ -147,7 +149,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                         <Flex flexDir="column" flex="1" minW="150px" px="12px" py="10px" borderRadius="10px" bg="#F8FAFC">
                             <Text color="#64748B" fontSize="13px">Jatuh Tempo{data.is_default_due_date ? " (otomatis 30 hari)" : ""}</Text>
                             <Flex align="center" gap="6px">
-                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDate(data.effective_due_date)}</Text>
+                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDateID(data.effective_due_date)}</Text>
                                 {!policy.cancelled && !hasSchedule && (
                                     <IconButton aria-label="Ubah jatuh tempo" size="2xs" variant="ghost" onClick={() => setDialog({ kind: "due" })}><LuPencil /></IconButton>
                                 )}
@@ -169,7 +171,7 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                         {data.payment_date && (
                             <Flex flexDir="column" flex="1" minW="150px" px="12px" py="10px" borderRadius="10px" bg="#F8FAFC">
                                 <Text color="#64748B" fontSize="13px">Dibayar pada</Text>
-                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDate(data.payment_date)}</Text>
+                                <Text color="#1C2833" fontSize="15px" fontWeight="bold">{fmtDateID(data.payment_date)}</Text>
                                 {data.payment_reference && <Text color="#64748B" fontSize="13px">Ref: {data.payment_reference}</Text>}
                             </Flex>
                         )}
@@ -195,8 +197,8 @@ export function PaymentsPanel({ policy, customer, onChanged }: PaymentsPanelProp
                             <Flex flexDir="column">
                                 <Text color="#1C2833" fontSize="14px" fontWeight="semibold">Cicilan {i.seq} · {fmtIDR(i.amount)}</Text>
                                 <Text color="#64748B" fontSize="13px">
-                                    Jatuh tempo {fmtDate(i.due_date)}
-                                    {i.paid_date ? ` · dibayar ${fmtDate(i.paid_date)}${i.payment_reference ? ` (ref ${i.payment_reference})` : ""}` : ""}
+                                    Jatuh tempo {fmtDateID(i.due_date)}
+                                    {i.paid_date ? ` · dibayar ${fmtDateID(i.paid_date)}${i.payment_reference ? ` (ref ${i.payment_reference})` : ""}` : ""}
                                 </Text>
                             </Flex>
                             {i.is_paid ? (
@@ -242,20 +244,18 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
     const [date, setDate] = useState(localISODate())
     const [reference, setReference] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
             const details = { payment_date: date, payment_reference: reference.trim() || undefined }
-            if (installmentId) await payInstallment(token, policyId, installmentId, details)
-            else await updatePaymentStatus(token, policyId, "paid", details)
+            if (installmentId) await payInstallment(policyId, installmentId, details)
+            else await updatePaymentStatus(policyId, "paid", details)
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal mencatat pembayaran"))
+            setError(errorInfo(err, "Gagal mencatat pembayaran"))
             setSaving(false)
         }
     }
@@ -276,18 +276,16 @@ function PayDialog({ policyId, installmentId, seq, amount, onClose, onDone }: {
 function DueDateDialog({ policyId, current, onClose, onDone }: { policyId: string; current: string; onClose: () => void; onDone: () => void }) {
     const [date, setDate] = useState(current)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit(value: string | null) {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true)
         setError(null)
         try {
-            await savePolicyPayments(token, policyId, { payment_due_date: value })
+            await savePolicyPayments(policyId, { payment_due_date: value })
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal menyimpan jatuh tempo"))
+            setError(errorInfo(err, "Gagal menyimpan jatuh tempo"))
             setSaving(false)
         }
     }
@@ -312,34 +310,48 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         existing.length ? existing : [{ due_date: firstDue, amount: "" }, { due_date: "", amount: "" }],
     )
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
+    // Keys: `due${i}` / `amount${i}` for a row, `total` for the sum line.
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
     const sum = rows.reduce((acc, r) => acc + (Number(r.amount) || 0), 0)
 
     function splitEvenly() {
         const base = Math.floor(total / rows.length)
         setRows(rows.map((r, i) => ({ ...r, amount: String(i === rows.length - 1 ? total - base * (rows.length - 1) : base) })))
+        setErrors({})
     }
 
     function update(i: number, patch: Partial<{ due_date: string; amount: string }>) {
         setRows(rows.map((r, idx) => idx === i ? { ...r, ...patch } : r))
+        setErrors((p) => ({ ...p, [`due${i}`]: undefined, [`amount${i}`]: undefined, total: undefined }))
     }
 
     async function submit(clear: boolean) {
-        const token = getAccessToken()
-        if (!token) return
         if (!clear) {
-            if (rows.some((r) => !r.due_date || !Number(r.amount))) { setError("Isi tanggal dan jumlah setiap cicilan"); return }
-            if (sum !== total) { setError(`Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`); return }
+            const next: Record<string, string | undefined> = {}
+            rows.forEach((r, i) => {
+                if (!r.due_date) next[`due${i}`] = "Isi tanggal dan jumlah setiap cicilan"
+                if (!Number(r.amount)) next[`amount${i}`] = "Isi tanggal dan jumlah setiap cicilan"
+            })
+            // Whole rupiah: compare rounded amounts, so a share like 1.000.000 / 3 does not fail on a rounding unit (FF-44).
+            if (Math.round(sum) !== Math.round(total)) next.total = `Total cicilan ${fmtIDR(sum)} harus sama dengan ${fmtIDR(total)}`
+            for (let i = 1; i < rows.length; i++) {
+                if (rows[i].due_date && rows[i - 1].due_date && rows[i].due_date < rows[i - 1].due_date) {
+                    next[`due${i}`] = `Jatuh tempo cicilan ke-${i + 1} tidak boleh sebelum cicilan ke-${i}`
+                }
+            }
+            if (Object.values(next).some(Boolean)) { setErrors(next); return }
         }
+        setErrors({})
         setSaving(true)
         setError(null)
         try {
-            await savePolicyPayments(token, policyId, {
+            await savePolicyPayments(policyId, {
                 installments: clear ? [] : rows.map((r) => ({ due_date: r.due_date, amount: Number(r.amount) })),
             })
             onDone()
         } catch (err: unknown) {
-            setError(errorMessage(err, "Gagal menyimpan jadwal cicilan"))
+            setError(errorInfo(err, "Gagal menyimpan jadwal cicilan"))
             setSaving(false)
         }
     }
@@ -348,16 +360,20 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
         <Shell title="Atur Jadwal Cicilan" saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={() => submit(false)}>
             <Text color="#64748B" fontSize="13px">Total yang harus dicicil: <b>{fmtIDR(total)}</b></Text>
             {rows.map((r, i) => (
-                <Flex key={i} gap="8px" align="flex-end">
-                    <Field label={`Cicilan ${i + 1} · jatuh tempo`}>
-                        <Input {...CLAIM_INPUT} type="date" value={r.due_date} onChange={(e) => update(i, { due_date: e.target.value })} />
-                    </Field>
-                    <Field label="Jumlah">
-                        <MoneyInput value={r.amount} onChange={(v) => update(i, { amount: v })} />
-                    </Field>
-                    {rows.length > 2 && (
-                        <IconButton aria-label="Hapus cicilan" size="sm" variant="ghost" color="#DC2626" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}><LuTrash2 /></IconButton>
-                    )}
+                <Flex key={i} gap="12px" align="flex-start">
+                    <Box flex="1" minW={0}>
+                        <Field label={`Cicilan ${i + 1} · jatuh tempo`} required error={errors[`due${i}`]}>
+                            <Input {...CLAIM_INPUT} w="100%" type="date" value={r.due_date} onChange={(e) => update(i, { due_date: e.target.value })} />
+                        </Field>
+                    </Box>
+                    <Box flex="1" minW={0}>
+                        <Field label="Jumlah" required error={errors[`amount${i}`]}>
+                            <MoneyInput w="100%" value={r.amount} onChange={(v) => update(i, { amount: v })} />
+                        </Field>
+                    </Box>
+                    {rows.length > 2 ? (
+                        <IconButton aria-label="Hapus cicilan" size="sm" variant="ghost" color="#DC2626" mt="30px" onClick={() => setRows(rows.filter((_, idx) => idx !== i))}><LuTrash2 /></IconButton>
+                    ) : <Box w="32px" flexShrink={0} />}
                 </Flex>
             ))}
             <Flex gap="8px" flexWrap="wrap">
@@ -365,7 +381,10 @@ function ScheduleDialog({ policyId, total, firstDue, existing, onClose, onDone }
                 <Button size="xs" variant="outline" fontSize="13px" onClick={splitEvenly}>Bagi rata</Button>
                 {existing.length > 0 && <Button size="xs" variant="ghost" color="#DC2626" fontSize="13px" disabled={saving} onClick={() => submit(true)}>Hapus jadwal</Button>}
             </Flex>
-            <Text fontSize="13px" color={sum === total ? "#16A34A" : "#B45309"}>Terisi {fmtIDR(sum)} dari {fmtIDR(total)}</Text>
+            <ChakraField.Root invalid={!!errors.total}>
+                <Text fontSize="13px" color={sum === total ? "#16A34A" : "#B45309"}>Terisi {fmtIDR(sum)} dari {fmtIDR(total)}</Text>
+                {errors.total && <ChakraField.ErrorText fontSize="13px">{errors.total}</ChakraField.ErrorText>}
+            </ChakraField.Root>
         </Shell>
     )
 }

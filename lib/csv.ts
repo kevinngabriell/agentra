@@ -62,9 +62,15 @@ export function csvNumber(v: string): number | null {
 /** dd/mm/yyyy, dd-mm-yyyy or yyyy-mm-dd → yyyy-mm-dd; anything else → "". */
 export function csvDate(v: string): string {
     const s = v.trim()
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
-    const m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/)
-    return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : ""
+    let y: number, mo: number, d: number
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    if (m) { y = +m[1]; mo = +m[2]; d = +m[3] }
+    else if ((m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/))) { d = +m[1]; mo = +m[2]; y = +m[3] }
+    else return ""
+    // Reject 32/13/2026 and 31/02/2026: the date must survive a round trip through Date.
+    const dt = new Date(y, mo - 1, d)
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return ""
+    return `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`
 }
 
 /** Reads a picked file as text. */

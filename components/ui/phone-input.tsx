@@ -11,6 +11,8 @@ interface PhoneInputProps {
     disabled?: boolean
     invalid?: boolean
     fontSize?: string
+    /** Max characters of the grouped local part, e.g. 14 for 12 digits + 2 dashes. */
+    maxLength?: number
     h?: string
     borderColor?: string
     borderRadius?: string

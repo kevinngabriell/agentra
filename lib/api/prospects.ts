@@ -114,44 +114,43 @@ export type ProspectPayload = Partial<Pick<ApiProspect,
     | 'product_interest' | 'expected_premium' | 'follow_up_date' | 'competitor_insurer' | 'competitor_policy_number'
     | 'competitor_expiry' | 'competitor_premium' | 'notes'>>
 
-export async function getProspects(token: string, filters: ProspectListParams = {}): Promise<ProspectsListResponse> {
+export async function getProspects(filters: ProspectListParams = {}): Promise<ProspectsListResponse> {
     const qs = new URLSearchParams()
     for (const key of ['prospect_type', 'stage', 'product_interest', 'source', 'expiring_within', 'params', 'page', 'limit'] as const) {
         const v = filters[key]
         if (v !== undefined && v !== '') qs.set(key, String(v))
     }
-    return apiFetch<ProspectsListResponse>(withQuery('/prospects', qs), { token, signal: filters.signal })
+    return apiFetch<ProspectsListResponse>(withQuery('/prospects', qs), { signal: filters.signal })
 }
 
-export async function getProspectSummary(token: string): Promise<ProspectSummary> {
-    return apiFetch<ProspectSummary>('/prospects/summary', { token })
+export async function getProspectSummary(): Promise<ProspectSummary> {
+    return apiFetch<ProspectSummary>('/prospects/summary')
 }
 
-export async function getProspect(token: string, id: string): Promise<ApiProspect> {
-    return apiFetch<ApiProspect>(apiPath`/prospects/${id}`, { token })
+export async function getProspect(id: string): Promise<ApiProspect> {
+    return apiFetch<ApiProspect>(apiPath`/prospects/${id}`)
 }
 
-export async function createProspect(token: string, data: ProspectPayload): Promise<ApiProspect> {
-    return apiFetch<ApiProspect>('/prospects', { method: 'POST', token, body: data })
+export async function createProspect(data: ProspectPayload): Promise<ApiProspect> {
+    return apiFetch<ApiProspect>('/prospects', { method: 'POST', body: data })
 }
 
-export async function updateProspect(token: string, id: string, data: ProspectPayload): Promise<ApiProspect> {
-    return apiFetch<ApiProspect>(apiPath`/prospects/${id}`, { method: 'PUT', token, body: data })
+export async function updateProspect(id: string, data: ProspectPayload): Promise<ApiProspect> {
+    return apiFetch<ApiProspect>(apiPath`/prospects/${id}`, { method: 'PUT', body: data })
 }
 
-export async function deleteProspect(token: string, id: string): Promise<void> {
-    await apiFetch<unknown>(apiPath`/prospects/${id}`, { method: 'DELETE', token })
+export async function deleteProspect(id: string): Promise<void> {
+    await apiFetch<unknown>(apiPath`/prospects/${id}`, { method: 'DELETE' })
 }
 
 export async function changeProspectStage(
-    token: string,
     id: string,
     data: { stage: Exclude<ProspectStage, 'won'>; lost_reason?: LostReason; lost_note?: string | null },
 ): Promise<ApiProspect> {
-    return apiFetch<ApiProspect>(apiPath`/prospects/${id}/stage`, { method: 'PUT', token, body: data })
+    return apiFetch<ApiProspect>(apiPath`/prospects/${id}/stage`, { method: 'PUT', body: data })
 }
 
 /** Links the prospect to a customer and marks it won. */
-export async function convertProspect(token: string, id: string, customerId: string): Promise<ApiProspect> {
-    return apiFetch<ApiProspect>(apiPath`/prospects/${id}/convert`, { method: 'POST', token, body: { customer_id: customerId } })
+export async function convertProspect(id: string, customerId: string): Promise<ApiProspect> {
+    return apiFetch<ApiProspect>(apiPath`/prospects/${id}/convert`, { method: 'POST', body: { customer_id: customerId } })
 }

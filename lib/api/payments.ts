@@ -77,8 +77,14 @@ export interface OverduePremiumSummary {
 
 export type OverdueScope = 'attention' | 'overdue' | 'due_soon' | 'all'
 
-export async function getPolicyPayments(token: string, policyId: string): Promise<PolicyPayments> {
-    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments`, { token })
+export interface OverduePremiumList {
+    data: OverduePremium[]
+    summary: OverduePremiumSummary
+    pagination: { page: number; limit: number; total: number; total_pages: number }
+}
+
+export async function getPolicyPayments(policyId: string): Promise<PolicyPayments> {
+    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments`)
 }
 
 export interface SavePaymentsPayload {
@@ -88,8 +94,8 @@ export interface SavePaymentsPayload {
     installments?: { due_date: string; amount: number }[]
 }
 
-export async function savePolicyPayments(token: string, policyId: string, data: SavePaymentsPayload): Promise<PolicyPayments> {
-    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments`, { method: 'PUT', token, body: data })
+export async function savePolicyPayments(policyId: string, data: SavePaymentsPayload): Promise<PolicyPayments> {
+    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments`, { method: 'PUT', body: data })
 }
 
 export interface PayPayload {
@@ -97,14 +103,14 @@ export interface PayPayload {
     payment_reference?: string
 }
 
-export async function payInstallment(token: string, policyId: string, installmentId: string, data: PayPayload): Promise<PolicyPayments> {
-    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments/${installmentId}/pay`, { method: 'POST', token, body: data })
+export async function payInstallment(policyId: string, installmentId: string, data: PayPayload): Promise<PolicyPayments> {
+    return apiFetch<PolicyPayments>(apiPath`/policies/${policyId}/payments/${installmentId}/pay`, { method: 'POST', body: data })
 }
 
 export async function getOverduePremiums(
-    token: string,
     scope: OverdueScope = 'attention',
-): Promise<{ data: OverduePremium[]; summary: OverduePremiumSummary }> {
-    const qs = new URLSearchParams({ scope })
-    return apiFetch<{ data: OverduePremium[]; summary: OverduePremiumSummary }>(withQuery('/policies/overdue-premiums', qs), { token })
+    page = 1,
+): Promise<OverduePremiumList> {
+    const qs = new URLSearchParams({ scope, page: String(page) })
+    return apiFetch<OverduePremiumList>(withQuery('/policies/overdue-premiums', qs))
 }

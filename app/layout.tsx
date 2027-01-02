@@ -1,17 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
 import { Provider } from "../components/ui/provider";
-import { LanguageProvider } from "../contexts/language";
 import { HOME_DESCRIPTION, HOME_TITLE, PARENT_NAME, SITE_NAME, SITE_URL } from "./seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
   subsets: ["latin"],
 });
 
@@ -94,10 +88,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="id" className={`${geistSans.variable}`} suppressHydrationWarning>
       <body>
         <Provider>
-          <LanguageProvider>{children}</LanguageProvider>
+          {children}
         </Provider>
       </body>
     </html>

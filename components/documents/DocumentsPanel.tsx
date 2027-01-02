@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Skeleton, Text } from "@chakra-ui/react"
 import { LuCircleAlert, LuCircleCheck, LuFolderOpen, LuUpload } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     getCustomerKyc, getDocuments,
     type ApiCustomerKyc, type ApiDocument, type ApiDocumentType,
@@ -37,19 +38,17 @@ export function DocumentsPanel({ customer, policy, onChanged, refreshKey = 0 }: 
     const customerId = customer?.id
     const policyId   = policy?.id
     const scopeKey = `${customerId ?? ""}|${policyId ?? ""}|${reloadKey}|${refreshKey}`
-    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; kyc: ApiCustomerKyc | null; error: string | null } | null>(null)
+    const [result, setResult] = useState<{ key: string; docs: ApiDocument[]; kyc: ApiCustomerKyc | null; error: FormError | null } | null>(null)
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const key = `${customerId ?? ""}|${policyId ?? ""}|${reloadKey}|${refreshKey}`
         let cancelled = false
         Promise.all([
-            getDocuments(token, { customer_id: policyId ? undefined : customerId, policy_id: policyId, status: "all", limit: 50 }),
-            customerId && !policyId ? getCustomerKyc(token, customerId) : Promise.resolve(null),
+            getDocuments({ customer_id: policyId ? undefined : customerId, policy_id: policyId, status: "all", limit: 50 }),
+            customerId && !policyId ? getCustomerKyc(customerId) : Promise.resolve(null),
         ])
             .then(([docs, kyc]) => { if (!cancelled) setResult({ key, docs: docs.data ?? [], kyc, error: null }) })
-            .catch((err: unknown) => { if (!cancelled) setResult({ key, docs: [], kyc: null, error: errorMessage(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!cancelled) setResult({ key, docs: [], kyc: null, error: errorInfo(err, "Dokumen belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => { cancelled = true }
     }, [customerId, policyId, reloadKey, refreshKey])
 
@@ -118,7 +117,7 @@ export function DocumentsPanel({ customer, policy, onChanged, refreshKey = 0 }: 
                 </Flex>
             )}
 
-            {error && <Text px="24px" pb="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+            {error && <Box px="24px" pb="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
             {!error && loading && (
                 <Flex flexDir="column" gap="8px" px="24px" pb="20px">

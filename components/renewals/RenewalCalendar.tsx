@@ -3,10 +3,10 @@
 import { Box, Flex, Skeleton, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
-import { getAccessToken } from "@/lib/auth/session"
 import { getRenewalCalendar, RENEWAL_STAGE_LABELS, type RenewalCalendarItem, type RenewalFilters } from "@/lib/api/renewals"
-import { errorMessage, errorStatus } from "@/lib/api/client"
-import { fmtIDR, localISODate, monthLabel } from "@/lib/format"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { fmtIDR, localISODate, monthLabel, fmtDateID } from "@/lib/format"
+import { ErrorAlert } from "@/components/ui/error-alert"
 
 type CalendarStatus = "renewed" | "urgent" | "pending" | "lapsed" | "cancelled"
 
@@ -43,18 +43,16 @@ export function RenewalCalendarLegend() {
 export function RenewalCalendar({ month, filters }: { month: string; filters: RenewalFilters }) {
   const filterKey = JSON.stringify(filters)
   const requestKey = `${month}|${filterKey}`
-  const [result, setResult] = useState<{ key: string; items: RenewalCalendarItem[]; error: string | null } | null>(null)
+  const [result, setResult] = useState<{ key: string; items: RenewalCalendarItem[]; error: { message: string; requestId?: string } | null } | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
-    const token = getAccessToken()
-    if (!token) return
     const ctrl = new AbortController()
-    getRenewalCalendar(token, month, JSON.parse(filterKey) as RenewalFilters, ctrl.signal)
+    getRenewalCalendar(month, JSON.parse(filterKey) as RenewalFilters, ctrl.signal)
       .then((items) => setResult({ key: requestKey, items, error: null }))
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || errorStatus(err) === 401) return
-        setResult({ key: requestKey, items: [], error: errorMessage(err, "Data kalender perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+        setResult({ key: requestKey, items: [], error: errorInfo(err, "Data kalender perpanjangan belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
       })
     return () => ctrl.abort()
   }, [month, filterKey, requestKey])
@@ -83,7 +81,7 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
         <Text color="#64748B" fontSize="15px">{loading ? "…" : `${items.length} polis`}</Text>
       </Flex>
 
-      {error && <Text color="#DC2626" fontSize="15px" p="16px" role="alert">{error}</Text>}
+      {error && <Box p="16px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
 
       {loading ? <Skeleton h="320px" /> : (
         <>
@@ -126,13 +124,13 @@ export function RenewalCalendar({ month, filters }: { month: string; filters: Re
           {selected && (
             <Box borderTop="1px solid" borderColor="#E2E8F0" p="12px">
               <Text fontSize="15px" fontWeight="bold" color="#1C2833" mb="8px">
-                {new Date(selected).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}
+                {fmtDateID(selected, { weekday: "long", day: "numeric", month: "long" })}
               </Text>
               <Flex flexDir="column" gap="6px">
                 {selectedItems.map((r) => {
                   const st = STATUS_STYLE[statusOf(r)]
                   return (
-                    <Link key={r.policy_id} href={`/agentra/policies/${r.policy_id}`} style={{ textDecoration: "none" }}>
+                    <Link key={r.policy_id} href={`/agentra/policies/${encodeURIComponent(r.policy_id)}`} style={{ textDecoration: "none" }}>
                       <Flex justify="space-between" align="center" gap="8px" p="8px" borderRadius="8px" border="1px solid" borderColor="#E2E8F0" _hover={{ bg: "#F8FAFC" }}>
                         <Flex flexDir="column" minW={0}>
                           <Text fontSize="15px" fontWeight="semibold" color="#1C2833" truncate>{r.customer_name ?? "-"}</Text>

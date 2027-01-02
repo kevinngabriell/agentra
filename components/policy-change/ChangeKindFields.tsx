@@ -1,14 +1,15 @@
 "use client"
 
-import { Box, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Box, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
 import { CALC_METHOD_LABELS, type ChangeInfo, type ChangeKind, type EndorsementCalcMethod } from "@/lib/api/policy-change"
 import { FormField, FormRow } from "@/components/ui/form-dialog"
+import { FIELD_LABEL } from "@/components/ui/styles"
 import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
 import { SearchSelect } from "@/components/ui/search-select"
 
 const KINDS: { kind: ChangeKind; title: string; hint: string }[] = [
-    { kind: "correction",  title: "Koreksi kesalahan input", hint: "Agen salah mengisi. Tanpa nomor endorsemen, tidak perlu persetujuan nasabah." },
-    { kind: "endorsement", title: "Endorsemen dari penanggung", hint: "Penanggung mengubah kontrak. Catat nomor endorsemen dan tanggal efektifnya." },
+    { kind: "correction",  title: "Koreksi kesalahan input", hint: "Agen salah mengisi. Tanpa nomor endosemen, tidak perlu persetujuan nasabah." },
+    { kind: "endorsement", title: "Endosemen dari penanggung", hint: "Penanggung mengubah kontrak. Catat nomor endosemen dan tanggal efektifnya." },
 ]
 
 /**
@@ -16,7 +17,7 @@ const KINDS: { kind: ChangeKind; title: string; hint: string }[] = [
  * `billing`: the change moves premium, so an endorsement also asks how the difference is billed
  * (its own debit / credit note, helpers/endorsements.php). A correction folds into the original note.
  */
-export function ChangeKindFields({ value, onChange, billing = false }: { value: ChangeInfo; onChange: (v: ChangeInfo) => void; billing?: boolean }) {
+export function ChangeKindFields({ value, onChange, billing = false, reasonError = null }: { value: ChangeInfo; onChange: (v: ChangeInfo) => void; billing?: boolean; reasonError?: string | null }) {
     const set = (p: Partial<ChangeInfo>) => onChange({ ...value, ...p })
     return (
         <Flex flexDir="column" gap="10px" p="12px" bg="#F8FAFC" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
@@ -35,22 +36,28 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
                 })}
             </Flex>
             {value.change_kind === "correction" ? (
-                <FormField label="Alasan koreksi *" hint="Contoh: salah pilih nasabah, salah ketik uang pertanggungan.">
-                    <Textarea {...CLAIM_INPUT} rows={2} maxLength={500} value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
-                </FormField>
+                <Field.Root required invalid={!!reasonError}>
+                    <Field.Label {...FIELD_LABEL}>Alasan koreksi <Field.RequiredIndicator /></Field.Label>
+                    <Textarea {...CLAIM_INPUT} rows={2} placeholder="Tulis alasan koreksi" maxLength={500} value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
+                    {reasonError
+                        ? <Field.ErrorText fontSize="14px">{reasonError}</Field.ErrorText>
+                        : <Field.HelperText fontSize="14px" color="#475569">Contoh: salah pilih nasabah, salah ketik uang pertanggungan.</Field.HelperText>}
+                </Field.Root>
             ) : (
                 <>
                 <FormRow>
-                    <FormField label="Nomor endorsemen">
-                        <Input {...CLAIM_INPUT} maxLength={60} value={value.endorsement_number} onChange={(e) => set({ endorsement_number: e.target.value })} />
-                    </FormField>
-                    <FormField label="Tanggal efektif">
+                    <Field.Root required>
+                        <Field.Label {...FIELD_LABEL}>Nomor endosemen <Field.RequiredIndicator /></Field.Label>
+                        <Input {...CLAIM_INPUT} placeholder="mis. END-2026-001" maxLength={60} value={value.endorsement_number} onChange={(e) => set({ endorsement_number: e.target.value })} />
+                    </Field.Root>
+                    <Field.Root required>
+                        <Field.Label {...FIELD_LABEL}>Tanggal efektif <Field.RequiredIndicator /></Field.Label>
                         <Input {...CLAIM_INPUT} type="date" value={value.effective_date} onChange={(e) => set({ effective_date: e.target.value })} />
-                    </FormField>
+                    </Field.Root>
                 </FormRow>
                 {billing && (
                     <>
-                        <FormField label="Perhitungan premi endorsemen"
+                        <FormField label="Perhitungan premi endosemen"
                             hint="Selisih premi ditagih / dikembalikan lewat nota debit / kredit sendiri. Nota polis awal tidak berubah.">
                             <SearchSelect value={value.calc_method ?? "pro_rata"} onChange={(v) => set({ calc_method: v as EndorsementCalcMethod })}
                                 options={(Object.entries(CALC_METHOD_LABELS) as [EndorsementCalcMethod, string][])
@@ -60,7 +67,7 @@ export function ChangeKindFields({ value, onChange, billing = false }: { value: 
                             <FormField label="Materai nota (Rp)">
                                 <MoneyInput value={value.endorsement_materai ?? ""} onChange={(v) => set({ endorsement_materai: v })} />
                             </FormField>
-                            <FormField label="Biaya endorsemen (Rp)">
+                            <FormField label="Biaya endosemen (Rp)">
                                 <MoneyInput value={value.endorsement_biaya_polis ?? ""} onChange={(v) => set({ endorsement_biaya_polis: v })} />
                             </FormField>
                         </FormRow>

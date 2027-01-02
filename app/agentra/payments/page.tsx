@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
 import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuClock, LuTriangleAlert, LuWallet } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import type { FormError } from "@/components/ui/form-dialog"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     PAYMENT_URGENCY_COLORS, PAYMENT_URGENCY_LABELS, getOverduePremiums,
     type OverdueScope, type OverduePremium, type OverduePremiumSummary,
 } from "@/lib/api/payments"
 import { paymentReminderText } from "@/components/payments"
-import { fmtIDR, whatsappUrl } from "@/lib/format"
+import { fmtIDR, whatsappUrl, fmtDateID } from "@/lib/format"
 
 const SCOPES: { value: OverdueScope; label: string }[] = [
     { value: "attention", label: "Perlu Perhatian" },
@@ -21,10 +22,6 @@ const SCOPES: { value: OverdueScope; label: string }[] = [
     { value: "due_soon", label: "Segera Jatuh Tempo" },
     { value: "all", label: "Semua Belum Dibayar" },
 ]
-
-function fmtDate(iso: string) {
-    return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
-}
 
 function StatCard({ icon, label, value, sub, tone }: { icon: React.ReactNode; label: string; value: string | null; sub?: string; tone: { bg: string; color: string } }) {
     return (
@@ -41,34 +38,29 @@ function StatCard({ icon, label, value, sub, tone }: { icon: React.ReactNode; la
 
 export default function PaymentsPage() {
     const [scope, setScope] = useState<OverdueScope>("attention")
-    const [result, setResult] = useState<{ scope: OverdueScope; rows: OverduePremium[]; summary: OverduePremiumSummary; error: string | null } | null>(null)
+    const [page, setPage] = useState(1)
+    const [result, setResult] = useState<{ id: string; rows: OverduePremium[]; summary: OverduePremiumSummary; totalPages: number; error: FormError | null } | null>(null)
+    const requestId = `${scope}:${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         let cancelled = false
-        getOverduePremiums(token, scope)
-            .then((r) => { if (!cancelled) setResult({ scope, rows: r.data, summary: r.summary, error: null }) })
+        getOverduePremiums(scope, page)
+            .then((r) => { if (!cancelled) setResult({ id: `${scope}:${page}`, rows: r.data, summary: r.summary, totalPages: r.pagination?.total_pages ?? 0, error: null }) })
             .catch((err: unknown) => {
-                if (!cancelled) setResult({ scope, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorMessage(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
+                if (!cancelled) setResult({ id: `${scope}:${page}`, totalPages: 0, rows: [], summary: { overdue_count: 0, overdue_amount: 0, due_soon_count: 0, due_soon_amount: 0, cancellation_risk_count: 0 }, error: errorInfo(err, "Data tagihan premi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") })
             })
         return () => { cancelled = true }
-    }, [scope])
+    }, [scope, page])
 
-    const loading = result?.scope !== scope
+    const loading = result?.id !== requestId
     const rows = loading ? [] : result?.rows ?? []
     const summary = result?.summary
     const error = loading ? null : result?.error ?? null
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+        <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title="Premium Billing" />
-                </Box>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Box>
@@ -88,18 +80,18 @@ export default function PaymentsPage() {
                     <Flex gap="8px" flexWrap="wrap">
                         {SCOPES.map((s) => (
                             <Button key={s.value} size="sm" fontSize="14px" variant={scope === s.value ? "solid" : "outline"}
-                                bg={scope === s.value ? "#0D1B3E" : undefined} color={scope === s.value ? "white" : "#374151"} onClick={() => setScope(s.value)}>
+                                bg={scope === s.value ? "#0D1B3E" : undefined} color={scope === s.value ? "white" : "#374151"} onClick={() => { setScope(s.value); setPage(1) }}>
                                 {s.label}
                             </Button>
                         ))}
                     </Flex>
 
                     <Box bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" overflowX="auto">
-                        {error && <Text p="20px" fontSize="14px" color="#DC2626">{error}</Text>}
+                        {error && <Box p="20px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>}
                         {!error && loading && <Flex flexDir="column" gap="8px" p="20px">{[1, 2, 3].map((i) => <Skeleton key={i} h="40px" />)}</Flex>}
                         {!error && !loading && rows.length === 0 && <Text p="20px" fontSize="14px" color="#64748B">Tidak ada premi yang perlu ditagih.</Text>}
                         {!error && !loading && rows.length > 0 && (
-                            <Table.Root size="sm">
+                            <CardTable below={900}><Table.Root size="sm">
                                 <Table.Header>
                                     <Table.Row>
                                         {["Polis", "Nasabah", "Jatuh Tempo", "Jumlah", "Status", ""].map((h) => (
@@ -119,18 +111,18 @@ export default function PaymentsPage() {
                                                     </Link>
                                                     <Text color="#64748B" fontSize="13px">{r.insurer_short_name ?? "-"}</Text>
                                                 </Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px">{r.customer_name}</Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px">
-                                                    {fmtDate(r.due_date)}
+                                                <Table.Cell data-label="Nasabah" px="16px" fontSize="14px">{r.customer_name}</Table.Cell>
+                                                <Table.Cell data-label="Jatuh Tempo" px="16px" fontSize="14px">
+                                                    {fmtDateID(r.due_date)}
                                                     <Text color="#64748B" fontSize="13px">{r.days_until_due >= 0 ? `${r.days_until_due} hari lagi` : `Terlambat ${Math.abs(r.days_until_due)} hari`}</Text>
                                                 </Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px" fontWeight="medium">
+                                                <Table.Cell data-label="Jumlah" px="16px" fontSize="14px" fontWeight="medium">
                                                     {fmtIDR(r.amount_due)}
                                                     {r.is_installment && <Text color="#64748B" fontSize="13px" fontWeight="normal">cicilan</Text>}
-                                                    {r.kind === "endorsement" && <Text color="#B45309" fontSize="13px" fontWeight="normal">nota endorsemen {r.note_number ?? ""}</Text>}
+                                                    {r.kind === "endorsement" && <Text color="#B45309" fontSize="13px" fontWeight="normal">nota endosemen {r.note_number ?? ""}</Text>}
                                                     {r.kind === "year" && <Text color="#6D28D9" fontSize="13px" fontWeight="normal">premi {r.note_number?.toLowerCase()}</Text>}
                                                 </Table.Cell>
-                                                <Table.Cell px="16px">
+                                                <Table.Cell data-label="Status" px="16px">
                                                     <Badge bg={tone.bg} color={tone.color} px="10px" py="2px" borderRadius="full" fontSize="13px">{PAYMENT_URGENCY_LABELS[r.urgency]}</Badge>
                                                 </Table.Cell>
                                                 <Table.Cell px="16px">
@@ -154,13 +146,20 @@ export default function PaymentsPage() {
                                         )
                                     })}
                                 </Table.Body>
-                            </Table.Root>
+                            </Table.Root></CardTable>
                         )}
                     </Box>
+
+                    {!error && !loading && (result?.totalPages ?? 0) > 1 && (
+                        <Flex gap="10px" align="center" justify="flex-end">
+                            <Button size="sm" variant="outline" fontSize="14px" disabled={page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</Button>
+                            <Text color="#64748B" fontSize="14px">Halaman {page} dari {result?.totalPages}</Text>
+                            <Button size="sm" variant="outline" fontSize="14px" disabled={page >= (result?.totalPages ?? 1)} onClick={() => setPage(page + 1)}>Berikutnya</Button>
+                        </Flex>
+                    )}
                 </Flex>
             </Box>
 
-            <MobileBottomNav />
         </Box>
     )
 }

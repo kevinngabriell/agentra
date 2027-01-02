@@ -1,22 +1,23 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Sidebar, MobileHeader, TopBar, MobileBottomNav } from "@/components/layout"
-import { Badge, Box, Button, Dialog, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field, Flex, Input, Portal, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage, errorStatus } from "@/lib/api/client"
+import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, deleteSubAgent, disableSubAgentAccount, getSubAgent, getSubAgentCustomers,
     getSubAgentPerformance, getSubAgentPolicies, getSubAgentSummary, saveSubAgentAccount,
     type ApiSubAgentDetail, type Pagination, type SubAgentCustomer, type SubAgentPerformance, type SubAgentPolicy, type SubAgentSummary,
 } from "@/lib/api/sub-agents"
-import { fmtIDR, fmtIDRCompact, monthLabel } from "@/lib/format"
+import { fmtIDR, fmtIDRCompact, monthLabel, fmtDateID } from "@/lib/format"
 import { SubAgentFormDialog } from "./SubAgentFormDialog"
-import { CLAIM_INPUT, CLAIM_LABEL } from "@/components/claims/fields"
+import { CLAIM_INPUT, CLAIM_LABEL, Required } from "@/components/claims/fields"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 
 type Tab = "customers" | "policies" | "insurers"
 
@@ -29,10 +30,6 @@ const TABS: { id: Tab; label: string }[] = [
 const RENEWAL_LABELS: Record<string, string> = { pending: "Berjalan", renewed: "Diperpanjang", lapsed: "Lapse", cancelled: "Batal" }
 
 const CARD = { bg: "white", borderRadius: "12px", border: "1px solid", borderColor: "#E2E8F0" } as const
-
-function fmtDate(iso: string | null) {
-    return iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—"
-}
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
     return (
@@ -92,7 +89,7 @@ function MonthlyChart({ perf }: { perf: SubAgentPerformance }) {
             <Flex gap="6px" mt="6px">
                 {perf.monthly.map((m) => (
                     <Text key={m.month} flex="1" textAlign="center" color="#64748B" fontSize="13px">
-                        {new Date(`${m.month}-01T00:00:00`).toLocaleDateString("id-ID", { month: "short" })}
+                        {fmtDateID(`${m.month}-01`, { month: "short" })}
                     </Text>
                 ))}
             </Flex>
@@ -103,41 +100,46 @@ function MonthlyChart({ perf }: { perf: SubAgentPerformance }) {
 /**
  * Sub-agent profile. `self` is the sub-agent's own portal (id "me"): read-only, without the
  * main agent's private fields, and without the way back to the sub-agent list.
+ *
+ * Differences in `self` mode (kept in one place so they are not missed, FF-53/FF-22): customer and
+ * policy rows are not links, no "Nonaktifkan akun", no delete, and no back link.
  */
 export function SubAgentProfile({ id, self = false }: { id: string; self?: boolean }) {
     const router = useRouter()
     const [agent, setAgent]     = useState<ApiSubAgentDetail | null>(null)
-    const [loadError, setLoadError] = useState<string | null>(null)
+    const [loadError, setLoadError] = useState<{ message: string; requestId?: string } | null>(null)
     const [perf, setPerf]       = useState<SubAgentPerformance | null>(null)
     const [summary, setSummary] = useState<SubAgentSummary | null>(null)
     const [tab, setTab]         = useState<Tab>("customers")
     const [editOpen, setEditOpen] = useState(false)
     const [deleteOpen, setDeleteOpen] = useState(false)
     const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState<string | null>(null)
+    const [deleteError, setDeleteError] = useState<{ message: string; requestId?: string } | null>(null)
     const [accountOpen, setAccountOpen] = useState(false)
+    const [disablingAccount, setDisablingAccount] = useState(false)
+    const { confirm, dialog: confirmDialog } = useConfirm()
 
+    // Switching profiles must not let a slow answer for the previous one overwrite this one (FF-16).
+    const latest = useRef(0)
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) { router.replace("/login"); return }
-        getSubAgent(token, id)
-            .then((a) => { setAgent(a); setLoadError(null) })
-            .catch((err: unknown) => { if (errorStatus(err) !== 401) setLoadError(errorMessage(err, "Gagal memuat sub-agen")) })
-        getSubAgentPerformance(token, id).then(setPerf).catch(() => setPerf(null))
-        getSubAgentSummary(token, id).then(setSummary).catch(() => setSummary(null))
-    }, [id, router])
+        const reqId = ++latest.current
+        const current = () => latest.current === reqId
+        getSubAgent(id)
+            .then((a) => { if (current()) { setAgent(a); setLoadError(null) } })
+            .catch((err: unknown) => { if (current() && errorStatus(err) !== 401) setLoadError(errorInfo(err, "Gagal memuat sub-agen")) })
+        getSubAgentPerformance(id).then((p) => { if (current()) setPerf(p) }).catch(() => { if (current()) setPerf(null) })
+        getSubAgentSummary(id).then((m) => { if (current()) setSummary(m) }).catch(() => { if (current()) setSummary(null) })
+    }, [id])
 
     useEffect(() => { load() }, [load])
 
     async function handleDelete() {
-        const token = getAccessToken()
-        if (!token) return
         setDeleting(true); setDeleteError(null)
         try {
-            await deleteSubAgent(token, id)
+            await deleteSubAgent(id)
             router.push("/agentra/sub-agents")
         } catch (err) {
-            setDeleteError(errorMessage(err, "Gagal menghapus sub-agen"))
+            setDeleteError(errorInfo(err, "Gagal menghapus sub-agen"))
             setDeleting(false)
         }
     }
@@ -145,14 +147,9 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     const growth = perf?.mom_growth ?? null
 
     return (
-        <Box bg="#F4F6F9" minH="100vh">
-            <Sidebar />
-            <MobileHeader />
+        <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "200px" }} paddingY={{ base: "56px", md: 0 }}>
-                <Box display={{ base: "none", md: "block" }}>
-                    <TopBar title={self ? "Portal Sub-Agen" : "Sub Agents"} />
-                </Box>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     {!self && (
@@ -161,7 +158,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                         </Link>
                     )}
 
-                    {loadError && <Text fontSize="14px" color="#DC2626">{loadError}</Text>}
+                    {loadError && <ErrorAlert status="error" message={loadError.message} requestId={loadError.requestId} />}
                     {!agent && !loadError && <Skeleton h="80px" borderRadius="12px" />}
 
                     {agent && (
@@ -206,7 +203,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                     <Row label="Telepon">{agent.phone_number || "—"}</Row>
                                     <Row label="WhatsApp">{agent.whatsapp_number || "—"}</Row>
                                     <Row label="Email">{agent.email || "—"}</Row>
-                                    <Row label="Bergabung">{fmtDate(agent.joined_date)}</Row>
+                                    <Row label="Bergabung">{fmtDateID(agent.joined_date)}</Row>
                                     {agent.notes && <Row label="Catatan">{agent.notes}</Row>}
                                     {!self && <Row label="Digest WhatsApp">{agent.wa_digest_enabled ? "Ke nomor sub-agen" : "Ke nomor perusahaan"}</Row>}
                                 </Box>
@@ -224,24 +221,26 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
 
                             {!self && (
                                 <Flex {...CARD} p="16px 20px" justify="space-between" align="center" gap="12px" flexWrap="wrap">
-                                    <Flex flexDir="column" gap="2px">
+                                    <Flex flexDir="column" gap="2px" minW={0}>
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Akun Login</Text>
                                         {agent.account ? (
-                                            <Text color="#64748B" fontSize="14px">
+                                            <Text color="#64748B" fontSize="14px" overflowWrap="anywhere">
                                                 {agent.account.email} · {agent.account.enabled ? "Aktif" : "Dinonaktifkan"}
-                                                {agent.account.last_login_at ? ` · login terakhir ${fmtDate(agent.account.last_login_at)}` : " · belum pernah login"}
+                                                {agent.account.last_login_at ? ` · login terakhir ${fmtDateID(agent.account.last_login_at)}` : " · belum pernah login"}
                                             </Text>
                                         ) : (
                                             <Text color="#64748B" fontSize="14px">Belum ada akun. Sub-agen dengan akun dapat melihat nasabah, polis, dan komisinya sendiri.</Text>
                                         )}
                                     </Flex>
-                                    <Flex gap="8px">
+                                    <Flex gap="8px" flexWrap="wrap">
                                         {agent.account?.enabled && (
                                             <Button variant="outline" bg="white" borderColor="#FCA5A5" color="#DC2626" fontSize="14px" h="36px" _hover={{ bg: "#FEF2F2" }}
+                                                loading={disablingAccount}
                                                 onClick={async () => {
-                                                    const token = getAccessToken()
-                                                    if (!token) return
-                                                    try { setAgent(await disableSubAgentAccount(token, id)) } catch (err) { setLoadError(errorMessage(err, "Gagal menonaktifkan akun")) }
+                                                    if (!(await confirm({ title: "Nonaktifkan akun login?", message: `${agent.account?.email ?? "Sub-agen ini"} tidak bisa masuk lagi sampai akunnya diaktifkan kembali.`, confirmLabel: "Nonaktifkan", danger: true }))) return
+                                                    setDisablingAccount(true)
+                                                    try { setAgent(await disableSubAgentAccount(id)) } catch (err) { setLoadError(errorInfo(err, "Gagal menonaktifkan akun")) }
+                                                    finally { setDisablingAccount(false) }
                                                 }}>
                                                 Nonaktifkan
                                             </Button>
@@ -255,7 +254,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                             )}
 
                             <Box {...CARD} overflow="hidden">
-                                <Flex px="12px" pt="8px" gap="4px" borderBottom="1px solid" borderColor="#E2E8F0" role="tablist">
+                                <Flex px={{ base: "4px", sm: "12px" }} pt="8px" gap="4px" borderBottom="1px solid" borderColor="#E2E8F0" role="tablist" overflowX="auto">
                                     {TABS.map((t) => (
                                         <Button key={t.id} role="tab" aria-selected={tab === t.id} variant="ghost" fontSize="14px" h="38px" borderRadius="8px 8px 0 0"
                                             color={tab === t.id ? "#1D4ED8" : "#64748B"} fontWeight={tab === t.id ? "semibold" : "normal"}
@@ -264,8 +263,8 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                         </Button>
                                     ))}
                                 </Flex>
-                                {tab === "customers" && <CustomersTab id={id} />}
-                                {tab === "policies" && <PoliciesTab id={id} />}
+                                {tab === "customers" && <CustomersTab id={id} self={self} />}
+                                {tab === "policies" && <PoliciesTab id={id} self={self} />}
                                 {tab === "insurers" && <InsurersTab summary={summary} />}
                             </Box>
                         </>
@@ -283,18 +282,19 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
             )}
 
             <Dialog.Root open={deleteOpen} onOpenChange={(d) => { if (!d.open && !deleting) setDeleteOpen(false) }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                 <Dialog.Positioner zIndex={1501}>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
                         <Dialog.Header px="24px" pt="24px" pb="0">
-                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus sub-agen?</Dialog.Title>
+                            <Dialog.Title color="#1C2833" fontSize="15px" fontWeight="bold">Hapus sub-agen {agent?.full_name ?? "ini"}?</Dialog.Title>
                         </Dialog.Header>
                         <Dialog.Body px="24px" py="16px">
                             <Flex flexDir="column" gap="8px">
                                 <Text color="#475569" fontSize="14px">
                                     Sub-agen yang masih memiliki nasabah atau polis tidak bisa dihapus. Ubah statusnya menjadi Nonaktif agar tidak muncul lagi di pilihan.
                                 </Text>
-                                {deleteError && <Text fontSize="13px" color="#DC2626">{deleteError}</Text>}
+                                {deleteError && <ErrorAlert status="error" message={deleteError.message} requestId={deleteError.requestId} />}
                             </Flex>
                         </Dialog.Body>
                         <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -305,101 +305,99 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
 
-            <MobileBottomNav />
+            {confirmDialog}
         </Box>
     )
 }
 
-type Loaded<T> = { key: string; data: T[]; pagination: Pagination | null; error: string | null }
+type Loaded<T> = { key: string; data: T[]; pagination: Pagination | null; error: { message: string; requestId?: string } | null }
 
-function CustomersTab({ id }: { id: string }) {
+function CustomersTab({ id, self }: { id: string; self: boolean }) {
     const router = useRouter()
     const [page, setPage] = useState(1)
     const [res, setRes] = useState<Loaded<SubAgentCustomer> | null>(null)
     const key = `${id}|${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
-        getSubAgentCustomers(token, id, page, controller.signal)
+        getSubAgentCustomers(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorInfo(err, "Data nasabah belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [id, page, key])
 
     if (res?.key !== key) return <Flex p="20px"><Skeleton h="44px" w="100%" borderRadius="8px" /></Flex>
-    if (res.error) return <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{res.error}</Text>
+    if (res.error) return <Box px="20px" py="20px"><ErrorAlert status="error" message={res.error.message} requestId={res.error.requestId} /></Box>
     if (res.data.length === 0) return <Empty text="Belum ada nasabah yang dirujuk sub-agen ini." />
     return (
         <>
-            <Table.ScrollArea>
+            <CardTable below={560}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">{["NASABAH", "TIPE", "POLIS", "PREMI"].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
                     </Table.Header>
                     <Table.Body>
                         {res.data.map((c) => (
-                            <Table.Row key={c.customer_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor="pointer" _hover={{ bg: "#F8FAFC" }}
-                                onClick={() => router.push(`/agentra/customer/detail?id=${encodeURIComponent(c.customer_id)}`)}>
+                            <Table.Row key={c.customer_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor={self ? "default" : "pointer"} _hover={self ? undefined : { bg: "#F8FAFC" }}
+                                // A sub-agent is kept on /agentra/my, so a detail link would only bounce back (FF-22).
+                                onClick={self ? undefined : () => router.push(`/agentra/customer/detail?id=${encodeURIComponent(c.customer_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="14px" fontWeight="semibold">{c.display_name}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.customer_type === "company" ? "Korporat" : "Individu"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.policies_count}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(c.total_premium)}</Table.Cell>
+                                <Table.Cell data-label="TIPE" px="16px" py="10px" color="#1C2833" fontSize="14px">{c.customer_type === "company" ? "Korporat" : "Individu"}</Table.Cell>
+                                <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px">{c.policies_count}</Table.Cell>
+                                <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(c.total_premium)}</Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
             {res.pagination && <Pager p={res.pagination} onPage={setPage} />}
         </>
     )
 }
 
-function PoliciesTab({ id }: { id: string }) {
+function PoliciesTab({ id, self }: { id: string; self: boolean }) {
     const router = useRouter()
     const [page, setPage] = useState(1)
     const [res, setRes] = useState<Loaded<SubAgentPolicy> | null>(null)
     const key = `${id}|${page}`
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token) return
         const controller = new AbortController()
-        getSubAgentPolicies(token, id, page, controller.signal)
+        getSubAgentPolicies(id, page, controller.signal)
             .then((r) => setRes({ key, data: r.data ?? [], pagination: r.pagination, error: null }))
-            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorMessage(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
+            .catch((err: unknown) => { if (!controller.signal.aborted) setRes({ key, data: [], pagination: null, error: errorInfo(err, "Data polis belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.") }) })
         return () => controller.abort()
     }, [id, page, key])
 
     if (res?.key !== key) return <Flex p="20px"><Skeleton h="44px" w="100%" borderRadius="8px" /></Flex>
-    if (res.error) return <Text px="20px" py="20px" fontSize="14px" color="#DC2626">{res.error}</Text>
+    if (res.error) return <Box px="20px" py="20px"><ErrorAlert status="error" message={res.error.message} requestId={res.error.requestId} /></Box>
     if (res.data.length === 0) return <Empty text="Belum ada polis yang diterbitkan lewat sub-agen ini." />
     return (
         <>
-            <Table.ScrollArea>
+            <CardTable below={900}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">{["NO. POLIS", "NASABAH", "ASURANSI", "PERIODE", "PREMI", "KOMISI SUB-AGEN", "STATUS"].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
                     </Table.Header>
                     <Table.Body>
                         {res.data.map((p) => (
-                            <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor="pointer" _hover={{ bg: "#F8FAFC" }}
-                                onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
+                            <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor={self ? "default" : "pointer"} _hover={self ? undefined : { bg: "#F8FAFC" }}
+                                onClick={self ? undefined : () => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="13px" fontFamily="mono" whiteSpace="nowrap">{p.policy_number}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDate(p.coverage_start)} – {fmtDate(p.coverage_end)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.premium_amount)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.sub_agent_amount)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px">{RENEWAL_LABELS[p.renewal_status] ?? p.renewal_status}</Table.Cell>
+                                <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
+                                <Table.Cell data-label="ASURANSI" px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>
+                                <Table.Cell data-label="PERIODE" px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}</Table.Cell>
+                                <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.premium_amount)}</Table.Cell>
+                                <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.sub_agent_amount)}</Table.Cell>
+                                <Table.Cell data-label="STATUS" px="16px" py="10px" color="#64748B" fontSize="13px">{RENEWAL_LABELS[p.renewal_status] ?? p.renewal_status}</Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
             {res.pagination && <Pager p={res.pagination} onPage={setPage} />}
         </>
     )
@@ -410,7 +408,7 @@ function InsurersTab({ summary }: { summary: SubAgentSummary | null }) {
     if (summary.by_insurer.length === 0) return <Empty text="Belum ada premi atau komisi dari sub-agen ini." />
     const gross = summary.totals.total_commission !== undefined
     return (
-        <Table.ScrollArea>
+        <CardTable below={760}>
             <Table.Root size="sm">
                 <Table.Header>
                     <Table.Row bg="#F8FAFC">{["ASURANSI", "POLIS", "PREMI", ...(gross ? ["KOMISI KOTOR"] : []), "KOMISI SUB-AGEN", ...(gross ? ["DITAHAN AGEN UTAMA"] : [])].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
@@ -419,24 +417,24 @@ function InsurersTab({ summary }: { summary: SubAgentSummary | null }) {
                     {summary.by_insurer.map((r) => (
                         <Table.Row key={r.insurer_id} borderBottom="1px solid" borderColor="#F1F5F9">
                             <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium">{r.insurer_short_name || r.insurer_name || r.insurer_id}</Table.Cell>
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{r.policies_count}</Table.Cell>
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_premium)}</Table.Cell>
-                            {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_commission ?? 0)}</Table.Cell>}
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.sub_agent_commission)}</Table.Cell>
-                            {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.retained_commission ?? 0)}</Table.Cell>}
+                            <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px">{r.policies_count}</Table.Cell>
+                            <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_premium)}</Table.Cell>
+                            {gross && <Table.Cell data-label="KOMISI KOTOR" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_commission ?? 0)}</Table.Cell>}
+                            <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.sub_agent_commission)}</Table.Cell>
+                            {gross && <Table.Cell data-label="DITAHAN AGEN UTAMA" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.retained_commission ?? 0)}</Table.Cell>}
                         </Table.Row>
                     ))}
                     <Table.Row bg="#F8FAFC">
                         <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">Total</Table.Cell>
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">{summary.totals.policies_count}</Table.Cell>
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_premium)}</Table.Cell>
-                        {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_commission ?? 0)}</Table.Cell>}
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.sub_agent_commission)}</Table.Cell>
-                        {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.retained_commission ?? 0)}</Table.Cell>}
+                        <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">{summary.totals.policies_count}</Table.Cell>
+                        <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_premium)}</Table.Cell>
+                        {gross && <Table.Cell data-label="KOMISI KOTOR" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_commission ?? 0)}</Table.Cell>}
+                        <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.sub_agent_commission)}</Table.Cell>
+                        {gross && <Table.Cell data-label="DITAHAN AGEN UTAMA" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.retained_commission ?? 0)}</Table.Cell>}
                     </Table.Row>
                 </Table.Body>
             </Table.Root>
-        </Table.ScrollArea>
+        </CardTable>
     )
 }
 
@@ -445,18 +443,20 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
     const [email, setEmail] = useState(agent.email ?? "")
     const [password, setPassword] = useState("")
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    const [errors, setErrors] = useState<Record<string, string | undefined>>({})
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (!existing && !email.trim()) { setError("Email wajib diisi."); return }
-        if (password.length < 8) { setError("Password minimal 8 karakter."); return }
+        const fe: Record<string, string | undefined> = {}
+        if (!existing && !email.trim()) fe.email = "Email wajib diisi."
+        if (password.length < 8) fe.password = "Password minimal 8 karakter."
+        if (Object.keys(fe).length > 0) { setErrors(fe); return }
+        setErrors({})
         setSaving(true); setError(null)
         try {
-            onSaved(await saveSubAgentAccount(token, agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
+            onSaved(await saveSubAgentAccount(agent.sub_agent_id, { ...(existing ? {} : { email: email.trim() }), password }))
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan akun"))
+            setError(errorInfo(err, "Gagal menyimpan akun"))
             setSaving(false)
         }
     }
@@ -465,6 +465,7 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
 
     return (
         <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
@@ -473,18 +474,22 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                     </Dialog.Header>
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
-                            <Flex flexDir="column" gap="4px">
-                                <Text {...CLAIM_LABEL}>Email (untuk login)</Text>
-                                <Input {...CLAIM_INPUT} type="email" value={existing ? agent.account?.email ?? "" : email} disabled={existing} onChange={(e) => setEmail(e.target.value)} />
-                            </Flex>
-                            <Flex flexDir="column" gap="4px">
-                                <Text {...CLAIM_LABEL}>Password baru</Text>
-                                <Input {...CLAIM_INPUT} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                            </Flex>
+                            <Field.Root required={!existing} invalid={!!errors.email} gap="4px">
+                                <Text {...CLAIM_LABEL}>Email (untuk login){!existing && <> <Required /></>}</Text>
+                                <Input {...CLAIM_INPUT} type="email" placeholder="mis. nama@email.com" value={existing ? agent.account?.email ?? "" : email} disabled={existing}
+                                    onChange={(e) => { setEmail(e.target.value); if (errors.email) setErrors((p) => ({ ...p, email: undefined })) }} />
+                                {errors.email && <Field.ErrorText fontSize="14px">{errors.email}</Field.ErrorText>}
+                            </Field.Root>
+                            <Field.Root required invalid={!!errors.password} gap="4px">
+                                <Text {...CLAIM_LABEL}>Password baru <Required /></Text>
+                                <Input {...CLAIM_INPUT} type="password" placeholder="Tulis password baru" autoComplete="new-password" value={password}
+                                    onChange={(e) => { setPassword(e.target.value); if (errors.password) setErrors((p) => ({ ...p, password: undefined })) }} />
+                                {errors.password && <Field.ErrorText fontSize="14px">{errors.password}</Field.ErrorText>}
+                            </Field.Root>
                             <Text color="#64748B" fontSize="13px">
                                 Sampaikan password ke sub-agen. Akun ini hanya dapat melihat nasabah, polis, dan komisi milik sub-agen tersebut.
                             </Text>
-                            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -493,6 +498,7 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

@@ -33,8 +33,8 @@ export interface RevenueSummaryResponse {
     by_agent: RevenueByAgent[]
 }
 
-export async function getRevenueSummary(token: string, month?: string): Promise<RevenueSummaryResponse> {
+export async function getRevenueSummary(month?: string): Promise<RevenueSummaryResponse> {
     const qs = new URLSearchParams()
     if (month) qs.set('month', month)
-    return apiFetch<RevenueSummaryResponse>(withQuery('/revenue/summary', qs), { token })
+    return apiFetch<RevenueSummaryResponse>(withQuery('/revenue/summary', qs))
 }

@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuBan, LuCheck, LuPlus, LuPrinter, LuReceipt, LuUndo2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { errorInfo } from "@/lib/api/client"
+import { fmtIDR, localISODate, fmtDateID } from "@/lib/format"
 import {
     CANCELLATION_METHOD_LABELS, CANCELLATION_REASON_LABELS, ENDORSEMENT_COMMISSION_LABELS, ENDORSEMENT_TYPE_LABELS,
     addEndorsement, cancelPolicy, getPolicyEndorsements, previewCancellation, previewEndorsement, updateEndorsement,
@@ -13,14 +12,15 @@ import {
     type PolicyEndorsement, type PolicyEndorsementsResponse,
 } from "@/lib/api/endorsements"
 import { CALC_METHOD_LABELS, type EndorsementCalcMethod } from "@/lib/api/policy-change"
-import { FormDialog, FormField, FormRow } from "@/components/ui/form-dialog"
+import { CardTable } from "@/components/ui/card-table"
+import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
+import { CheckedField, errBorder } from "@/components/policy-detail/fields"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
-import { CLAIM_INPUT, MoneyInput } from "@/components/claims/fields"
+import { CLAIM_INPUT, MoneyInput, groupDigits } from "@/components/claims/fields"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 
 const signed = (n: number) => (n < 0 ? `− ${fmtIDR(-n)}` : fmtIDR(n))
-const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : "—")
-
 export interface BillingPanelProps {
     policy: { id: string; number: string; coverage_start: string; coverage_end: string; cancelled: boolean; hasCoverageItems: boolean }
     /** Called after any change so the page reloads the policy and its timeline. */
@@ -30,15 +30,19 @@ export interface BillingPanelProps {
 }
 
 /** Signed digits: "-" prefix kept, everything else digits only. */
+/** Rupiah input; ketik "-" di depan untuk pengurangan. */
 function SignedMoneyInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
     const neg = value.startsWith("-")
     const digits = value.replace(/\D/g, "")
     return (
-        <Flex gap="6px">
-            <Button size="sm" variant="outline" minW="44px" fontSize="14px" aria-label={neg ? "Pengurangan" : "Penambahan"}
-                onClick={() => onChange(neg ? digits : `-${digits}`)}>{neg ? "−" : "+"}</Button>
-            <MoneyInput value={digits} onChange={(d) => onChange(neg ? `-${d}` : d)} />
-        </Flex>
+        <Input {...CLAIM_INPUT} inputMode="numeric" placeholder="0" maxLength={18}
+            value={neg ? `-${groupDigits(digits)}` : groupDigits(digits)}
+            onChange={(e) => {
+                const raw = e.target.value.trim()
+                const isNeg = raw.startsWith("-") || raw.startsWith("−")
+                const d = raw.replace(/\D/g, "").slice(0, 13)
+                onChange(isNeg ? (d ? `-${d}` : "-") : d)
+            }} />
     )
 }
 
@@ -51,8 +55,13 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     })
     const [preview, setPreview] = useState<EndorsementPreview | null>(null)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const set = (p: Partial<typeof f>) => setF(x => ({ ...x, ...p }))
+    const [error, setError] = useState<FormError | null>(null)
+    // Client-side validation messages, under their fields.
+    const [fieldErr, setFieldErr] = useState<{ effective?: string; manual?: string }>({})
+    const set = (p: Partial<typeof f>) => {
+        setF(x => ({ ...x, ...p }))
+        setFieldErr(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
+    }
 
     const body = useCallback(() => ({
         endorsement_type: f.type, effective_date: f.effective, calc_method: f.method,
@@ -63,55 +72,59 @@ function EndorsementDialog({ policy, onClose, onSaved }: { policy: BillingPanelP
     }), [f])
 
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !f.effective) return
+        if (!f.effective) return
+        // Answers can arrive out of order: only the latest request may set the preview (FF-15).
+        let stale = false
         const t = setTimeout(() => {
-            previewEndorsement(token, policy.id, body()).then(setPreview).catch(() => setPreview(null))
+            previewEndorsement(policy.id, body())
+                .then((p) => { if (!stale) setPreview(p) })
+                .catch(() => { if (!stale) setPreview(null) })
         }, 300)
-        return () => clearTimeout(t)
+        return () => { stale = true; clearTimeout(t) }
     }, [body, f.effective, policy.id])
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) { setError(`Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})`); return }
-        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) { setError("Isi nominal premi dari penanggung"); return }
+        const errs: typeof fieldErr = {}
+        if (f.effective < policy.coverage_start || f.effective > policy.coverage_end) errs.effective = `Tanggal efektif harus dalam periode polis (${policy.coverage_start} s/d ${policy.coverage_end})`
+        if (f.method === "manual" && !f.manual.replace(/\D/g, "")) errs.manual = "Isi nominal premi dari penanggung"
+        if (Object.keys(errs).length > 0) { setFieldErr(errs); return }
+        setFieldErr({})
         setSaving(true); setError(null)
-        try { await addEndorsement(token, policy.id, body()); onSaved() }
-        catch (err) { setError(errorMessage(err, "Gagal mencatat endorsemen")); setSaving(false) }
+        try { await addEndorsement(policy.id, body()); onSaved() }
+        catch (err) { setError(errorInfo(err, "Gagal mencatat endosemen")); setSaving(false) }
     }
 
     return (
-        <FormDialog title="Catat Endorsemen dari Penanggung" size="620px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
+        <FormDialog title="Catat Endosemen dari Penanggung" size="620px" saving={saving} error={error} onClose={onClose} onSubmit={submit}>
             <Text fontSize="13px" color="#64748B">
                 Untuk perubahan item pertanggungan, kendaraan armada, atau lokasi, ubah langsung di panelnya (nota dibuat otomatis).
-                Pakai formulir ini untuk endorsemen lain, misalnya perpanjangan periode atau nominal yang sudah dihitung penanggung.
+                Pakai formulir ini untuk endosemen lain, misalnya perpanjangan periode atau nominal yang sudah dihitung penanggung.
             </Text>
             <FormRow>
-                <FormField label="Jenis endorsemen">
+                <FormField label="Jenis endosemen">
                     <SearchSelect value={f.type} onChange={(v) => set({ type: v as EndorsementType })}
                         options={(Object.entries(ENDORSEMENT_TYPE_LABELS) as [EndorsementType, string][]).filter(([k]) => k !== "cancellation" && k !== "stock_adjustment").map(([value, label]) => ({ value, label }))} />
                 </FormField>
-                <FormField label="Tanggal efektif"><Input {...CLAIM_INPUT} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></FormField>
+                <CheckedField label="Tanggal efektif" required error={fieldErr.effective}><Input {...CLAIM_INPUT} {...errBorder(fieldErr.effective)} type="date" value={f.effective} onChange={(e) => set({ effective: e.target.value })} /></CheckedField>
             </FormRow>
             <FormRow>
-                <FormField label="Nomor endorsemen"><Input {...CLAIM_INPUT} maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
+                <FormField label="Nomor endosemen"><Input {...CLAIM_INPUT} placeholder="mis. END-2026-001" maxLength={60} value={f.number} onChange={(e) => set({ number: e.target.value })} /></FormField>
                 <FormField label="Perhitungan premi">
                     <SearchSelect value={f.method} onChange={(v) => set({ method: v as EndorsementCalcMethod })}
                         options={(Object.entries(CALC_METHOD_LABELS) as [EndorsementCalcMethod, string][]).map(([value, label]) => ({ value, label }))} />
                 </FormField>
             </FormRow>
             <FormRow>
-                <FormField label="Perubahan premi setahun (Rp)" hint="Tekan +/− untuk penambahan / pengurangan"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
+                <FormField label="Perubahan premi setahun (Rp)"><SignedMoneyInput value={f.annual} onChange={(v) => set({ annual: v })} /></FormField>
                 {f.method === "manual"
-                    ? <FormField label="Premi endorsemen dari penanggung (Rp)"><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></FormField>
+                    ? <CheckedField label="Premi endosemen dari penanggung (Rp)" required error={fieldErr.manual}><SignedMoneyInput value={f.manual} onChange={(v) => set({ manual: v })} /></CheckedField>
                     : <FormField label="Perubahan nilai pertanggungan (Rp)"><SignedMoneyInput value={f.si} onChange={(v) => set({ si: v })} /></FormField>}
             </FormRow>
             <FormRow>
                 <FormField label="Materai nota (Rp)"><MoneyInput value={f.materai} onChange={(v) => set({ materai: v })} /></FormField>
-                <FormField label="Biaya endorsemen (Rp)"><MoneyInput value={f.biaya} onChange={(v) => set({ biaya: v })} /></FormField>
+                <FormField label="Biaya endosemen (Rp)"><MoneyInput value={f.biaya} onChange={(v) => set({ biaya: v })} /></FormField>
             </FormRow>
-            <FormField label="Keterangan"><Textarea {...CLAIM_INPUT} rows={2} maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
+            <FormField label="Keterangan"><Textarea {...CLAIM_INPUT} rows={2} placeholder="Tulis keterangan endosemen (opsional)" maxLength={1000} value={f.description} onChange={(e) => set({ description: e.target.value })} /></FormField>
             {!policy.hasCoverageItems && (
                 <Flex as="label" gap="8px" align="center" fontSize="13px" color="#1C2833">
                     <input type="checkbox" checked={f.apply} onChange={(e) => set({ apply: e.target.checked })} />
@@ -140,19 +153,17 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
     const [ref, setRef] = useState(row.settled_reference ?? "")
     const [comm, setComm] = useState(row.commission_status)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await updateEndorsement(token, policyId, row.endorsement_id, {
+            await updateEndorsement(policyId, row.endorsement_id, {
                 ...(row.note_type !== "none" ? { settled_date: date || null, settled_reference: ref.trim() || null } : {}),
                 commission_status: comm,
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal menyimpan")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal menyimpan")); setSaving(false) }
     }
 
     return (
@@ -162,10 +173,10 @@ function SettleDialog({ policyId, row, onClose, onSaved }: { policyId: string; r
                     <FormField label={credit ? "Tanggal dikembalikan ke nasabah" : "Tanggal dibayar nasabah"}>
                         <Input {...CLAIM_INPUT} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
                     </FormField>
-                    <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
+                    <FormField label="Referensi transfer"><Input {...CLAIM_INPUT} placeholder="mis. TRF-20261230-001" maxLength={100} value={ref} onChange={(e) => setRef(e.target.value)} /></FormField>
                 </FormRow>
             )}
-            <FormField label={`Komisi endorsemen (${signed(row.commission_delta)})`}
+            <FormField label={`Komisi endosemen (${signed(row.commission_delta)})`}
                 hint={row.commission_delta < 0 ? "Komisi negatif: ditarik kembali / dipotong penanggung dari komisi berikutnya." : undefined}>
                 <SearchSelect value={comm} onChange={(v) => setComm(v as typeof comm)}
                     options={(row.commission_delta < 0 ? ["pending", "clawed_back", "waived"] : ["pending", "received", "waived"])
@@ -185,7 +196,7 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     // Preview tagged with the inputs it was computed for, so a stale one is never shown.
     const [previewed, setPreviewed] = useState<{ key: string; data: CancellationPreview | null } | null>(null)
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
 
     // The usual method follows from who cancels.
     function pickReason(r: CancellationReason) {
@@ -197,30 +208,28 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     const previewable = !!date && date >= policy.coverage_start && date <= policy.coverage_end && !(method === "manual" && !refund)
     const preview = previewable && previewed?.key === previewKey ? previewed.data : null
     useEffect(() => {
-        const token = getAccessToken()
-        if (!token || !previewable) return
+        if (!previewable) return
         const t = setTimeout(() => {
-            previewCancellation(token, policy.id, { cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund) } : {}) })
+            previewCancellation(policy.id, { cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund) } : {}) })
                 .then((d) => setPreviewed({ key: previewKey, data: d })).catch(() => setPreviewed({ key: previewKey, data: null }))
         }, 250)
         return () => clearTimeout(t)
     }, [date, reason, method, refund, policy.id, previewable, previewKey])
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         setSaving(true); setError(null)
         try {
-            await cancelPolicy(token, policy.id, {
+            await cancelPolicy(policy.id, {
                 cancellation_date: date, reason, method, ...(method === "manual" ? { refund_amount: Number(refund || 0) } : {}),
                 ...(note.trim() ? { note: note.trim() } : {}), ...(number.trim() ? { endorsement_number: number.trim() } : {}),
             })
             onSaved()
-        } catch (err) { setError(errorMessage(err, "Gagal membatalkan polis")); setSaving(false) }
+        } catch (err) { setError(errorInfo(err, "Gagal membatalkan polis")); setSaving(false) }
     }
 
     return (
         <FormDialog title={`Batalkan polis ${policy.number}?`} size="560px" saving={saving} error={error} submitLabel="Batalkan Polis" onClose={onClose} onSubmit={submit}>
+            <Text fontSize="13px" color="#64748B">Polis dibatalkan lewat endosemen pembatalan mulai tanggal pembatalan di bawah. Premi yang dikembalikan mengikuti metode yang dipilih.</Text>
             <FormRow>
                 <FormField label="Tanggal pembatalan"><Input {...CLAIM_INPUT} type="date" min={policy.coverage_start} max={policy.coverage_end} value={date} onChange={(e) => setDate(e.target.value)} /></FormField>
                 <FormField label="Alasan">
@@ -234,8 +243,8 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
             </FormField>
             {method === "manual" && <FormField label="Nominal pengembalian (Rp)"><MoneyInput value={refund} onChange={setRefund} /></FormField>}
             <FormRow>
-                <FormField label="Nomor endorsemen pembatalan"><Input {...CLAIM_INPUT} maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
-                <FormField label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
+                <FormField label="Nomor endosemen pembatalan"><Input {...CLAIM_INPUT} placeholder="mis. END-2026-002" maxLength={60} value={number} onChange={(e) => setNumber(e.target.value)} /></FormField>
+                <FormField label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan pembatalan (opsional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></FormField>
             </FormRow>
             {preview && (
                 <Box p="12px" bg="#FEF2F2" border="1px solid" borderColor="#FECACA" borderRadius="8px" fontSize="13px">
@@ -253,17 +262,15 @@ function CancelDialog({ policy, onClose, onSaved }: { policy: BillingPanelProps[
     )
 }
 
-/** "Nota & Endorsemen": the original debit note, every endorsement note with its commission, and cancellation. */
+/** "Nota & Endosemen": the original debit note, every endorsement note with its commission, and cancellation. */
 export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProps) {
     const [data, setData] = useState<PolicyEndorsementsResponse | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<FormError | null>(null)
     const [dialog, setDialog] = useState<null | "add" | "cancel" | { settle: PolicyEndorsement }>(null)
     const { confirm, dialog: confirmDialog } = useConfirm()
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getPolicyEndorsements(token, policy.id).then(setData).catch((err) => setError(errorMessage(err, "Nota endorsemen belum bisa dimuat.")))
+        getPolicyEndorsements(policy.id).then((d) => { setError(null); setData(d) }).catch((err) => setError(errorInfo(err, "Nota endosemen belum bisa dimuat.")))
     }, [policy.id])
     useEffect(() => { load() }, [load, refreshKey])
 
@@ -271,43 +278,41 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     const s = data?.summary
 
     async function voidRow(r: PolicyEndorsement) {
-        const token = getAccessToken()
-        if (!token) return
         if (!(await confirm({ title: `Void nota ${r.note_number ?? ""}?`, message: "Nota tidak dihitung lagi di tagihan dan komisi. Pakai bila nota salah dibuat.", danger: true, confirmLabel: "Void" }))) return
-        try { await updateEndorsement(token, policy.id, r.endorsement_id, { is_void: true }); saved() }
-        catch (err) { setError(errorMessage(err, "Gagal membatalkan nota")) }
+        try { await updateEndorsement(policy.id, r.endorsement_id, { is_void: true }); saved() }
+        catch (err) { setError(errorInfo(err, "Gagal membatalkan nota")) }
     }
 
     return (
-        <Box id="nota" scrollMarginTop="80px" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box id="nota" scrollMarginTop="80px" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" gap="8px" mb="16px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuReceipt size={16} color="#0D1B3E" />
-                    <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nota & Endorsemen</Text>
+                    <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nota & Endosemen</Text>
                 </Flex>
                 {!policy.cancelled && (
-                    <Flex gap="8px">
-                        <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("add")}><LuPlus size={12} /> Catat Endorsemen</Button>
+                    <Flex gap="8px" flexWrap="wrap">
+                        <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("add")}><LuPlus size={12} /> Endosemen Premi (terbitkan nota)</Button>
                         <Button size="xs" variant="outline" fontSize="13px" color="#DC2626" borderColor="#FECACA" onClick={() => setDialog("cancel")}><LuBan size={12} /> Batalkan Polis</Button>
                     </Flex>
                 )}
             </Flex>
 
-            {error && <Text color="#DC2626" fontSize="13px" mb="8px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {data?.cancellation && (
                 <Box mb="12px" p="12px" bg="#F1F5F9" borderRadius="8px" fontSize="13px">
-                    <Text fontWeight="semibold" color="#1C2833">Polis dibatalkan per {fmtDate(data.cancellation.date)}</Text>
+                    <Text fontWeight="semibold" color="#1C2833">Polis dibatalkan per {fmtDateID(data.cancellation.date)}</Text>
                     <Text color="#64748B">{CANCELLATION_REASON_LABELS[data.cancellation.reason] ?? data.cancellation.reason} · {CANCELLATION_METHOD_LABELS[data.cancellation.method] ?? data.cancellation.method}{data.cancellation.note ? ` · ${data.cancellation.note}` : ""}</Text>
                 </Box>
             )}
 
             {!data ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="14px">
-                    <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(4, 1fr)" }} gap="10px">
+                    <Grid templateColumns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="10px">
                         {[
                             ["Nota debit polis", s?.debit_note_number ?? "—", fmtIDR(s?.issued_premium ?? 0)],
-                            ["Premi endorsemen", `${s?.endorsement_count ?? 0} nota`, signed(s?.endorsement_premium ?? 0)],
-                            ["Total premi ditagih", "polis + endorsemen", fmtIDR(s?.billed_premium ?? 0)],
+                            ["Premi endosemen", `${s?.endorsement_count ?? 0} nota`, signed(s?.endorsement_premium ?? 0)],
+                            ["Total premi ditagih", "polis + endosemen", fmtIDR(s?.billed_premium ?? 0)],
                             ["Belum lunas", `kredit ${fmtIDR(s?.open_credit_amount ?? 0)}`, fmtIDR(s?.open_debit_amount ?? 0)],
                         ].map(([label, sub, value]) => (
                             <Box key={label} p="10px 12px" bg="#F8FAFC" borderRadius="8px" border="1px solid" borderColor="#E2E8F0">
@@ -319,9 +324,9 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                     </Grid>
 
                     {data.items.length === 0
-                        ? <Text color="#64748B" fontSize="14px">Belum ada endorsemen yang mengubah premi.</Text>
+                        ? <Text color="#64748B" fontSize="14px">Belum ada endosemen yang mengubah premi.</Text>
                         : (
-                            <Box overflowX="auto">
+                            <CardTable below={900}>
                                 <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                                     <Box as="thead">
                                         <Box as="tr" color="#64748B" textAlign="left">
@@ -335,23 +340,23 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                                     <Text fontWeight="semibold">{r.note_number ?? "—"}</Text>
                                                     {r.endorsement_number && <Text color="#64748B">End. {r.endorsement_number}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">{fmtDate(r.effective_date)}</Box>
-                                                <Box as="td" py="8px" pr="10px">
+                                                <Box as="td" data-label="Berlaku" py="8px" pr="10px" whiteSpace="nowrap">{fmtDateID(r.effective_date)}</Box>
+                                                <Box as="td" data-label="Jenis" py="8px" pr="10px">
                                                     <Text>{ENDORSEMENT_TYPE_LABELS[r.endorsement_type] ?? r.endorsement_type}</Text>
                                                     {r.description && <Text color="#64748B" lineClamp={2}>{r.description}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap" color={r.gross_amount < 0 ? "#B91C1C" : undefined}>
+                                                <Box as="td" data-label="Premi" py="8px" pr="10px" whiteSpace="nowrap" color={r.gross_amount < 0 ? "#B91C1C" : undefined}>
                                                     {signed(r.gross_amount)}
                                                     {r.calc_method !== "manual" && r.annual_premium_delta !== 0 && <Text color="#94A3B8">setahun {signed(r.annual_premium_delta)}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">
+                                                <Box as="td" data-label="Komisi" py="8px" pr="10px" whiteSpace="nowrap">
                                                     {signed(r.commission_delta)}
                                                     <Text color="#64748B">{ENDORSEMENT_COMMISSION_LABELS[r.commission_status]}</Text>
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px">
+                                                <Box as="td" data-label="Pelunasan" py="8px" pr="10px">
                                                     {r.note_type === "none" ? "—" : r.is_settled
-                                                        ? <Badge bg="#DCFCE7" color="#16A34A" fontSize="13px">{r.note_type === "credit" ? "Dikembalikan" : "Lunas"} {fmtDate(r.settled_date)}</Badge>
-                                                        : <Badge bg="#FEF3C7" color="#B45309" fontSize="13px">{r.due_date ? `Jatuh tempo ${fmtDate(r.due_date)}` : "Belum"}</Badge>}
+                                                        ? <Badge bg="#DCFCE7" color="#16A34A" fontSize="13px">{r.note_type === "credit" ? "Dikembalikan" : "Lunas"} {fmtDateID(r.settled_date)}</Badge>
+                                                        : <Badge bg="#FEF3C7" color="#B45309" fontSize="13px">{r.due_date ? `Jatuh tempo ${fmtDateID(r.due_date)}` : "Belum"}</Badge>}
                                                 </Box>
                                                 <Box as="td" py="8px" whiteSpace="nowrap">
                                                     {!r.is_void && (
@@ -370,7 +375,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                         ))}
                                     </Box>
                                 </Box>
-                            </Box>
+                            </CardTable>
                         )}
                 </Flex>
             )}

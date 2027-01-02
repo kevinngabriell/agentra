@@ -1,21 +1,22 @@
 "use client"
 
 import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { Badge, Box, Button, Dialog, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, Grid, IconButton, Input, Portal, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
-import { getAccessToken } from "@/lib/auth/session"
-import { errorMessage } from "@/lib/api/client"
+import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
+import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     RISK_GROUP_LABELS, addDeclaration, deleteDeclaration, getDeclarations, getRiskDetails, saveRiskDetails, updateDeclaration,
     type CargoDeclaration, type CargoDeclarations, type PolicyRiskDetails, type RiskDetails, type RiskGroup, type RiskMember,
 } from "@/lib/api/risk-details"
-import { fmtIDR, localISODate } from "@/lib/format"
+import { fmtIDR, localISODate, fmtDateID, fmtNumberID } from "@/lib/format"
 import { CLAIM_INPUT, CLAIM_LABEL, MoneyInput } from "@/components/claims/fields"
 import { RiskDetailsFields } from "./RiskDetailsFields"
 import {
     EXTENSION_LABELS, FAMILY_TYPE_OPTIONS, ICC_OPTIONS, INSPECTION_OPTIONS, LABEL_OF, MOTOR_COVERAGE_OPTIONS, SURVEY_OPTIONS,
     TARIFF_REGION_OPTIONS, TRAVEL_AREA_OPTIONS, TRAVEL_PLAN_OPTIONS, USAGE_OPTIONS,
-    membersFormFrom, membersToPayload, riskFormFrom, riskFormToPayload, validateRisk,
+    membersFormFrom, membersToPayload, riskFormFrom, riskFormToPayload, validateRisk, PA_SEATS_REQUIRED,
     type MemberForm, type RiskForm,
 } from "./model"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
@@ -27,18 +28,15 @@ export interface RiskDetailsPanelProps {
     onChanged?: () => void
 }
 
-function fmtDate(iso: string | null | undefined) {
-    return iso ? new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }) : ""
-}
-
 function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, children }: {
-    title: string; wide?: boolean; saving: boolean; error: string | null; submitLabel: string
+    title: string; wide?: boolean; saving: boolean; error: { message: string; requestId?: string } | null; submitLabel: string
     onClose: () => void; onSubmit: () => void; children: ReactNode
 }) {
     const { open: shown } = useOpenOnMount()
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW={wide ? "720px" : "520px"} w="94vw" shadow="xl">
@@ -48,7 +46,7 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
                     <Dialog.Body px="24px" py="16px">
                         <Flex flexDir="column" gap="12px">
                             {children}
-                            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+                            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
                         </Flex>
                     </Dialog.Body>
                     <Dialog.Footer px="24px" pb="24px" pt="8px" gap="8px">
@@ -57,18 +55,23 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, required, error, children }: { label: string; required?: boolean; error?: string; children: ReactNode }) {
     return (
         <Flex flexDir="column" gap="4px">
-            <Text {...CLAIM_LABEL}>{label}</Text>
+            <Text {...CLAIM_LABEL}>{label}{required && <Text as="span" color="#DC2626"> *</Text>}</Text>
             {children}
+            {error && <Text fontSize="13px" color="#DC2626">{error}</Text>}
         </Flex>
     )
 }
+
+/** Red border for a field with a validation error; spread after CLAIM_INPUT. */
+const errBorder = (error?: string) => (error ? { borderColor: "#DC2626" } : {})
 
 // ── Read-only view ───────────────────────────────────────────────────────────
 
@@ -86,18 +89,18 @@ function rowsFor(group: RiskGroup, d: RiskDetails): Row[] {
             ["Wilayah Tarif OJK", LABEL_OF(TARIFF_REGION_OPTIONS, d.tariff_region ? String(d.tariff_region) : "")],
             ["TJH Pihak Ketiga", rp(d.tpl_limit)], ["PA Pengemudi", rp(d.pa_driver_limit)],
             ["PA Penumpang / orang", d.pa_passenger_limit ? `${rp(d.pa_passenger_limit)} × ${d.pa_passenger_seats ?? "?"} kursi` : ""],
-            ["Inspeksi", LABEL_OF(INSPECTION_OPTIONS, d.inspection_status)], ["Tanggal Inspeksi", fmtDate(d.inspection_date)],
+            ["Inspeksi", LABEL_OF(INSPECTION_OPTIONS, d.inspection_status)], ["Tanggal Inspeksi", (d.inspection_date ? fmtDateID(d.inspection_date) : "")],
         )
     } else if (group === "cargo") {
         rows.push(
             ["Alat Angkut", d.conveyance_name ?? ""],
             ["Rute", d.voyage_from || d.voyage_to ? `${d.voyage_from || "?"} → ${d.voyage_to || "?"}` : ""],
-            ["No. B/L / AWB", d.bl_awb_number ?? ""], ["Keberangkatan", fmtDate(d.departure_date)],
+            ["No. B/L / AWB", d.bl_awb_number ?? ""], ["Keberangkatan", (d.departure_date ? fmtDateID(d.departure_date) : "")],
             ["Klausul ICC", LABEL_OF(ICC_OPTIONS, d.icc_clause)], ["Deskripsi Barang", d.goods_description ?? ""],
         )
     } else if (group === "travel") {
         const cur = d.benefit_currency ?? ""
-        const fc = (n: number | null | undefined) => (n === null || n === undefined ? "" : `${cur} ${n.toLocaleString("id-ID")}`)
+        const fc = (n: number | null | undefined) => (n === null || n === undefined ? "" : `${cur} ${fmtNumberID(n)}`)
         rows.push(
             ["Negara Tujuan", d.destinations ?? ""], ["No. Sertifikat Schengen", d.schengen_certificate_no ?? ""],
             ["Plan", [LABEL_OF(TRAVEL_PLAN_OPTIONS, d.travel_plan_type), d.plan_tier, d.max_trip_days ? `maks. ${d.max_trip_days} hari/perjalanan` : ""].filter(Boolean).join(" · ")],
@@ -109,7 +112,7 @@ function rowsFor(group: RiskGroup, d: RiskDetails): Row[] {
     } else if (group === "fire") {
         rows.push(
             ["Kode Okupasi", d.occupation_code ?? ""], ["Okupasi", d.occupation_description ?? ""],
-            ["Status Survei", LABEL_OF(SURVEY_OPTIONS, d.survey_status)], ["Tanggal Survei", fmtDate(d.survey_date)],
+            ["Status Survei", LABEL_OF(SURVEY_OPTIONS, d.survey_status)], ["Tanggal Survei", (d.survey_date ? fmtDateID(d.survey_date) : "")],
             ["BI — Laba Kotor", rp(d.bi_gross_profit)],
             ["BI — Periode Ganti Rugi", d.bi_indemnity_months ? `${d.bi_indemnity_months} bulan` : ""],
             ["BI — Risiko Sendiri Waktu", d.bi_time_deductible_days ? `${d.bi_time_deductible_days} hari` : ""],
@@ -122,7 +125,7 @@ function rowsFor(group: RiskGroup, d: RiskDetails): Row[] {
 
 function ViewGrid({ rows }: { rows: Row[] }) {
     return (
-        <Grid templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" }} gap="14px 20px">
+        <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" }} gap="14px 20px">
             {rows.map(([label, value]) => (
                 <Flex key={label} flexDir="column" gap="2px" minW="0">
                     <Text color="#64748B" fontSize="13px" fontWeight="semibold">{label.toUpperCase()}</Text>
@@ -153,7 +156,7 @@ function MembersTable({ members, role, title }: { members: RiskMember[]; role: R
     return (
         <Flex flexDir="column" gap="6px">
             <Text color="#64748B" fontSize="13px" fontWeight="semibold">{title.toUpperCase()} ({rows.length})</Text>
-            <Box overflowX="auto">
+            <CardTable below={720}>
                 <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                     <Box as="thead">
                         <Box as="tr" color="#64748B" textAlign="left">
@@ -179,26 +182,26 @@ function MembersTable({ members, role, title }: { members: RiskMember[]; role: R
                         {rows.map(m => (
                             <Box as="tr" key={m.member_id} borderTop="1px solid #E2E8F0" color="#1C2833">
                                 <Box as="td" py="6px" pr="12px" fontWeight="medium">{m.full_name}</Box>
-                                <Box as="td" py="6px" pr="12px">{m.id_number ?? "—"}</Box>
-                                <Box as="td" py="6px" pr="12px">{fmtDate(m.birth_date) || "—"}</Box>
-                                <Box as="td" py="6px" pr="12px">{m.relationship ?? "—"}</Box>
+                                <Box as="td" data-label={role === "traveller" ? "Paspor" : "Identitas"} py="6px" pr="12px">{m.id_number ?? "—"}</Box>
+                                <Box as="td" data-label="Tgl Lahir" py="6px" pr="12px">{(m.birth_date ? fmtDateID(m.birth_date) : "") || "—"}</Box>
+                                <Box as="td" data-label="Hubungan" py="6px" pr="12px">{m.relationship ?? "—"}</Box>
                                 {role === "traveller"
                                     ? <>
-                                        <Box as="td" py="6px" pr="12px">{m.certificate_number ?? "—"}</Box>
-                                        <Box as="td" py="6px">{m.trip_start ? `${fmtDate(m.trip_start)} – ${fmtDate(m.trip_end ?? null) || "?"}` : "—"}</Box>
+                                        <Box as="td" data-label="Sertifikat" py="6px" pr="12px">{m.certificate_number ?? "—"}</Box>
+                                        <Box as="td" data-label="Perjalanan" py="6px">{m.trip_start ? `${(m.trip_start ? fmtDateID(m.trip_start) : "")} – ${(m.trip_end ?? null ? fmtDateID(m.trip_end ?? null) : "") || "?"}` : "—"}</Box>
                                     </>
                                     : role === "beneficiary"
-                                    ? <Box as="td" py="6px" textAlign="right">{m.share_percent === null ? "—" : `${m.share_percent}%`}</Box>
+                                    ? <Box as="td" data-label="Bagian" py="6px" textAlign="right">{m.share_percent === null ? "—" : `${m.share_percent}%`}</Box>
                                     : <>
-                                        <Box as="td" py="6px" pr="12px" textAlign="right">{money(m.benefit_death)}</Box>
-                                        <Box as="td" py="6px" pr="12px" textAlign="right">{money(m.benefit_disability)}</Box>
-                                        <Box as="td" py="6px" textAlign="right">{money(m.benefit_medical)}</Box>
+                                        <Box as="td" data-label="Meninggal" py="6px" pr="12px" textAlign="right">{money(m.benefit_death)}</Box>
+                                        <Box as="td" data-label="Cacat Tetap" py="6px" pr="12px" textAlign="right">{money(m.benefit_disability)}</Box>
+                                        <Box as="td" data-label="Medis" py="6px" textAlign="right">{money(m.benefit_medical)}</Box>
                                     </>}
                             </Box>
                         ))}
                     </Box>
                 </Box>
-            </Box>
+            </CardTable>
         </Flex>
     )
 }
@@ -226,14 +229,18 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
         sum_insured: String(editing.sum_insured), premium_amount: String(editing.premium_amount), notes: editing.notes ?? "",
     } : EMPTY_DECLARATION())
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const set = (p: Partial<DeclarationForm>) => setForm(f => ({ ...f, ...p }))
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof DeclarationForm, string>>>({})
+    const set = (p: Partial<DeclarationForm>) => {
+        setForm(f => ({ ...f, ...p }))
+        setFieldErrors(e => ({ ...e, ...Object.fromEntries(Object.keys(p).map(k => [k, undefined])) }))
+    }
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
-        if (!form.declaration_date) { setError("Tanggal deklarasi wajib diisi"); return }
-        if (!form.sum_insured) { setError("Nilai pertanggungan wajib diisi"); return }
+        const errs: Partial<Record<keyof DeclarationForm, string>> = {}
+        if (!form.declaration_date) errs.declaration_date = "Tanggal deklarasi wajib diisi"
+        if (!form.sum_insured) errs.sum_insured = "Nilai pertanggungan wajib diisi"
+        if (Object.keys(errs).length > 0) { setFieldErrors(errs); return }
         setSaving(true); setError(null)
         const text = (v: string) => (v.trim() === "" ? null : v.trim())
         const body = {
@@ -244,31 +251,31 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
             sum_insured: Number(form.sum_insured), premium_amount: Number(form.premium_amount || 0),
         }
         try {
-            if (editing) await updateDeclaration(token, policyId, editing.declaration_id, body)
-            else await addDeclaration(token, policyId, body)
+            if (editing) await updateDeclaration(policyId, editing.declaration_id, body)
+            else await addDeclaration(policyId, body)
             onSaved()
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan deklarasi"))
+            setError(errorInfo(err, "Gagal menyimpan deklarasi"))
             setSaving(false)
         }
     }
 
     return (
         <Shell title={editing ? "Ubah Deklarasi" : "Tambah Deklarasi Pengiriman"} saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
-            <Field label="Tanggal Deklarasi"><Input {...CLAIM_INPUT} type="date" value={form.declaration_date} onChange={(e) => set({ declaration_date: e.target.value })} /></Field>
-            <Field label="No. B/L atau AWB"><Input {...CLAIM_INPUT} maxLength={60} value={form.bl_awb_number} onChange={(e) => set({ bl_awb_number: e.target.value.toUpperCase() })} /></Field>
-            <Field label="Nama Kapal / Alat Angkut"><Input {...CLAIM_INPUT} maxLength={120} value={form.conveyance_name} onChange={(e) => set({ conveyance_name: e.target.value })} /></Field>
+            <Field label="Tanggal Deklarasi" required error={fieldErrors.declaration_date}><Input {...CLAIM_INPUT} {...errBorder(fieldErrors.declaration_date)} type="date" value={form.declaration_date} onChange={(e) => set({ declaration_date: e.target.value })} /></Field>
+            <Field label="No. B/L atau AWB"><Input {...CLAIM_INPUT} placeholder="mis. MAEU1234567" maxLength={60} value={form.bl_awb_number} onChange={(e) => set({ bl_awb_number: e.target.value.toUpperCase() })} /></Field>
+            <Field label="Nama Kapal / Alat Angkut"><Input {...CLAIM_INPUT} placeholder="mis. MV Contoh Voyage" maxLength={120} value={form.conveyance_name} onChange={(e) => set({ conveyance_name: e.target.value })} /></Field>
             <Flex gap="12px">
                 <Box flex="1"><Field label="Asal"><Input {...CLAIM_INPUT} maxLength={120} value={form.voyage_from} onChange={(e) => set({ voyage_from: e.target.value })} /></Field></Box>
                 <Box flex="1"><Field label="Tujuan"><Input {...CLAIM_INPUT} maxLength={120} value={form.voyage_to} onChange={(e) => set({ voyage_to: e.target.value })} /></Field></Box>
             </Flex>
             <Field label="Tanggal Keberangkatan"><Input {...CLAIM_INPUT} type="date" value={form.departure_date} onChange={(e) => set({ departure_date: e.target.value })} /></Field>
-            <Field label="Deskripsi Barang"><Textarea {...CLAIM_INPUT} rows={2} maxLength={2000} value={form.goods_description} onChange={(e) => set({ goods_description: e.target.value })} /></Field>
+            <Field label="Deskripsi Barang"><Textarea {...CLAIM_INPUT} placeholder="Tulis deskripsi barang" rows={2} maxLength={2000} value={form.goods_description} onChange={(e) => set({ goods_description: e.target.value })} /></Field>
             <Flex gap="12px">
-                <Box flex="1"><Field label="Nilai Pertanggungan (Rp)"><MoneyInput value={form.sum_insured} onChange={(v) => set({ sum_insured: v })} /></Field></Box>
+                <Box flex="1"><Field label="Nilai Pertanggungan (Rp)" required error={fieldErrors.sum_insured}><MoneyInput value={form.sum_insured} onChange={(v) => set({ sum_insured: v })} /></Field></Box>
                 <Box flex="1"><Field label="Premi (Rp)"><MoneyInput value={form.premium_amount} onChange={(v) => set({ premium_amount: v })} /></Field></Box>
             </Flex>
-            <Field label="Catatan"><Input {...CLAIM_INPUT} maxLength={500} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+            <Field label="Catatan"><Input {...CLAIM_INPUT} placeholder="Tulis catatan" maxLength={500} value={form.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
         </Shell>
     )
 }
@@ -276,23 +283,19 @@ function DeclarationDialog({ policyId, editing, onClose, onSaved }: {
 function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChanged?: () => void }) {
     const { confirm, dialog: confirmDialog } = useConfirm()
     const [data, setData] = useState<CargoDeclarations | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [dialog, setDialog] = useState<{ editing: CargoDeclaration | null } | null>(null)
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getDeclarations(token, policyId).then(setData).catch((err) => setError(errorMessage(err, "Deklarasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getDeclarations(policyId).then(setData).catch((err) => setError(errorInfo(err, "Deklarasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policyId])
 
     useEffect(() => { load() }, [load])
 
     async function remove(d: CargoDeclaration) {
-        const token = getAccessToken()
-        if (!token) return
-        if (!(await confirm({ title: `Hapus deklarasi ${d.bl_awb_number ?? fmtDate(d.declaration_date)}?`, confirmLabel: "Hapus", danger: true }))) return
-        try { await deleteDeclaration(token, policyId, d.declaration_id); load(); onChanged?.() }
-        catch (err) { setError(errorMessage(err, "Gagal menghapus deklarasi")) }
+        if (!(await confirm({ title: `Hapus deklarasi kargo ${d.bl_awb_number ?? (d.declaration_date ? fmtDateID(d.declaration_date) : "")}?`, message: "Deklarasi kargo ini dihapus dari polis ini.", confirmLabel: "Hapus", danger: true }))) return
+        try { await deleteDeclaration(policyId, d.declaration_id); load(); onChanged?.() }
+        catch (err) { setError(errorInfo(err, "Gagal menghapus deklarasi")) }
     }
 
     return (
@@ -309,7 +312,7 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
                 </Box>
                 <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Deklarasi</Button>
             </Flex>
-            {error && <Text color="#DC2626" fontSize="13px" role="alert">{error}</Text>}
+            {error && <ErrorAlert status="error" message={error.message} requestId={error.requestId} />}
             {!data ? <Skeleton h="48px" /> : data.items.length === 0 ? (
                 <Text color="#64748B" fontSize="14px">Belum ada deklarasi pengiriman</Text>
             ) : (
@@ -317,7 +320,7 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
                     {data.items.map(d => (
                         <Flex key={d.declaration_id} justify="space-between" align="flex-start" gap="12px" p="10px 12px" border="1px solid" borderColor="#E2E8F0" borderRadius="8px">
                             <Flex flexDir="column" gap="2px" minW="0">
-                                <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{d.bl_awb_number ?? "Tanpa No. B/L"} · {fmtDate(d.declaration_date)}</Text>
+                                <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{d.bl_awb_number ?? "Tanpa No. B/L"} · {(d.declaration_date ? fmtDateID(d.declaration_date) : "")}</Text>
                                 <Text color="#64748B" fontSize="13px">
                                     {[d.conveyance_name, d.voyage_from || d.voyage_to ? `${d.voyage_from ?? "?"} → ${d.voyage_to ?? "?"}` : null, d.goods_description].filter(Boolean).join(" · ")}
                                 </Text>
@@ -347,18 +350,16 @@ function DeclarationsSection({ policyId, onChanged }: { policyId: string; onChan
 /** "Detail Risiko" card: product-specific data (vehicle, shipment, travellers, insured people, property). Hidden for products without any. */
 export function RiskDetailsPanel({ policy, onChanged }: RiskDetailsPanelProps) {
     const [data, setData] = useState<PolicyRiskDetails | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
     const [editing, setEditing] = useState(false)
 
     const load = useCallback(() => {
-        const token = getAccessToken()
-        if (!token) return
-        getRiskDetails(token, policy.id).then(setData).catch((err) => setError(errorMessage(err, "Detail risiko belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
+        getRiskDetails(policy.id).then(setData).catch((err) => setError(errorInfo(err, "Detail risiko belum bisa dibuka. Periksa sinyal internet, lalu coba lagi.")))
     }, [policy.id])
 
     useEffect(() => { load() }, [load])
 
-    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px"><Text color="#DC2626" fontSize="14px" role="alert">{error}</Text></Box>
+    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
     if (!data) return <Skeleton h="120px" borderRadius="12px" />
     const group = data.risk_group
     if (!group) return null
@@ -369,9 +370,9 @@ export function RiskDetailsPanel({ policy, onChanged }: RiskDetailsPanelProps) {
     const hasContent = rows.length > 0 || data.members.length > 0 || hasExtensions || isOpenCover
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
-            <Flex align="center" justify="space-between" gap="8px" mb="16px">
-                <Flex align="center" gap="8px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
+            <Flex align="center" justify="space-between" gap="8px" flexWrap="wrap" mb="16px">
+                <Flex align="center" gap="8px" flexWrap="wrap">
                     <LuCar size={16} color="#0D1B3E" />
                     <Text color="#1C2833" fontSize="15px" fontWeight="semibold">{RISK_GROUP_LABELS[group]}</Text>
                     {isOpenCover && <Badge px="8px" py="2px" borderRadius="full" bg="#E0F2FE" color="#0369A1" fontSize="13px">Open Cover</Badge>}
@@ -413,23 +414,27 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
     const [form, setForm] = useState<RiskForm>(() => riskFormFrom(current.details))
     const [members, setMembers] = useState<MemberForm[]>(() => membersFormFrom(current.members))
     const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<{ message: string; requestId?: string } | null>(null)
+    // Validation message for the group as a whole, shown under the fields.
+    const [groupError, setGroupError] = useState<string | undefined>(undefined)
+    const [seatsError, setSeatsError] = useState<string | undefined>(undefined)
 
     async function submit() {
-        const token = getAccessToken()
-        if (!token) return
         const problem = validateRisk(form, members, group)
-        if (problem) { setError(problem); return }
+        setSeatsError(problem === PA_SEATS_REQUIRED ? problem : undefined)
+        if (problem === PA_SEATS_REQUIRED) return
+        if (problem) { setGroupError(problem); return }
+        setGroupError(undefined)
         setSaving(true); setError(null)
         try {
             const hasMembers = group === "travel" || group === "pa"
-            const next = await saveRiskDetails(token, policy.id, {
+            const next = await saveRiskDetails(policy.id, {
                 ...(group !== "pa" ? { risk_details: riskFormToPayload(form, group) } : {}),
                 ...(hasMembers ? { members: membersToPayload(members) } : {}),
             })
             onSaved(next)
         } catch (err) {
-            setError(errorMessage(err, "Gagal menyimpan detail risiko"))
+            setError(errorInfo(err, "Gagal menyimpan detail risiko"))
             setSaving(false)
         }
     }
@@ -437,9 +442,11 @@ function EditDialog({ policy, group, current, onClose, onSaved }: {
     return (
         <Shell title={`${RISK_GROUP_LABELS[group]} — ${policy.number}`} wide saving={saving} error={error} submitLabel="Simpan" onClose={onClose} onSubmit={submit}>
             <RiskDetailsFields
-                group={group} form={form} onChange={(p) => setForm(f => ({ ...f, ...p }))}
-                members={members} onMembersChange={setMembers}
+                group={group} form={form} onChange={(p) => { setGroupError(undefined); setSeatsError(undefined); setForm(f => ({ ...f, ...p })) }}
+                members={members} onMembersChange={(m) => { setGroupError(undefined); setMembers(m) }}
                 coverage={{ start: policy.coverage_start, end: policy.coverage_end }}
+                error={groupError}
+                seatsError={seatsError}
             />
         </Shell>
     )
