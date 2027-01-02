@@ -3,7 +3,7 @@
 import { TodayTasksCard } from "@/components/tasks"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, Button, Center, Flex, Grid, IconButton, Spinner, Text } from "@chakra-ui/react"
+import { Box, Button, Center, Flex, Grid, Spinner, Text } from "@chakra-ui/react"
 import Link from "next/link"
 import {
   FiFileText, FiRefreshCw, FiDollarSign, FiCheckCircle, FiCalendar, FiPlus,
@@ -110,7 +110,7 @@ function Welcome({ name, urgentCount }: { name: string; urgentCount: number }) {
       </Box>
       <Button
         asChild
-        display={{ base: "none", md: "inline-flex" }}
+        w={{ base: "100%", md: "auto" }}
         bg={NAVY} color="white" h="44px" px="24px" fontSize="15px" fontWeight="semibold" borderRadius="12px"
         _hover={{ bg: "#1a2f5c" }} _focusVisible={FOCUS}
       >
@@ -194,25 +194,25 @@ function AksiHariIni({ actions }: { actions: TodayAction[] }) {
             return (
               <Flex
                 key={a.policy_id}
-                gap="16px"
-                px="24px"
+                gap="12px 16px"
+                px={{ base: "16px", md: "24px" }}
                 py="20px"
-                align={{ base: "stretch", md: "center" }}
-                flexDir={{ base: "column", md: "row" }}
+                align="center"
+                flexWrap="wrap"
                 borderBottom={i < actions.length - 1 ? "1px solid" : "none"}
                 borderColor="#E2E8F0"
                 _hover={{ bg: "#F8FAFC" }}
               >
-                <Box flex="1" minW={0}>
+                <Box flex="1 1 220px" minW={0}>
                   <Text color={INK} fontSize="17px" fontWeight="bold" lineHeight="1.3">{a.customer_name}</Text>
                   <Text color={INK_SOFT} fontSize="15px" mt="2px">{productLabel} · {a.insurer_name}</Text>
                 </Box>
-                <Flex align="center" gap="8px" px="14px" py="8px" borderRadius="full" bg={status.bg} alignSelf={{ base: "flex-start", md: "center" }} flexShrink={0}>
+                <Flex align="center" gap="8px" px="14px" py="8px" borderRadius="full" bg={status.bg} flexShrink={0}>
                   {status.urgent ? <FiAlertCircle size={18} color={status.color} aria-hidden="true" /> : <FiClock size={18} color={status.color} aria-hidden="true" />}
                   <Text color={status.color} fontSize="15px" fontWeight="bold">{status.label}</Text>
                 </Flex>
                 <Button
-                  bg={NAVY} color="white" h="44px" px="20px" fontSize="15px" fontWeight="semibold" borderRadius="12px"
+                  bg={NAVY} color="white" h="44px" px="20px" fontSize="15px" fontWeight="semibold" borderRadius="12px" flex={{ base: "1 1 auto", md: "0 0 auto" }}
                   _hover={{ bg: "#1a2f5c" }} _focusVisible={FOCUS}
                   aria-label={`Buka polis ${a.customer_name} untuk menghubungi nasabah`}
                   onClick={() => router.push(`/agentra/policies/${a.policy_id}`)}
@@ -367,7 +367,7 @@ export default function DashboardPage() {
 
   const shell = (children: React.ReactNode) => (
     <Box bg="#F4F6F9">
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
         {children}
       </Box>
     </Box>
@@ -443,7 +443,7 @@ export default function DashboardPage() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column">
           <Welcome name={user?.first_name || "Bapak/Ibu"} urgentCount={urgentCount} />
@@ -456,7 +456,7 @@ export default function DashboardPage() {
             </Box>
           )}
 
-          <Grid templateColumns={{ base: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" }} gap="16px">
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="16px">
             {statsCards.map((s) => (
               <StatCard key={s.label} stat={s} />
             ))}
@@ -475,26 +475,6 @@ export default function DashboardPage() {
           </Grid>
         </Flex>
       </Box>
-
-      <IconButton
-        asChild
-        aria-label="Tambah polis baru"
-        display={{ base: "flex", md: "none" }}
-        position="fixed"
-        bottom="80px"
-        right="20px"
-        w="60px"
-        h="60px"
-        borderRadius="full"
-        bg={NAVY}
-        zIndex={19}
-        boxShadow="0 4px 12px rgba(0,0,0,0.3)"
-        _hover={{ bg: "#1a2f5c" }}
-      >
-        <Link href="/agentra/policies/new">
-          <FiPlus size={26} color="white" />
-        </Link>
-      </IconButton>
 
     </Box>
   )

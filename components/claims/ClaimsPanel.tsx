@@ -31,7 +31,7 @@ function ratioTone(ratio: number) {
 
 function Metric({ label, value, tone }: { label: string; value: string; tone?: { bg: string; color: string } }) {
     return (
-        <Flex flexDir="column" flex="1" minW="120px" px="12px" py="10px" borderRadius="10px" bg={tone?.bg ?? "#F8FAFC"}>
+        <Flex flexDir="column" flex="1" minW="150px" px="12px" py="10px" borderRadius="10px" bg={tone?.bg ?? "#F8FAFC"}>
             <Text color="#64748B" fontSize="13px">{label}</Text>
             <Text color={tone?.color ?? "#1C2833"} fontSize="15px" fontWeight="bold">{value}</Text>
         </Flex>
@@ -111,7 +111,7 @@ export function ClaimsPanel({ policy, customer, onChanged }: ClaimsPanelProps) {
                             px="24px" py="12px" gap="12px" align="center" justify="space-between" flexWrap="wrap"
                             borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
                             <Link href={`/agentra/claims/${encodeURIComponent(c.claim_id)}`}>
-                            <Flex flexDir="column" minW="0" flex="1">
+                            <Flex flexDir="column" minW="0" flex={{ base: "1 1 100%", md: 1 }}>
                                 <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{c.claim_number} · {c.cause}</Text>
                                 <Text color="#64748B" fontSize="13px" truncate>
                                     {fmtDateID(c.date_of_loss)}{policy ? "" : ` · ${c.policy_number}`}

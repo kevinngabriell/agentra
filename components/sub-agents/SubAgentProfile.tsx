@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Badge, Box, Button, Dialog, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field, Flex, Input, Portal, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuArrowLeft, LuChevronLeft, LuChevronRight, LuKeyRound, LuPencil, LuTrash2 } from "react-icons/lu"
 import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, deleteSubAgent, disableSubAgentAccount, getSubAgent, getSubAgentCustomers,
@@ -148,7 +149,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
     return (
         <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     {!self && (
@@ -220,10 +221,10 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
 
                             {!self && (
                                 <Flex {...CARD} p="16px 20px" justify="space-between" align="center" gap="12px" flexWrap="wrap">
-                                    <Flex flexDir="column" gap="2px">
+                                    <Flex flexDir="column" gap="2px" minW={0}>
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Akun Login</Text>
                                         {agent.account ? (
-                                            <Text color="#64748B" fontSize="14px">
+                                            <Text color="#64748B" fontSize="14px" overflowWrap="anywhere">
                                                 {agent.account.email} · {agent.account.enabled ? "Aktif" : "Dinonaktifkan"}
                                                 {agent.account.last_login_at ? ` · login terakhir ${fmtDateID(agent.account.last_login_at)}` : " · belum pernah login"}
                                             </Text>
@@ -231,7 +232,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                                             <Text color="#64748B" fontSize="14px">Belum ada akun. Sub-agen dengan akun dapat melihat nasabah, polis, dan komisinya sendiri.</Text>
                                         )}
                                     </Flex>
-                                    <Flex gap="8px">
+                                    <Flex gap="8px" flexWrap="wrap">
                                         {agent.account?.enabled && (
                                             <Button variant="outline" bg="white" borderColor="#FCA5A5" color="#DC2626" fontSize="14px" h="36px" _hover={{ bg: "#FEF2F2" }}
                                                 loading={disablingAccount}
@@ -253,7 +254,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                             )}
 
                             <Box {...CARD} overflow="hidden">
-                                <Flex px="12px" pt="8px" gap="4px" borderBottom="1px solid" borderColor="#E2E8F0" role="tablist">
+                                <Flex px={{ base: "4px", sm: "12px" }} pt="8px" gap="4px" borderBottom="1px solid" borderColor="#E2E8F0" role="tablist" overflowX="auto">
                                     {TABS.map((t) => (
                                         <Button key={t.id} role="tab" aria-selected={tab === t.id} variant="ghost" fontSize="14px" h="38px" borderRadius="8px 8px 0 0"
                                             color={tab === t.id ? "#1D4ED8" : "#64748B"} fontWeight={tab === t.id ? "semibold" : "normal"}
@@ -281,6 +282,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
             )}
 
             <Dialog.Root open={deleteOpen} onOpenChange={(d) => { if (!d.open && !deleting) setDeleteOpen(false) }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                 <Dialog.Positioner zIndex={1501}>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
@@ -303,6 +305,7 @@ export function SubAgentProfile({ id, self = false }: { id: string; self?: boole
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
 
             {confirmDialog}
@@ -331,7 +334,7 @@ function CustomersTab({ id, self }: { id: string; self: boolean }) {
     if (res.data.length === 0) return <Empty text="Belum ada nasabah yang dirujuk sub-agen ini." />
     return (
         <>
-            <Table.ScrollArea>
+            <CardTable below={560}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">{["NASABAH", "TIPE", "POLIS", "PREMI"].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
@@ -342,14 +345,14 @@ function CustomersTab({ id, self }: { id: string; self: boolean }) {
                                 // A sub-agent is kept on /agentra/my, so a detail link would only bounce back (FF-22).
                                 onClick={self ? undefined : () => router.push(`/agentra/customer/detail?id=${encodeURIComponent(c.customer_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="14px" fontWeight="semibold">{c.display_name}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.customer_type === "company" ? "Korporat" : "Individu"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{c.policies_count}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(c.total_premium)}</Table.Cell>
+                                <Table.Cell data-label="TIPE" px="16px" py="10px" color="#1C2833" fontSize="14px">{c.customer_type === "company" ? "Korporat" : "Individu"}</Table.Cell>
+                                <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px">{c.policies_count}</Table.Cell>
+                                <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(c.total_premium)}</Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
             {res.pagination && <Pager p={res.pagination} onPage={setPage} />}
         </>
     )
@@ -374,7 +377,7 @@ function PoliciesTab({ id, self }: { id: string; self: boolean }) {
     if (res.data.length === 0) return <Empty text="Belum ada polis yang diterbitkan lewat sub-agen ini." />
     return (
         <>
-            <Table.ScrollArea>
+            <CardTable below={900}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">{["NO. POLIS", "NASABAH", "ASURANSI", "PERIODE", "PREMI", "KOMISI SUB-AGEN", "STATUS"].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
@@ -384,17 +387,17 @@ function PoliciesTab({ id, self }: { id: string; self: boolean }) {
                             <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" cursor={self ? "default" : "pointer"} _hover={self ? undefined : { bg: "#F8FAFC" }}
                                 onClick={self ? undefined : () => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}>
                                 <Table.Cell px="16px" py="10px" color="#1D4ED8" fontSize="13px" fontFamily="mono" whiteSpace="nowrap">{p.policy_number}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.premium_amount)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.sub_agent_amount)}</Table.Cell>
-                                <Table.Cell px="16px" py="10px" color="#64748B" fontSize="13px">{RENEWAL_LABELS[p.renewal_status] ?? p.renewal_status}</Table.Cell>
+                                <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.customer_name ?? "—"}</Table.Cell>
+                                <Table.Cell data-label="ASURANSI" px="16px" py="10px" color="#1C2833" fontSize="14px">{p.insurer_short_name ?? "—"}</Table.Cell>
+                                <Table.Cell data-label="PERIODE" px="16px" py="10px" color="#64748B" fontSize="13px" whiteSpace="nowrap">{fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}</Table.Cell>
+                                <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.premium_amount)}</Table.Cell>
+                                <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(p.sub_agent_amount)}</Table.Cell>
+                                <Table.Cell data-label="STATUS" px="16px" py="10px" color="#64748B" fontSize="13px">{RENEWAL_LABELS[p.renewal_status] ?? p.renewal_status}</Table.Cell>
                             </Table.Row>
                         ))}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
             {res.pagination && <Pager p={res.pagination} onPage={setPage} />}
         </>
     )
@@ -405,7 +408,7 @@ function InsurersTab({ summary }: { summary: SubAgentSummary | null }) {
     if (summary.by_insurer.length === 0) return <Empty text="Belum ada premi atau komisi dari sub-agen ini." />
     const gross = summary.totals.total_commission !== undefined
     return (
-        <Table.ScrollArea>
+        <CardTable below={760}>
             <Table.Root size="sm">
                 <Table.Header>
                     <Table.Row bg="#F8FAFC">{["ASURANSI", "POLIS", "PREMI", ...(gross ? ["KOMISI KOTOR"] : []), "KOMISI SUB-AGEN", ...(gross ? ["DITAHAN AGEN UTAMA"] : [])].map((h) => <Table.ColumnHeader key={h} {...TH}>{h}</Table.ColumnHeader>)}</Table.Row>
@@ -414,24 +417,24 @@ function InsurersTab({ summary }: { summary: SubAgentSummary | null }) {
                     {summary.by_insurer.map((r) => (
                         <Table.Row key={r.insurer_id} borderBottom="1px solid" borderColor="#F1F5F9">
                             <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium">{r.insurer_short_name || r.insurer_name || r.insurer_id}</Table.Cell>
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{r.policies_count}</Table.Cell>
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_premium)}</Table.Cell>
-                            {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_commission ?? 0)}</Table.Cell>}
-                            <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.sub_agent_commission)}</Table.Cell>
-                            {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.retained_commission ?? 0)}</Table.Cell>}
+                            <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px">{r.policies_count}</Table.Cell>
+                            <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_premium)}</Table.Cell>
+                            {gross && <Table.Cell data-label="KOMISI KOTOR" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.total_commission ?? 0)}</Table.Cell>}
+                            <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.sub_agent_commission)}</Table.Cell>
+                            {gross && <Table.Cell data-label="DITAHAN AGEN UTAMA" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(r.retained_commission ?? 0)}</Table.Cell>}
                         </Table.Row>
                     ))}
                     <Table.Row bg="#F8FAFC">
                         <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">Total</Table.Cell>
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">{summary.totals.policies_count}</Table.Cell>
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_premium)}</Table.Cell>
-                        {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_commission ?? 0)}</Table.Cell>}
-                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.sub_agent_commission)}</Table.Cell>
-                        {gross && <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.retained_commission ?? 0)}</Table.Cell>}
+                        <Table.Cell data-label="POLIS" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold">{summary.totals.policies_count}</Table.Cell>
+                        <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_premium)}</Table.Cell>
+                        {gross && <Table.Cell data-label="KOMISI KOTOR" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.total_commission ?? 0)}</Table.Cell>}
+                        <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.sub_agent_commission)}</Table.Cell>
+                        {gross && <Table.Cell data-label="DITAHAN AGEN UTAMA" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="bold" whiteSpace="nowrap">{fmtIDR(summary.totals.retained_commission ?? 0)}</Table.Cell>}
                     </Table.Row>
                 </Table.Body>
             </Table.Root>
-        </Table.ScrollArea>
+        </CardTable>
     )
 }
 
@@ -462,6 +465,7 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
 
     return (
         <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
@@ -494,6 +498,7 @@ function AccountDialog({ agent, onClose, onSaved }: { agent: ApiSubAgentDetail; 
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

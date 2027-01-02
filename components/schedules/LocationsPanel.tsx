@@ -327,7 +327,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
     const unassigned = coverages.filter((c) => !c.location_id && c.coverage_type !== "kendaraan")
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="16px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuMapPin size={16} color="#0D1B3E" />
@@ -360,7 +360,7 @@ export function LocationsPanel({ policyId, coverages, cancelled, onChanged }: Lo
                                             {l.construction_class && <Badge fontSize="13px" bg="#F1F5F9" color="#334155">Kelas {l.construction_class}</Badge>}
                                             {l.eq_zone && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">Zona gempa {l.eq_zone}</Badge>}
                                             {l.flood_zone && <Badge fontSize="13px" bg={l.flood_zone === "high" ? "#FEE2E2" : "#E0F2FE"} color={l.flood_zone === "high" ? "#B91C1C" : "#0369A1"}>Banjir {FLOOD_ZONE_LABELS[l.flood_zone].toLowerCase()}</Badge>}
-                                            {protections.length > 0 && <Badge fontSize="13px" bg="#DCFCE7" color="#15803D">{protections.map(([, label]) => label).join(", ")}</Badge>}
+                                            {protections.length > 0 && <Badge fontSize="13px" whiteSpace="normal" bg="#DCFCE7" color="#15803D">{protections.map(([, label]) => label).join(", ")}</Badge>}
                                             {l.stock_ownership && l.stock_ownership !== "own" && <Badge fontSize="13px" bg={l.bailee_liability_covered ? "#DCFCE7" : "#FEE2E2"} color={l.bailee_liability_covered ? "#15803D" : "#B91C1C"}>
                                                 Stok titipan {l.bailee_liability_covered ? "· bailee dijamin" : "· bailee belum dijamin"}</Badge>}
                                             {l.occupancy_status && l.occupancy_status !== "occupied" && <Badge fontSize="13px" bg="#FEF3C7" color="#B45309">{OCCUPANCY_LABELS[l.occupancy_status]}</Badge>}

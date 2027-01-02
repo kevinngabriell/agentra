@@ -229,7 +229,7 @@ function TermRow({ term, onEdit, onDelete }: { term: PolicyTerm; onEdit: () => v
             <Flex flexDir="column" gap="3px" minW="0">
                 <Flex align="center" gap="8px" flexWrap="wrap">
                     <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{term.title}</Text>
-                    <Badge px="8px" py="1px" borderRadius="full" fontSize="13px" bg={term.coverage_id ? "#FEF3C7" : "#E0F2FE"} color={term.coverage_id ? "#B45309" : "#0369A1"}>
+                    <Badge px="8px" py="1px" borderRadius="12px" fontSize="13px" whiteSpace="normal" bg={term.coverage_id ? "#FEF3C7" : "#E0F2FE"} color={term.coverage_id ? "#B45309" : "#0369A1"}>
                         {term.coverage_id ? coverageName(term) : "Seluruh polis"}
                     </Badge>
                 </Flex>
@@ -270,7 +270,7 @@ export function PolicyTermsPanel({ policyId, coverages, onChanged }: PolicyTerms
     const sections: TermType[] = ["deductible", "clause", "extension"]
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" gap="8px" mb="16px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuShieldCheck size={16} color="#0D1B3E" />

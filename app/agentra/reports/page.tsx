@@ -1,6 +1,7 @@
 "use client"
 
 import { Box, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -51,7 +52,7 @@ export default function Reports() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }} css={{ "@media print": { marginLeft: 0, padding: 0 } }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }} css={{ "@media print": { marginLeft: 0, padding: 0 } }}>
 
         <Flex flexDir="column" gap="24px" p="32px">
           {/* Report picker */}
@@ -139,7 +140,7 @@ export default function Reports() {
                     <Text color="#64748B" fontSize="14px">Tidak ada data untuk bulan ini</Text>
                   </Flex>
                 ) : (
-                  <Table.Root>
+                  <CardTable below={640}><Table.Root>
                     <Table.Header>
                       <Table.Row bg="#F8FAFC">
                         {["MINGGU", "JUMLAH POLIS", "TOTAL PREMI", "KOMISI", "KOMISI NETTO"].map((h) => (
@@ -153,14 +154,14 @@ export default function Reports() {
                           <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">
                             {fmtDayMonthID(w.week_start)} – {fmtDayMonthID(w.week_end)}
                           </Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{w.policies_count}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(w.total_premium)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(w.total_commission_amount)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(w.total_net_commission_amount)}</Table.Cell>
+                          <Table.Cell data-label="JUMLAH POLIS" px="16px" py="10px" color="#64748B" fontSize="14px">{w.policies_count}</Table.Cell>
+                          <Table.Cell data-label="TOTAL PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(w.total_premium)}</Table.Cell>
+                          <Table.Cell data-label="KOMISI" px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(w.total_commission_amount)}</Table.Cell>
+                          <Table.Cell data-label="KOMISI NETTO" px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(w.total_net_commission_amount)}</Table.Cell>
                         </Table.Row>
                       ))}
                     </Table.Body>
-                  </Table.Root>
+                  </Table.Root></CardTable>
                 )}
               </Box>
 
@@ -175,7 +176,7 @@ export default function Reports() {
                     <Text color="#64748B" fontSize="14px">Tidak ada data untuk bulan ini</Text>
                   </Flex>
                 ) : (
-                  <Table.Root>
+                  <CardTable below={640}><Table.Root>
                     <Table.Header>
                       <Table.Row bg="#F8FAFC">
                         {["AGEN", "JUMLAH POLIS", "TOTAL PREMI", "KOMISI", "KOMISI NETTO"].map((h) => (
@@ -187,14 +188,14 @@ export default function Reports() {
                       {data.by_agent.map((a) => (
                         <Table.Row key={a.agent_id ?? "main"} borderBottom="1px solid" borderColor="#F1F5F9">
                           <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium">{a.agent_name}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{a.policies_count}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(a.total_premium)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(a.total_commission_amount)}</Table.Cell>
-                          <Table.Cell px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(a.total_net_commission_amount)}</Table.Cell>
+                          <Table.Cell data-label="JUMLAH POLIS" px="16px" py="10px" color="#64748B" fontSize="14px">{a.policies_count}</Table.Cell>
+                          <Table.Cell data-label="TOTAL PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px">{fmtIDR(a.total_premium)}</Table.Cell>
+                          <Table.Cell data-label="KOMISI" px="16px" py="10px" color="#64748B" fontSize="14px">{fmtIDR(a.total_commission_amount)}</Table.Cell>
+                          <Table.Cell data-label="KOMISI NETTO" px="16px" py="10px" color="#16A34A" fontSize="14px" fontWeight="medium">{fmtIDR(a.total_net_commission_amount)}</Table.Cell>
                         </Table.Row>
                       ))}
                     </Table.Body>
-                  </Table.Root>
+                  </Table.Root></CardTable>
                 )}
               </Box>
             </>

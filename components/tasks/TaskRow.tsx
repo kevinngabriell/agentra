@@ -35,11 +35,11 @@ export function TaskRow({ task, showLink = true, busy = false, onToggle, onEdit,
     const target = showLink ? taskTarget(task) : null
     const done = task.status === "done"
     return (
-        <Flex align="flex-start" gap="14px" py="14px" borderBottom="1px solid" borderColor="#F1F5F9">
+        <Flex align="flex-start" gap={{ base: "4px 14px", sm: "14px" }} flexWrap={{ base: "wrap", sm: "nowrap" }} justify="flex-end" py="14px" borderBottom="1px solid" borderColor="#F1F5F9">
             <input type="checkbox" checked={done} disabled={busy} onChange={() => onToggle(task)}
                 aria-label={done ? `Buka kembali: ${task.title}` : `Selesaikan: ${task.title}`}
                 style={{ marginTop: 2, width: 22, height: 22, cursor: "pointer", flexShrink: 0 }} />
-            <Flex flexDir="column" gap="2px" flex="1" minW={0}>
+            <Flex flexDir="column" gap="2px" flex={{ base: "1 1 calc(100% - 40px)", sm: 1 }} minW={0}>
                 <Text fontSize="15px" fontWeight="semibold" color={done ? "#64748B" : "#111827"} textDecoration={done ? "line-through" : "none"}>{task.title}</Text>
                 {task.notes && <Text fontSize="15px" color="#374151">{task.notes}</Text>}
                 <Flex gap="8px" align="center" flexWrap="wrap">

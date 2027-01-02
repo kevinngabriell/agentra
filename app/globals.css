@@ -22,6 +22,33 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+/*
+ * iOS Safari only (-webkit-touch-callout exists nowhere else).
+ * - Below 16px it zooms the page in when a field gets focus and never zooms back out.
+ * - Its native date fields keep their own intrinsic width and stick out of narrow columns.
+ */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  input[type="date"],
+  input[type="month"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
+
 /* Elements that should not appear when a page is printed / saved as PDF. */
 @media print {
   .no-print { display: none !important; }

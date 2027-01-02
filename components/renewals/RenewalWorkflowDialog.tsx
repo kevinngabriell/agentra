@@ -3,7 +3,7 @@
 import { getClaimStats, type ClaimStats } from "@/lib/api/claims"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Box, Button, Checkbox, Dialog, Flex, Input, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Checkbox, Dialog, Flex, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { LuCheck, LuFileUp } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -160,6 +160,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
     return (
         <>
             <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !busy) onClose() }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.4)" />
                 <Dialog.Positioner>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="760px" w="95vw" shadow="xl">
@@ -353,6 +354,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
 
             {declining && data && (
@@ -369,6 +371,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
             {issued && !uploading && (
                 <OpenOnMount>{(shown) => (
                 <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open) onClose() }}>
+                    <Portal>
                     <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                     <Dialog.Positioner zIndex={1501}>
                         <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="94vw" shadow="xl" p="24px">
@@ -384,6 +387,7 @@ export function RenewalWorkflowDialog({ policyId, onClose, onChanged }: {
                             </Flex>
                         </Dialog.Content>
                     </Dialog.Positioner>
+                    </Portal>
                 </Dialog.Root>
                 )}</OpenOnMount>
             )}

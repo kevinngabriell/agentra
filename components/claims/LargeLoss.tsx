@@ -50,7 +50,7 @@ export function ClaimDeadlinesCard({ claim }: { claim: ApiClaimDetail }) {
                     const [bg, color, label] = style[d.state]
                     return (
                         <Flex key={d.key} justify="space-between" align="center" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px" gap="8px">
-                            <Box><Text color="#1C2833">{d.label}</Text><Text color="#64748B">{fmtDateID(d.date)}</Text></Box>
+                            <Box minW={0}><Text color="#1C2833">{d.label}</Text><Text color="#64748B">{fmtDateID(d.date)}</Text></Box>
                             <Badge bg={bg} color={color} fontSize="13px">{label || (d.days_left !== null ? (d.days_left === 0 ? "Hari ini" : `${d.days_left} hari lagi`) : "")}</Badge>
                         </Flex>
                     )
@@ -108,8 +108,8 @@ export function ReservesCard({ claim, onChanged }: { claim: ApiClaimDetail; onCh
             </Title>
             {claim.reserves.length === 0 ? <Text fontSize="13px" color="#64748B">Belum ada riwayat.</Text> : claim.reserves.map((r) => (
                 <Flex key={r.reserve_id} justify="space-between" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
-                    <Box><Text color="#1C2833">{r.source_label}</Text><Text color="#64748B">{fmtDateID(r.reserve_date)}{r.note ? ` · ${r.note}` : ""}</Text></Box>
-                    <Text fontWeight="semibold">{fmtIDR(r.amount)}</Text>
+                    <Box minW={0}><Text color="#1C2833">{r.source_label}</Text><Text color="#64748B">{fmtDateID(r.reserve_date)}{r.note ? ` · ${r.note}` : ""}</Text></Box>
+                    <Text fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(r.amount)}</Text>
                 </Flex>
             ))}
             {open && <ReserveDialog claim={claim} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onChanged() }} />}
@@ -171,12 +171,12 @@ export function PaymentsCard({ claim, onChanged }: { claim: ApiClaimDetail; onCh
                 ? <Text fontSize="13px" color="#64748B">{canPay ? "Belum ada pembayaran. Klaim besar sering dibayar bertahap (uang muka klaim) — catat tiap pembayaran." : "Pembayaran dicatat setelah klaim disetujui."}</Text>
                 : claim.payments.map((p) => (
                     <Flex key={p.payment_id} justify="space-between" align="center" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
-                        <Box>
-                            <Flex gap="6px" align="center"><Text color="#1C2833">{fmtDateID(p.payment_date)}</Text>
+                        <Box minW={0}>
+                            <Flex gap="6px" align="center" flexWrap="wrap"><Text color="#1C2833">{fmtDateID(p.payment_date)}</Text>
                                 <Badge fontSize="13px" bg={p.payment_type === "final" ? "#E0E7FF" : "#EDE9FE"} color={p.payment_type === "final" ? "#4338CA" : "#6D28D9"}>{p.payment_type === "final" ? "Akhir" : "Sebagian"}</Badge></Flex>
                             <Text color="#64748B">{[p.payer_name, p.reference].filter(Boolean).join(" · ") || "—"}</Text>
                         </Box>
-                        <Flex align="center" gap="4px"><Text fontWeight="semibold">{fmtIDR(p.amount)}</Text>
+                        <Flex align="center" gap="4px" flexShrink={0}><Text fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(p.amount)}</Text>
                             <IconButton size="2xs" variant="ghost" color="#DC2626" aria-label="Hapus pembayaran" onClick={() => remove(p.payment_id)}><LuTrash2 size={12} /></IconButton></Flex>
                     </Flex>
                 ))}
@@ -261,9 +261,9 @@ export function RecoveriesCard({ claim, onChanged }: { claim: ApiClaimDetail; on
             {claim.recoveries.length === 0 ? <Text fontSize="13px" color="#64748B">Belum ada pemulihan. Catat penjualan sisa barang (salvage) atau tuntutan ke pihak penyebab (subrogasi).</Text>
                 : claim.recoveries.map((r) => (
                     <Flex key={r.recovery_id} justify="space-between" align="center" gap="10px" py="5px" borderBottom="1px solid #F1F5F9" fontSize="13px">
-                        <Box><Text color="#1C2833">{labels[r.recovery_type]}{r.party ? ` · ${r.party}` : ""}</Text>
+                        <Box minW={0}><Text color="#1C2833">{labels[r.recovery_type]}{r.party ? ` · ${r.party}` : ""}</Text>
                             <Text color="#64748B">{fmtDateID(r.recovery_date)}{r.returned_to_insured ? ` · ke tertanggung ${fmtIDR(r.returned_to_insured)}` : ""}</Text></Box>
-                        <Flex align="center" gap="4px"><Text fontWeight="semibold">{fmtIDR(r.amount)}</Text>
+                        <Flex align="center" gap="4px" flexShrink={0}><Text fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(r.amount)}</Text>
                             <IconButton size="2xs" variant="ghost" color="#DC2626" aria-label="Hapus" onClick={() => remove(r.recovery_id)}><LuTrash2 size={12} /></IconButton></Flex>
                     </Flex>
                 ))}

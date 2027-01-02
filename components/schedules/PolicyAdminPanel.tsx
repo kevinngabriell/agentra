@@ -26,7 +26,7 @@ export function PolicyAdminPanel({ policy, onChanged }: { policy: ApiPolicyDetai
     const covernoteLate = covernoteOpen && (policy.covernote_expiry ?? "") < today
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="16px">
                 <Flex align="center" gap="8px">
                     <LuGlobe size={16} color="#0D1B3E" />
@@ -34,7 +34,7 @@ export function PolicyAdminPanel({ policy, onChanged }: { policy: ApiPolicyDetai
                 </Flex>
                 <Button size="xs" variant="outline" fontSize="13px" onClick={() => setOpen(true)}><LuPencil size={12} /> Ubah</Button>
             </Flex>
-            <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="14px" fontSize="14px">
+            <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" }} gap="14px" fontSize="14px">
                 <Box>
                     <Text fontSize="13px" color="#64748B">MATA UANG POLIS</Text>
                     <Text fontWeight="semibold" color="#1C2833">{currency}{currency !== "IDR" && ` · kurs ${fmtNumberID(rate)}`}</Text>

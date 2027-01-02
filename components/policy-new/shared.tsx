@@ -33,7 +33,7 @@ export function rawIDR(formatted: string): number {
 
 export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
       <Box borderLeft="3px solid #0D1B3E" pl="10px" mb="20px">
         <Text color="#0D1B3E" fontSize="15px" fontWeight="semibold">{title}</Text>
       </Box>

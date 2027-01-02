@@ -14,6 +14,7 @@ import { ExtraSections } from "@/components/policy-new/ExtraSections"
 import { usePolicyForm } from "@/components/policy-new/usePolicyForm"
 import { Section } from "@/components/policy-new/shared"
 import { ErrorAlert } from "@/components/ui/error-alert"
+import { MOBILE_NAV_HEIGHT } from "@/components/layout/MobileBottomNav"
 
 const FORM_ID = "policy-new-form"
 /** Height of the desktop TopBar (components/layout/TopBar.tsx); the form area fills the rest of the viewport. */
@@ -31,16 +32,16 @@ export default function NewPolicy() {
     // Desktop: the page is pinned to the visible area below the TopBar and beside the sidebar, and the form area
     // is the scroll container, so the action bar (sticky inside it) stays at the bottom of the screen.
     // Pinning to top/bottom instead of using 100vh keeps it correct regardless of browser chrome.
-    // Mobile keeps document scrolling.
+    // Below lg the document scrolls, and the action bar sticks just above the bottom nav.
     <Box
       bg="#F4F6F9"
-      position={{ md: "fixed" }} top={{ md: TOPBAR_HEIGHT }} left={{ md: "250px" }} right={{ md: 0 }} bottom={{ md: 0 }}
-      overflow={{ md: "hidden" }} display={{ md: "flex" }} flexDir="column"
+      position={{ lg: "fixed" }} top={{ lg: TOPBAR_HEIGHT }} left={{ lg: "250px" }} right={{ lg: 0 }} bottom={{ lg: 0 }}
+      overflow={{ lg: "hidden" }} display={{ lg: "flex" }} flexDir="column" pb={{ base: MOBILE_NAV_HEIGHT, lg: 0 }}
     >
 
       <Box
-        pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "32px" }}
-        flex={{ md: "1" }} minH={{ md: 0 }} overflowY={{ md: "auto" }}
+        pt={{ base: "56px", lg: 0 }} pb={{ base: "72px", lg: "32px" }}
+        flex={{ lg: "1" }} minH={{ lg: 0 }} overflowY={{ lg: "auto" }}
       >
 
         <Flex flexDir="column" gap="20px" p={{ base: "16px", md: "32px" }}>
@@ -65,7 +66,7 @@ export default function NewPolicy() {
             <Flex gap="16px" align="flex-start" flexWrap="wrap">
 
               {/* LEFT: identitas polis, detail risiko, co-asuransi, data tambahan */}
-              <Flex flexDir="column" gap="16px" flex="1" minW="340px">
+              <Flex flexDir="column" gap="16px" flex="1" minW={{ base: "100%", md: "320px" }}>
                 <IdentitySection m={m} />
 
                 {riskGroup && (
@@ -89,7 +90,7 @@ export default function NewPolicy() {
               </Flex>
 
               {/* RIGHT: periode, premi, coverage, ketentuan */}
-              <Flex flexDir="column" gap="16px" flex="1" minW="320px">
+              <Flex flexDir="column" gap="16px" flex="1" minW={{ base: "100%", md: "320px" }}>
                 <PremiumSection m={m} part="period" />
 
                 <CoverageItemsSection items={localCoverages} onChange={(v) => { setLocalCoverages(v); clearFieldErrors("coverage") }} totalSumInsured={covTotalSI} totalPremium={covTotalPremium} error={fieldErrors.coverage} />
@@ -112,9 +113,9 @@ export default function NewPolicy() {
 
       </Box>
 
-      {/* Action bar: desktop = footer tetap di bawah area scroll (tidak menimpa field); mobile = sticky di bawah viewport */}
+      {/* Action bar: desktop = footer tetap di bawah area scroll (tidak menimpa field); di bawah lg = sticky tepat di atas navigasi bawah */}
       <Flex
-        position={{ base: "sticky", md: "static" }} bottom="0" zIndex={10} flexShrink={0}
+        position={{ base: "sticky", lg: "static" }} bottom={{ base: MOBILE_NAV_HEIGHT, lg: 0 }} zIndex={10} flexShrink={0}
         bg="white" borderTop="1px solid" borderColor="#E2E8F0"
         px={{ base: "16px", md: "32px" }} py="12px"
         justify="flex-end" align="center" gap="12px"

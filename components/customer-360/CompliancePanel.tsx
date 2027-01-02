@@ -117,7 +117,7 @@ export function CompliancePanel({ customerId, isCompany }: { customerId: string;
     }
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="12px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     {data?.edd_required ? <LuShieldAlert size={16} color="#B91C1C" /> : <LuShieldCheck size={16} color="#0D1B3E" />}

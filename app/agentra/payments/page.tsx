@@ -6,6 +6,7 @@ import { Badge, Box, Button, Flex, Skeleton, Table, Text } from "@chakra-ui/reac
 import { LuClock, LuTriangleAlert, LuWallet } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import type { FormError } from "@/components/ui/form-dialog"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
@@ -59,7 +60,7 @@ export default function PaymentsPage() {
     return (
         <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Box>
@@ -90,7 +91,7 @@ export default function PaymentsPage() {
                         {!error && loading && <Flex flexDir="column" gap="8px" p="20px">{[1, 2, 3].map((i) => <Skeleton key={i} h="40px" />)}</Flex>}
                         {!error && !loading && rows.length === 0 && <Text p="20px" fontSize="14px" color="#64748B">Tidak ada premi yang perlu ditagih.</Text>}
                         {!error && !loading && rows.length > 0 && (
-                            <Table.Root size="sm">
+                            <CardTable below={900}><Table.Root size="sm">
                                 <Table.Header>
                                     <Table.Row>
                                         {["Polis", "Nasabah", "Jatuh Tempo", "Jumlah", "Status", ""].map((h) => (
@@ -110,18 +111,18 @@ export default function PaymentsPage() {
                                                     </Link>
                                                     <Text color="#64748B" fontSize="13px">{r.insurer_short_name ?? "-"}</Text>
                                                 </Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px">{r.customer_name}</Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px">
+                                                <Table.Cell data-label="Nasabah" px="16px" fontSize="14px">{r.customer_name}</Table.Cell>
+                                                <Table.Cell data-label="Jatuh Tempo" px="16px" fontSize="14px">
                                                     {fmtDateID(r.due_date)}
                                                     <Text color="#64748B" fontSize="13px">{r.days_until_due >= 0 ? `${r.days_until_due} hari lagi` : `Terlambat ${Math.abs(r.days_until_due)} hari`}</Text>
                                                 </Table.Cell>
-                                                <Table.Cell px="16px" fontSize="14px" fontWeight="medium">
+                                                <Table.Cell data-label="Jumlah" px="16px" fontSize="14px" fontWeight="medium">
                                                     {fmtIDR(r.amount_due)}
                                                     {r.is_installment && <Text color="#64748B" fontSize="13px" fontWeight="normal">cicilan</Text>}
                                                     {r.kind === "endorsement" && <Text color="#B45309" fontSize="13px" fontWeight="normal">nota endosemen {r.note_number ?? ""}</Text>}
                                                     {r.kind === "year" && <Text color="#6D28D9" fontSize="13px" fontWeight="normal">premi {r.note_number?.toLowerCase()}</Text>}
                                                 </Table.Cell>
-                                                <Table.Cell px="16px">
+                                                <Table.Cell data-label="Status" px="16px">
                                                     <Badge bg={tone.bg} color={tone.color} px="10px" py="2px" borderRadius="full" fontSize="13px">{PAYMENT_URGENCY_LABELS[r.urgency]}</Badge>
                                                 </Table.Cell>
                                                 <Table.Cell px="16px">
@@ -145,7 +146,7 @@ export default function PaymentsPage() {
                                         )
                                     })}
                                 </Table.Body>
-                            </Table.Root>
+                            </Table.Root></CardTable>
                         )}
                     </Box>
 

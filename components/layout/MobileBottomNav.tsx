@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Box, Dialog, Flex, Text } from "@chakra-ui/react"
+import { Box, Dialog, Flex, Portal, Text } from "@chakra-ui/react"
 import { FiHome, FiUsers, FiRefreshCw, FiDollarSign, FiGrid, FiSettings, FiX } from "react-icons/fi"
 import { MdOutlinePolicy } from "react-icons/md"
 import Link from "next/link"
@@ -9,6 +9,9 @@ import { usePathname } from "next/navigation"
 import { FiUserCheck } from "react-icons/fi"
 import { SUB_AGENT_HOME, useAgentMode } from "./AgentMode"
 import { moreItems, agencyItems } from "./Sidebar"
+
+/** Height of the bar; anything pinned to the bottom of a phone or tablet screen must sit above it. */
+export const MOBILE_NAV_HEIGHT = "70px"
 
 const mobileNav = [
   { icon: <FiHome size={24} />, label: "Beranda", href: "/agentra/dashboard" },
@@ -46,7 +49,7 @@ export function MobileBottomNav() {
     <Flex
       as="nav"
       aria-label="Navigasi utama"
-      display={{ base: "flex", md: "none" }}
+      display={{ base: "flex", lg: "none" }}
       position="fixed"
       bottom={0}
       left={0}
@@ -55,13 +58,15 @@ export function MobileBottomNav() {
       borderTop="1px solid"
       borderColor="#E2E8F0"
       zIndex={20}
-      py="6px"
+      h={MOBILE_NAV_HEIGHT}
+      align="center"
+      justify="center"
       px="2px"
     >
       {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(item.href + "/")
         return (
-          <Link key={item.label} href={item.href} style={{ flex: 1, textDecoration: "none" }} aria-current={active ? "page" : undefined}>
+          <Link key={item.label} href={item.href} style={{ flex: 1, minWidth: 0, maxWidth: 160, textDecoration: "none" }} aria-current={active ? "page" : undefined}>
           <Flex
             flexDir="column"
             align="center"
@@ -96,6 +101,8 @@ export function MobileBottomNav() {
         <Box
           as="button"
           flex={1}
+          minW={0}
+          maxW="160px"
           aria-label="Menu lainnya"
           aria-haspopup="dialog"
           onClick={() => setMoreOpen(true)}
@@ -115,9 +122,10 @@ export function MobileBottomNav() {
       )}
 
       <Dialog.Root open={moreOpen} onOpenChange={(d) => setMoreOpen(d.open)} placement="bottom" scrollBehavior="inside">
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content borderTopRadius="20px" borderBottomRadius="0" maxH="85vh" m="0" w="100%">
+          <Dialog.Content borderTopRadius="20px" borderBottomRadius="0" maxH="85dvh" m="0" w="100%" maxW={{ base: "100%", md: "640px" }}>
             <Dialog.Header px="20px" py="16px" borderBottom="1px solid" borderColor="#E2E8F0">
               <Flex justify="space-between" align="center" w="100%">
                 <Dialog.Title fontSize="18px" fontWeight="bold" color="#1C2833">Menu Lainnya</Dialog.Title>
@@ -153,6 +161,7 @@ export function MobileBottomNav() {
             </Dialog.Body>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Flex>
   )

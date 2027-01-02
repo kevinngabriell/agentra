@@ -69,8 +69,8 @@ export function AgentModeProvider({ children }: { children: ReactNode }) {
     if (mode === "unknown" || (mode === "sub-agent" && pathname !== SUB_AGENT_HOME)) {
         return (
             <Box minH="100vh" bg="#F4F6F9" aria-busy="true" aria-label="Memuat">
-                <Box display={{ base: "none", md: "block" }} position="fixed" top={0} left={0} w="250px" h="100vh" bg="#F8FAFC" borderRight="1px solid" borderColor="#E2E8F0" />
-                <Box ml={{ base: 0, md: "250px" }} p="24px">
+                <Box display={{ base: "none", lg: "block" }} position="fixed" top={0} left={0} w="250px" h="100vh" bg="#F8FAFC" borderRight="1px solid" borderColor="#E2E8F0" />
+                <Box ml={{ base: 0, lg: "250px" }} p="24px">
                     <Skeleton h="32px" w="220px" borderRadius="md" mb="24px" />
                     <Skeleton h="120px" borderRadius="lg" mb="16px" />
                     <Skeleton h="260px" borderRadius="lg" />

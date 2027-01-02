@@ -1,10 +1,11 @@
 "use client"
 
+import { CardTable } from "@/components/ui/card-table"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PageSkeleton } from "@/components/layout"
-import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Table, Tabs, Text } from "@chakra-ui/react"
 import {
     LuArchive, LuChevronLeft, LuChevronRight, LuCircleAlert, LuCircleCheck, LuFileText,
     LuFolderOpen, LuSearch, LuUpload, LuUser, LuX,
@@ -85,13 +86,14 @@ function StatCard({ icon, label, value, tone, action }: {
     icon: React.ReactNode; label: string; value: number | null; tone: { bg: string; color: string }; action?: React.ReactNode
 }) {
     return (
-        <Flex flex="1" minW="200px" bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="center">
+        <Flex minW={0} bg="white" border="1px solid" borderColor="#E2E8F0" borderRadius="12px" p="16px" gap="12px" align="flex-start">
             <Box p="10px" borderRadius="10px" bg={tone.bg} color={tone.color}>{icon}</Box>
             <Flex flexDir="column" flex="1" minW="0">
                 <Text color="#64748B" fontSize="13px">{label}</Text>
                 {value === null ? <Skeleton h="24px" w="40px" mt="2px" /> : <Text color="#1C2833" fontSize="20px" fontWeight="bold" lineHeight="1.2">{value}</Text>}
+                {/* Under the number, not beside it: a narrow card has no room for both. */}
+                {action && <Box mt="6px">{action}</Box>}
             </Flex>
-            {action}
         </Flex>
     )
 }
@@ -257,7 +259,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
 
             {!error && !loading && rows.length > 0 && (
                 <>
-                    <Table.ScrollArea>
+                    <CardTable below={900}>
                         <Table.Root size="sm">
                             <Table.Header>
                                 <Table.Row bg="#F8FAFC">
@@ -273,7 +275,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                             <Text color="#1C2833" fontSize="14px" fontWeight="medium">{r.display_name}</Text>
                                             <Text color="#64748B" fontSize="13px">{r.customer_type === "company" ? "Perusahaan" : "Perorangan"}</Text>
                                         </Table.Cell>
-                                        <Table.Cell px="16px" py="10px">
+                                        <Table.Cell data-label="DOKUMEN KYC" px="16px" py="10px">
                                             <Flex gap="6px" flexWrap="wrap">
                                                 {r.required.map((t) => {
                                                     const ok = r.present.includes(t)
@@ -286,7 +288,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                                 })}
                                             </Flex>
                                         </Table.Cell>
-                                        <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                        <Table.Cell data-label="STATUS" px="16px" py="10px" whiteSpace="nowrap">
                                             <Text fontSize="13px" fontWeight="semibold" color={r.complete ? "#16A34A" : "#B45309"}>
                                                 {r.complete ? "Lengkap" : `Kurang ${r.missing.length}`}
                                             </Text>
@@ -307,7 +309,7 @@ function KycTab({ reloadKey, onChanged }: { reloadKey: number; onChanged: () => 
                                 ))}
                             </Table.Body>
                         </Table.Root>
-                    </Table.ScrollArea>
+                    </CardTable>
                     <Pager page={page} total={total} onPage={setPage} />
                 </>
             )}
@@ -380,7 +382,7 @@ export default function Documents() {
         <Box bg="#F4F6F9">
             {confirmDialog}
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex gap="4px" flexDir="column">
@@ -388,7 +390,7 @@ export default function Documents() {
                         <Text color="#5D6D7E" fontSize="15px">Polis, endosemen, SPPA, dokumen KYC, foto survei, dan dokumen klaim nasabah</Text>
                     </Flex>
 
-                    <Flex gap="12px" flexWrap="wrap">
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="12px">
                         <StatCard icon={<LuFileText size={18} />} label="Dokumen Aktif" value={summary?.active ?? null} tone={{ bg: "#EFF6FF", color: "#1D4ED8" }} />
                         <StatCard icon={<LuArchive size={18} />} label="Diarsipkan" value={summary?.archived ?? null} tone={{ bg: "#F1F5F9", color: "#64748B" }} />
                         <StatCard icon={<LuCircleAlert size={18} />} label="KYC Belum Lengkap" value={summary?.kyc_incomplete ?? null}
@@ -404,7 +406,7 @@ export default function Documents() {
                                     Arsipkan
                                 </Button>
                             )} />
-                    </Flex>
+                    </Grid>
 
                     {notice && !notice.ok && (
                         <Flex align="flex-start" gap="8px">
@@ -423,7 +425,7 @@ export default function Documents() {
                     )}
 
                     <Tabs.Root value={tab} onValueChange={(d) => setTab(d.value as "documents" | "kyc")} variant="plain">
-                        <Tabs.List bg="#EDEDF0" borderRadius="10px" p="4px" gap="2px" w="max-content" mb="16px">
+                        <Tabs.List bg="#EDEDF0" borderRadius="10px" p="4px" gap="2px" w="max-content" maxW="100%" overflowX="auto" mb="16px">
                             {([["documents", "Semua Dokumen"], ["kyc", "KYC Nasabah"]] as const).map(([v, label]) => (
                                 <Tabs.Trigger key={v} value={v} px="18px" py="8px" borderRadius="8px" fontSize="15px" fontWeight="medium" color="#64748B"
                                     _selected={{ bg: "white", color: "#0F172A", fontWeight: "bold", shadow: "sm" }}>

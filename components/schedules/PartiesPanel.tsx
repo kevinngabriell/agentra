@@ -157,7 +157,7 @@ export function PartiesPanel({ policyId, cancelled, onChanged }: { policyId: str
     }
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="12px" gap="8px">
                 <Flex align="center" gap="8px"><LuBuilding2 size={16} color="#0D1B3E" /><Text color="#1C2833" fontSize="15px" fontWeight="semibold">Bank, Leasing & Multi-Tahun</Text></Flex>
                 {!cancelled && <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog({ editing: null })}><LuPlus size={12} /> Tambah Pihak</Button>}

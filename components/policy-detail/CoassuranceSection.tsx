@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Box, Button, Dialog, Flex, IconButton, Input, Switch, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, IconButton, Input, Portal, Switch, Text } from "@chakra-ui/react"
 import { errBorder } from "./fields"
 import { LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
@@ -205,6 +205,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
         open={caEditDialog}
         onOpenChange={(d) => { if (!d.open && !caEditSaving) { setCaEditDialog(false); setCaEditError(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="90vw" shadow="xl">
@@ -332,6 +333,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* ── Coassurance delete confirm dialog ────────────────────────────── */}
@@ -339,6 +341,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
         open={caToDelete !== null}
         onOpenChange={(d) => { if (!d.open && !caDeleting) { setCaToDelete(null); setCaDeleteError(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" maxW="400px" w="90vw" shadow="xl">
@@ -375,6 +378,7 @@ export function CoassuranceSection({ policyId, onLoadIssue }: { policyId: string
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </>
   )

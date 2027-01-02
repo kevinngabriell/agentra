@@ -1,9 +1,7 @@
 "use client"
 
 import { EndorsementCommissions } from "@/components/endorsements/EndorsementCommissions"
-import {
-  Badge, Box, Button, Dialog, Field, Flex, Grid, Input, Skeleton, Table, Text, Textarea,
-} from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field, Flex, Grid, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -14,6 +12,7 @@ import {
   type ApiCommission, type CommissionStatus, type CommissionSummaryResponse,
 } from "@/lib/api/commissions"
 import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { exportReport } from "@/lib/api/reports"
 import { localISODate, localMonth, fmtDateID, groupDigits, fmtIDR } from "@/lib/format"
@@ -242,7 +241,7 @@ export default function Commissions() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
@@ -256,11 +255,11 @@ export default function Commissions() {
 
           {/* Summary cards */}
           {loading ? (
-            <Grid templateColumns={{ base: "1fr", md: "repeat(4, 1fr)" }} gap="16px">
+            <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="16px">
               {[1, 2, 3, 4].map((i) => <Skeleton key={i} h="90px" borderRadius="12px" />)}
             </Grid>
           ) : summary && (
-            <Grid templateColumns={{ base: "1fr", md: "repeat(4, 1fr)" }} gap="16px">
+            <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="16px">
               {summaryCards.map(({ label, value, sub, accent, bg, Icon }) => (
                 <Box key={label} minW="0" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="16px">
                   <Flex align="center" gap="8px" mb="8px">
@@ -366,7 +365,7 @@ export default function Commissions() {
                 </Text>
               </Flex>
             ) : (
-              <Box overflowX="auto">
+              <CardTable below={1000}>
                 <Table.Root>
                   <Table.Header>
                     <Table.Row bg="#F8FAFC">
@@ -390,24 +389,24 @@ export default function Commissions() {
                         </Table.Cell>
 
                         {/* No. Polis */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="NO. POLIS" px="14px" py="12px" verticalAlign="middle">
                           <Text color="#64748B" fontSize="12px" fontFamily="mono" whiteSpace="nowrap">{c.policy_number ?? "—"}</Text>
                         </Table.Cell>
 
                         {/* Produk */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="PRODUK" px="14px" py="12px" verticalAlign="middle">
                           <Text color="#64748B" fontSize="13px">
                             {c.product_type ? productCatalog.label(c.product_type) : "—"}
                           </Text>
                         </Table.Cell>
 
                         {/* Penanggung */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="PENANGGUNG" px="14px" py="12px" verticalAlign="middle">
                           <Text color="#1C2833" fontSize="14px">{c.insurer_short_name ?? c.insurer_name ?? "—"}</Text>
                         </Table.Cell>
 
                         {/* Komisi */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="KOMISI" px="14px" py="12px" verticalAlign="middle">
                           <Text color="#1C2833" fontSize="14px" fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(c.expected_amount)}</Text>
                           {c.commission_tax_amount != null && c.commission_tax_amount > 0 ? (
                             <>
@@ -420,7 +419,7 @@ export default function Commissions() {
                         </Table.Cell>
 
                         {/* Diterima */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="DITERIMA" px="14px" py="12px" verticalAlign="middle">
                           {c.received_amount > 0 ? (
                             <>
                               <Text color="#16A34A" fontSize="14px" fontWeight="semibold" whiteSpace="nowrap">{fmtIDR(c.received_amount)}</Text>
@@ -434,7 +433,7 @@ export default function Commissions() {
                         </Table.Cell>
 
                         {/* Status */}
-                        <Table.Cell px="14px" py="12px" verticalAlign="middle">
+                        <Table.Cell data-label="STATUS" px="14px" py="12px" verticalAlign="middle">
                           <StatusBadge status={c.status} />
                         </Table.Cell>
 
@@ -460,7 +459,7 @@ export default function Commissions() {
                     ))}
                   </Table.Body>
                 </Table.Root>
-              </Box>
+              </CardTable>
             )}
           </Box>
 
@@ -472,6 +471,7 @@ export default function Commissions() {
 
       {/* Mark Received Dialog */}
       <Dialog.Root open={markDialog} onOpenChange={(d) => setMarkDialog(d.open)}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content maxW="480px" borderRadius="16px" p="0" overflow="hidden">
@@ -598,6 +598,7 @@ export default function Commissions() {
 
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
     </Box>

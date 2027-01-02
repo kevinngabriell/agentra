@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Box, Button, Dialog, Field, Flex, Input, Progress, Spinner, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Portal, Progress, Spinner, Text, Textarea } from "@chakra-ui/react"
 import { LuFileText, LuImage, LuUpload, LuX } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
@@ -126,6 +126,7 @@ function UploadDocumentForm({ onClose, onUploaded, onConsentRecorded, customer, 
 
     return (
         <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="480px" w="92vw" shadow="xl">
@@ -253,6 +254,7 @@ function UploadDocumentForm({ onClose, onUploaded, onConsentRecorded, customer, 
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

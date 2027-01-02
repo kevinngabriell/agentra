@@ -1,6 +1,6 @@
 "use client"
 
-import { Box, Button, Dialog, Flex, IconButton, Input, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, IconButton, Input, Portal, Text } from "@chakra-ui/react"
 import { LuPlus, LuPencil, LuTrash2 } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { type ApiCoverageType, COVERAGE_TYPE_LABELS } from "@/lib/api/policies"
@@ -121,12 +121,12 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
               >
                 {/* Top row: name + action buttons */}
                 <Flex align="center" justify="space-between" gap="8px">
-                  <Flex align="center" gap="6px" minW="0">
+                  <Flex align="center" gap="0 6px" minW="0" flexWrap="wrap">
                     <Text color="#1C2833" fontSize="14px" fontWeight="medium">
                       {COVERAGE_TYPE_LABELS[cov.coverage_type]}
                     </Text>
                     {cov.coverage_label && (
-                      <Text color="#64748B" fontSize="13px" truncate>— {cov.coverage_label}</Text>
+                      <Text color="#64748B" fontSize="13px" overflowWrap="anywhere">— {cov.coverage_label}</Text>
                     )}
                   </Flex>
                   <Flex gap="4px" flexShrink={0}>
@@ -174,7 +174,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
             ))}
 
             {/* Total row */}
-            <Flex px="16px" py="10px" justify="space-between" align="center" bg="#F1F5F9">
+            <Flex px="16px" py="10px" gap="4px 12px" flexWrap="wrap" justify="space-between" align="center" bg="#F1F5F9">
               <Text color="#64748B" fontSize="13px" fontWeight="semibold">
                 Total UP: {fmtIDR(covTotalSI)}
               </Text>
@@ -191,6 +191,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
         open={covDialogOpen}
         onOpenChange={({ open }) => { if (!open) { setCovDialogOpen(false); setCovFieldErr({}) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="16px" maxW="420px" w="90vw" shadow="xl">
@@ -298,6 +299,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* ── Delete coverage confirm ─────────────────────────────────────────── */}
@@ -305,6 +307,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
         open={deletingCov !== null}
         onOpenChange={({ open }) => { if (!open) setDeletingCov(null) }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="16px" maxW="380px" w="90vw" shadow="xl">
@@ -333,6 +336,7 @@ export function CoverageItemsSection({ items, onChange, totalSumInsured: covTota
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </>
   )

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Box, Button, Dialog, Flex, Spinner, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Portal, Spinner, Text } from "@chakra-ui/react"
 import { LuDownload, LuExternalLink, LuX } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -78,6 +78,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
 
     return (
         <Dialog.Root open={!!doc} onOpenChange={(d) => { if (!d.open) onClose() }} size="xl">
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.45)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" w="min(960px, 94vw)" maxW="94vw" shadow="xl">
@@ -134,6 +135,7 @@ export function DocumentPreviewDialog({ doc, onClose }: { doc: ApiDocument | nul
                     </Dialog.Body>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

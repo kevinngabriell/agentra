@@ -24,7 +24,7 @@ export function RouteTopBar() {
   const title = pageTitle(pathname, useSearchParams().has("id"))
   if (!title) return null
   return (
-    <Box display={{ base: "none", md: "block" }} ml="250px">
+    <Box display={{ base: "none", lg: "block" }} ml="250px">
       <TopBar title={title} />
     </Box>
   )

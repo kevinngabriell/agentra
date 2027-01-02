@@ -57,7 +57,7 @@ export default function SettingsPage() {
 
   return (
     <Box bg="#F4F6F9" minH="100vh">
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
         <Flex p={{ base: "16px", md: "22px" }} flexDir="column" gap="20px">
           <Text color="#475569" fontSize="15px">
             Isi bagian &ldquo;Mulai dari sini&rdquo; dulu. Bagian lanjutan boleh dilewati dan diisi kapan saja.

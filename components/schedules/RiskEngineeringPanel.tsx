@@ -137,7 +137,7 @@ export function RiskEngineeringPanel({ policyId, cancelled, onChanged, refreshKe
 
     const open = (recs ?? []).filter((r) => r.status === "open")
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="14px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuClipboardCheck size={16} color="#0D1B3E" />

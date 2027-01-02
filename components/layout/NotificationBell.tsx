@@ -99,10 +99,10 @@ export function NotificationBell() {
 
   return (
     <Box position="relative" ref={rootRef}>
-      <Flex as="button" ref={buttonRef} w="36px" h="36px" align="center" justify="center" borderRadius="full" position="relative"
+      <Flex as="button" ref={buttonRef} w="44px" h="44px" align="center" justify="center" borderRadius="full" position="relative"
         aria-label={unread > 0 ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"} aria-expanded={open} aria-haspopup="true"
         _hover={{ bg: "#F1F5F9" }} onClick={() => { setOpen((o) => !o); if (!open) load() }}>
-        <FiBell size={16} color="#64748B" />
+        <FiBell size={20} color="#64748B" />
         {unread > 0 && (
           <Flex position="absolute" top="2px" right="2px" minW="18px" h="18px" px="4px" borderRadius="full" bg="#DC2626"
             align="center" justify="center" aria-hidden="true">
@@ -112,7 +112,9 @@ export function NotificationBell() {
       </Flex>
 
       {open && (
-        <Box position="absolute" right={0} top="42px" w="360px" maxW="calc(100vw - 32px)" bg="white" border="1px solid" borderColor="#E2E8F0"
+        // Below lg the bell is not at the screen edge, so the panel is pinned to the viewport instead of to the bell.
+        <Box position={{ base: "fixed", lg: "absolute" }} right={{ base: "16px", lg: 0 }} top={{ base: "64px", lg: "48px" }}
+          w="360px" maxW="calc(100vw - 32px)" bg="white" border="1px solid" borderColor="#E2E8F0"
           borderRadius="12px" boxShadow="0 10px 30px rgba(15,23,42,0.12)" zIndex={50} overflow="hidden" role="dialog" aria-label="Notifikasi" tabIndex={-1} ref={panelRef} outline="none">
           <Flex px="16px" py="12px" justify="space-between" align="center" borderBottom="1px solid" borderColor="#E2E8F0">
             <Text fontSize="15px" fontWeight="bold" color="#0F172A">Notifikasi</Text>
@@ -120,7 +122,7 @@ export function NotificationBell() {
               <Box as="button" fontSize="15px" color="#1D4ED8" fontWeight="medium" onClick={readAll}>Tandai semua dibaca</Box>
             )}
           </Flex>
-          <Box maxH="420px" overflowY="auto">
+          <Box maxH="min(420px, calc(100dvh - 210px))" overflowY="auto">
             {items.length === 0 ? (
               <Text px="16px" py="28px" textAlign="center" fontSize="15px" color="#64748B">
                 {failed ? "Data notifikasi belum bisa dibuka. Periksa sinyal internet, lalu coba lagi." : "Belum ada notifikasi"}

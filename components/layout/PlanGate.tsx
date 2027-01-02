@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
-import { Box, Button, Dialog, Flex, IconButton, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, IconButton, Portal, Text } from "@chakra-ui/react"
 import { LuCrown, LuTriangleAlert, LuX } from "react-icons/lu"
 import { PLAN_LIMIT_EVENT, type PlanLimitDetail } from "@/lib/api/client"
 import { checkoutPlan, getCurrentSubscription, type ApiSubscription } from "@/lib/api/subscription"
@@ -102,9 +102,9 @@ export function PlanGate() {
         <Box
           className="no-print"
           position="fixed" zIndex={30}
-          // Bottom-right toast stacked above the help button (52px tall at bottom 24px / 84px on mobile).
+          // Bottom-right toast stacked above the help button (52px tall at bottom 24px / 84px below lg).
           left={{ base: "12px", md: "auto" }} right={{ base: "12px", md: "16px" }}
-          bottom={{ base: "148px", md: "88px" }}
+          bottom={{ base: "148px", lg: "88px" }}
           w={{ md: "400px" }} maxW="calc(100vw - 24px)"
           bg={t.bg} border="1px solid" borderColor={t.border} borderLeft="4px solid" borderLeftColor={t.accent}
           borderRadius="12px" boxShadow="0 10px 30px rgba(15,23,42,0.14)"
@@ -138,6 +138,7 @@ export function PlanGate() {
       )}
 
       <Dialog.Root open={limit !== null} onOpenChange={({ open }) => { if (!open) setLimit(null) }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="420px" mx="16px">
@@ -158,6 +159,7 @@ export function PlanGate() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </>
   )

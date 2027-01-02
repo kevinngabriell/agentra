@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { Button, Dialog, Field as ChakraField, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Button, Dialog, Field as ChakraField, Flex, Input, Portal, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { errorInfo } from "@/lib/api/client"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -22,6 +22,7 @@ function Shell({ title, subtitle, saving, error, submitLabel, onClose, onSubmit,
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="480px" w="92vw" shadow="xl">
@@ -45,6 +46,7 @@ function Shell({ title, subtitle, saving, error, submitLabel, onClose, onSubmit,
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

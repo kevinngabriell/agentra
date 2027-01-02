@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { Badge, Box, Button, Dialog, Flex, Grid, IconButton, Input, Skeleton, Text, Textarea } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, Grid, IconButton, Input, Portal, Skeleton, Text, Textarea } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     RISK_GROUP_LABELS, addDeclaration, deleteDeclaration, getDeclarations, getRiskDetails, saveRiskDetails, updateDeclaration,
@@ -35,6 +36,7 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW={wide ? "720px" : "520px"} w="94vw" shadow="xl">
@@ -53,6 +55,7 @@ function Shell({ title, wide, saving, error, submitLabel, onClose, onSubmit, chi
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }
@@ -122,7 +125,7 @@ function rowsFor(group: RiskGroup, d: RiskDetails): Row[] {
 
 function ViewGrid({ rows }: { rows: Row[] }) {
     return (
-        <Grid templateColumns={{ base: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" }} gap="14px 20px">
+        <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(3, minmax(0, 1fr))" }} gap="14px 20px">
             {rows.map(([label, value]) => (
                 <Flex key={label} flexDir="column" gap="2px" minW="0">
                     <Text color="#64748B" fontSize="13px" fontWeight="semibold">{label.toUpperCase()}</Text>
@@ -153,7 +156,7 @@ function MembersTable({ members, role, title }: { members: RiskMember[]; role: R
     return (
         <Flex flexDir="column" gap="6px">
             <Text color="#64748B" fontSize="13px" fontWeight="semibold">{title.toUpperCase()} ({rows.length})</Text>
-            <Box overflowX="auto">
+            <CardTable below={720}>
                 <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                     <Box as="thead">
                         <Box as="tr" color="#64748B" textAlign="left">
@@ -179,26 +182,26 @@ function MembersTable({ members, role, title }: { members: RiskMember[]; role: R
                         {rows.map(m => (
                             <Box as="tr" key={m.member_id} borderTop="1px solid #E2E8F0" color="#1C2833">
                                 <Box as="td" py="6px" pr="12px" fontWeight="medium">{m.full_name}</Box>
-                                <Box as="td" py="6px" pr="12px">{m.id_number ?? "—"}</Box>
-                                <Box as="td" py="6px" pr="12px">{(m.birth_date ? fmtDateID(m.birth_date) : "") || "—"}</Box>
-                                <Box as="td" py="6px" pr="12px">{m.relationship ?? "—"}</Box>
+                                <Box as="td" data-label={role === "traveller" ? "Paspor" : "Identitas"} py="6px" pr="12px">{m.id_number ?? "—"}</Box>
+                                <Box as="td" data-label="Tgl Lahir" py="6px" pr="12px">{(m.birth_date ? fmtDateID(m.birth_date) : "") || "—"}</Box>
+                                <Box as="td" data-label="Hubungan" py="6px" pr="12px">{m.relationship ?? "—"}</Box>
                                 {role === "traveller"
                                     ? <>
-                                        <Box as="td" py="6px" pr="12px">{m.certificate_number ?? "—"}</Box>
-                                        <Box as="td" py="6px">{m.trip_start ? `${(m.trip_start ? fmtDateID(m.trip_start) : "")} – ${(m.trip_end ?? null ? fmtDateID(m.trip_end ?? null) : "") || "?"}` : "—"}</Box>
+                                        <Box as="td" data-label="Sertifikat" py="6px" pr="12px">{m.certificate_number ?? "—"}</Box>
+                                        <Box as="td" data-label="Perjalanan" py="6px">{m.trip_start ? `${(m.trip_start ? fmtDateID(m.trip_start) : "")} – ${(m.trip_end ?? null ? fmtDateID(m.trip_end ?? null) : "") || "?"}` : "—"}</Box>
                                     </>
                                     : role === "beneficiary"
-                                    ? <Box as="td" py="6px" textAlign="right">{m.share_percent === null ? "—" : `${m.share_percent}%`}</Box>
+                                    ? <Box as="td" data-label="Bagian" py="6px" textAlign="right">{m.share_percent === null ? "—" : `${m.share_percent}%`}</Box>
                                     : <>
-                                        <Box as="td" py="6px" pr="12px" textAlign="right">{money(m.benefit_death)}</Box>
-                                        <Box as="td" py="6px" pr="12px" textAlign="right">{money(m.benefit_disability)}</Box>
-                                        <Box as="td" py="6px" textAlign="right">{money(m.benefit_medical)}</Box>
+                                        <Box as="td" data-label="Meninggal" py="6px" pr="12px" textAlign="right">{money(m.benefit_death)}</Box>
+                                        <Box as="td" data-label="Cacat Tetap" py="6px" pr="12px" textAlign="right">{money(m.benefit_disability)}</Box>
+                                        <Box as="td" data-label="Medis" py="6px" textAlign="right">{money(m.benefit_medical)}</Box>
                                     </>}
                             </Box>
                         ))}
                     </Box>
                 </Box>
-            </Box>
+            </CardTable>
         </Flex>
     )
 }
@@ -356,7 +359,7 @@ export function RiskDetailsPanel({ policy, onChanged }: RiskDetailsPanelProps) {
 
     useEffect(() => { load() }, [load])
 
-    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px"><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
+    if (error) return <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}><ErrorAlert status="error" message={error.message} requestId={error.requestId} /></Box>
     if (!data) return <Skeleton h="120px" borderRadius="12px" />
     const group = data.risk_group
     if (!group) return null
@@ -367,9 +370,9 @@ export function RiskDetailsPanel({ policy, onChanged }: RiskDetailsPanelProps) {
     const hasContent = rows.length > 0 || data.members.length > 0 || hasExtensions || isOpenCover
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
-            <Flex align="center" justify="space-between" gap="8px" mb="16px">
-                <Flex align="center" gap="8px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
+            <Flex align="center" justify="space-between" gap="8px" flexWrap="wrap" mb="16px">
+                <Flex align="center" gap="8px" flexWrap="wrap">
                     <LuCar size={16} color="#0D1B3E" />
                     <Text color="#1C2833" fontSize="15px" fontWeight="semibold">{RISK_GROUP_LABELS[group]}</Text>
                     {isOpenCover && <Badge px="8px" py="2px" borderRadius="full" bg="#E0F2FE" color="#0369A1" fontSize="13px">Open Cover</Badge>}

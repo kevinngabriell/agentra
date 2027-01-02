@@ -41,7 +41,7 @@ export async function PricingSection() {
           <Text color="gray.400" fontSize="md">Paket tidak tersedia saat ini.</Text>
         ) : (
           <Grid
-            templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }}
+            templateColumns={{ base: "1fr", lg: "repeat(3, minmax(0, 1fr))" }}
             gap={6}
             w="100%"
             alignItems="start"

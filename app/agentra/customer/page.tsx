@@ -2,6 +2,7 @@
 
 import { getCustomers, deleteCustomer, exportCustomers, type ApiCustomer, type ApiCustomerStatus, type ApiCustomerType } from "@/lib/api/customers";
 import { ApiError, errorInfo, errorStatus, saveBlob } from "@/lib/api/client";
+import { CardTable } from "@/components/ui/card-table";
 import type { FormError } from "@/components/ui/form-dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { ImportDialog } from "@/components/imports/ImportDialog";
@@ -20,7 +21,7 @@ import {
   Popover,
   Skeleton,
   Table,
-  Text,
+  Text, Portal,
 } from "@chakra-ui/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -235,7 +236,7 @@ export default function Customer() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex p={{ base: "16px", md: "24px" }} gap="24px" flexDir="column">
           {/* Heading */}
@@ -425,7 +426,7 @@ export default function Customer() {
 
             {/* Table — only rendered when loading, error, or has data */}
             {(loading || error || customers.length > 0) && (
-            <Table.Root bg="white">
+            <CardTable below={860}><Table.Root bg="white">
               <Table.Header>
                 <Table.Row bg="#F8FAFC">
                   <Table.ColumnHeader color="#64748B" fontSize="13px" fontWeight="bold" letterSpacing="0.05em" px="20px" py="12px">NAMA NASABAH</Table.ColumnHeader>
@@ -478,16 +479,16 @@ export default function Customer() {
                       </Flex>
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px" color="#64748B" fontSize="13px" fontFamily="mono">
+                    <Table.Cell data-label="NIK / NPWP" px="20px" py="14px" color="#64748B" fontSize="13px" fontFamily="mono">
                       {getNik(c)}
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px">
+                    <Table.Cell data-label="PIC / KONTAK" px="20px" py="14px">
                       <Text color="#1C2833" fontSize="14px">{getPic(c)}</Text>
                       <Text color="#64748B" fontSize="13px">{getPicSub(c)}</Text>
                     </Table.Cell>
 
-                    <Table.Cell px="20px" py="14px">
+                    <Table.Cell data-label="STATUS" px="20px" py="14px">
                       <Badge px="10px" py="3px" borderRadius="full" fontSize="13px" fontWeight="medium" bg={STATUS_CONFIG[c.status].bg} color={STATUS_CONFIG[c.status].color}>
                         {STATUS_LABELS[c.status]}
                       </Badge>
@@ -520,17 +521,17 @@ export default function Customer() {
                   </Table.Row>
                 ))}
               </Table.Body>
-            </Table.Root>
+            </Table.Root></CardTable>
             )}
 
             {/* Pagination */}
             {!loading && !error && customers.length > 0 && (
-              <Flex px="20px" py="14px" justify="space-between" align="center" borderTop="1px solid" borderColor="#E2E8F0">
+              <Flex px={{ base: "12px", md: "20px" }} py="14px" gap="12px" flexWrap="wrap" justify={{ base: "center", md: "space-between" }} align="center" borderTop="1px solid" borderColor="#E2E8F0">
                 <Text color="#64748B" fontSize="14px">
                   Menampilkan {start}–{end} dari {total} nasabah
                 </Text>
-                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} onPageChange={(e) => setPage(e.page)}>
-                  <ButtonGroup variant="ghost" size="sm" gap="2px">
+                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} siblingCount={0} onPageChange={(e) => setPage(e.page)}>
+                  <ButtonGroup variant="ghost" size="sm" gap="2px" flexWrap="wrap" justifyContent="center">
                     <Pagination.PrevTrigger asChild>
                       <IconButton aria-label="Halaman sebelumnya" borderRadius="6px" border="1px solid" borderColor="#E2E8F0" color="#374151" _hover={{ bg: "#F1F5F9" }}>
                         <LuChevronLeft />
@@ -573,6 +574,7 @@ export default function Customer() {
         open={customerToDelete !== null}
         onOpenChange={(d) => { if (!d.open && !deleting) { setCustomerToDelete(null); setDeleteErrorMsg(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="420px" w="90vw" shadow="xl">
@@ -620,6 +622,7 @@ export default function Customer() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { Badge, Box, Button, Dialog, Field as ChakraField, Flex, IconButton, Input, Skeleton, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Field as ChakraField, Flex, IconButton, Input, Portal, Skeleton, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuCreditCard, LuFileText, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu"
 import { FaWhatsapp } from "react-icons/fa"
 import { errorInfo } from "@/lib/api/client"
@@ -33,6 +33,7 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="480px" w="92vw" shadow="xl">
@@ -51,6 +52,7 @@ function Shell({ title, saving, error, submitLabel, onClose, onSubmit, children 
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Box, Button, Field, Flex, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     BAND_KEY_HINTS, TARIFF_TYPE_LABELS, deleteOccupation, deleteTariffBand, getOccupations, getTariffBands,
@@ -171,7 +172,7 @@ export function TariffsTab() {
                         <Text mt="8px">Unduh template Excel di atas untuk format kolom yang benar. Impor juga menerima CSV. Baris yang Kode atau Deskripsinya kosong akan menghentikan impor dan nomor barisnya ditampilkan.</Text>
                     </Box>
                 ) : (
-                    <Box maxH="420px" overflow="auto" border="1px solid" borderColor="#CBD5E1" borderRadius="10px">
+                    <CardTable below={600} maxH="420px" overflow="auto" border="1px solid" borderColor="#CBD5E1" borderRadius="10px">
                         <Table.Root minW="640px" size="md" stickyHeader>
                             <Table.Header>
                                 <Table.Row>
@@ -185,8 +186,8 @@ export function TariffsTab() {
                                 {shownOcc.map((o) => (
                                     <Table.Row key={o.occupation_id}>
                                         <Table.Cell {...TD} fontWeight="semibold">{o.code}</Table.Cell>
-                                        <Table.Cell {...TD}>{o.description}</Table.Cell>
-                                        <Table.Cell {...TD}>{o.tariff_class || "—"}</Table.Cell>
+                                        <Table.Cell data-label="Okupasi" {...TD}>{o.description}</Table.Cell>
+                                        <Table.Cell data-label="Kelas Tarif" {...TD}>{o.tariff_class || "—"}</Table.Cell>
                                         <Table.Cell {...TD}>
                                             <Flex gap="8px" justify="flex-end">
                                                 <Button {...BTN_OUT} onClick={() => setDialog({ occ: o })}><LuPencil size={16} /> Ubah</Button>
@@ -197,7 +198,7 @@ export function TariffsTab() {
                                 ))}
                             </Table.Body>
                         </Table.Root>
-                    </Box>
+                    </CardTable>
                 )}
             </Box>
 
@@ -207,7 +208,7 @@ export function TariffsTab() {
                     <Button h="44px" px="16px" fontSize="15px" bg="#0D1B3E" color="white" gap="6px" onClick={() => setDialog({ band: null })}><LuPlus size={16} /> Tambah</Button>
                 </Flex>
                 {!bands ? <Skeleton h="60px" /> : bands.length === 0 ? <Text fontSize="15px" color="#475569">Belum ada data. Tekan Tambah untuk mengisi.</Text> : (
-                    <Box overflowX="auto" border="1px solid" borderColor="#CBD5E1" borderRadius="10px">
+                    <CardTable below={820} border="1px solid" borderColor="#CBD5E1" borderRadius="10px">
                         <Table.Root minW="820px" size="md">
                             <Table.Header>
                                 <Table.Row>
@@ -224,11 +225,11 @@ export function TariffsTab() {
                                 {bands.map((b) => (
                                     <Table.Row key={b.band_id}>
                                         <Table.Cell {...TD} fontWeight="semibold">{b.band_key}</Table.Cell>
-                                        <Table.Cell {...TD}>{TARIFF_TYPE_LABELS[b.tariff_type]}</Table.Cell>
-                                        <Table.Cell {...TD} textAlign="end">{b.rate_min ?? "—"}</Table.Cell>
-                                        <Table.Cell {...TD} textAlign="end">{b.rate_max ?? "—"}</Table.Cell>
-                                        <Table.Cell {...TD} textAlign="end">{b.discount_max_percent !== null ? `${b.discount_max_percent}%` : "—"}</Table.Cell>
-                                        <Table.Cell {...TD}>{b.description || "—"}</Table.Cell>
+                                        <Table.Cell data-label="Jenis Tarif" {...TD}>{TARIFF_TYPE_LABELS[b.tariff_type]}</Table.Cell>
+                                        <Table.Cell data-label="Rate Min (‰)" {...TD} textAlign="end">{b.rate_min ?? "—"}</Table.Cell>
+                                        <Table.Cell data-label="Rate Maks (‰)" {...TD} textAlign="end">{b.rate_max ?? "—"}</Table.Cell>
+                                        <Table.Cell data-label="Diskon Maks" {...TD} textAlign="end">{b.discount_max_percent !== null ? `${b.discount_max_percent}%` : "—"}</Table.Cell>
+                                        <Table.Cell data-label="Keterangan" {...TD}>{b.description || "—"}</Table.Cell>
                                         <Table.Cell {...TD}>
                                             <Flex gap="8px" justify="flex-end">
                                                 <Button {...BTN_OUT} onClick={() => setDialog({ band: b })}><LuPencil size={16} /> Ubah</Button>
@@ -239,7 +240,7 @@ export function TariffsTab() {
                                 ))}
                             </Table.Body>
                         </Table.Root>
-                    </Box>
+                    </CardTable>
                 )}
                 <Text mt="8px" fontSize="15px" color="#475569">Kategori kendaraan dihitung dari nilai: 1 ≤ 125 jt, 2 ≤ 200 jt, 3 ≤ 400 jt, 4 ≤ 800 jt, 5 di atasnya.</Text>
             </Box>

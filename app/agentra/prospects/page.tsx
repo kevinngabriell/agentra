@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PageSkeleton } from "@/components/layout"
-import { Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Flex, Grid, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuCalendarClock, LuChevronLeft, LuChevronRight, LuPlus, LuSearch, LuTarget, LuTrendingUp, LuUsers, LuX } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import type { FormError } from "@/components/ui/form-dialog"
 import {
@@ -125,7 +126,7 @@ export default function ProspectsPage() {
     return (
         <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">
@@ -138,7 +139,7 @@ export default function ProspectsPage() {
                         </Button>
                     </Flex>
 
-                    <Flex gap="12px" flexWrap="wrap">
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="12px">
                         <StatCard icon={<LuUsers size={18} />} label="Prospek Berjalan" value={summary ? String(summary.open) : null}
                             sub={summary ? `Potensi premi ${fmtIDRCompact(summary.open_expected_premium)}` : undefined}
                             tone={{ bg: "#EFF6FF", color: "#1D4ED8" }} onClick={() => { setTab("lead"); setStage("open"); setPage(1) }} />
@@ -150,7 +151,7 @@ export default function ProspectsPage() {
                             tone={{ bg: "#FEF3C7", color: "#B45309" }} onClick={() => { setTab("competitor_policy"); setStage("open"); setExpiry("90"); setPage(1) }} />
                         <StatCard icon={<LuTarget size={18} />} label="Polis Pesaing Sudah Lewat" value={summary ? String(summary.competitor_past_expiry) : null}
                             tone={{ bg: "#FEE2E2", color: "#DC2626" }} />
-                    </Flex>
+                    </Grid>
                     {summaryError && <ErrorAlert status="error" message={summaryError.message} requestId={summaryError.requestId} />}
 
                     <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
@@ -193,7 +194,7 @@ export default function ProspectsPage() {
 
                         {!error && !loading && rows.length > 0 && (
                             <>
-                                <Table.ScrollArea>
+                                <CardTable below={900}>
                                     <Table.Root size="sm">
                                         <Table.Header>
                                             <Table.Row bg="#F8FAFC">
@@ -217,11 +218,11 @@ export default function ProspectsPage() {
                                                         </Table.Cell>
                                                         {isCompetitor ? (
                                                             <>
-                                                                <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                                                <Table.Cell data-label="POLIS SAAT INI" px="16px" py="10px" whiteSpace="nowrap">
                                                                     <Text color="#1C2833" fontSize="14px">{p.competitor_insurer ?? "—"}</Text>
                                                                     <Text color="#64748B" fontSize="13px">{p.competitor_policy_number ?? ""}{p.competitor_premium ? ` · ${fmtIDR(p.competitor_premium)}` : ""}</Text>
                                                                 </Table.Cell>
-                                                                <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                                                <Table.Cell data-label="BERAKHIR" px="16px" py="10px" whiteSpace="nowrap">
                                                                     <Text color="#1C2833" fontSize="14px">{fmtDate(p.competitor_expiry)}</Text>
                                                                     {days !== null && (
                                                                         <Text fontSize="13px" fontWeight="medium" color={days < 0 ? "#DC2626" : days <= 30 ? "#B45309" : "#94A3B8"}>
@@ -229,26 +230,26 @@ export default function ProspectsPage() {
                                                                         </Text>
                                                                     )}
                                                                 </Table.Cell>
-                                                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{productCatalog.label(p.product_interest)}</Table.Cell>
+                                                                <Table.Cell data-label="PRODUK" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{productCatalog.label(p.product_interest)}</Table.Cell>
                                                             </>
                                                         ) : (
                                                             <>
-                                                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{(p.whatsapp ?? p.phone) ? maskPhone(p.whatsapp ?? p.phone) : p.email ? maskEmail(p.email) : "—"}</Table.Cell>
-                                                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{productCatalog.label(p.product_interest)}</Table.Cell>
-                                                                <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.expected_premium ? fmtIDR(p.expected_premium) : "—"}</Table.Cell>
-                                                                <Table.Cell px="16px" py="10px" fontSize="14px" whiteSpace="nowrap"
+                                                                <Table.Cell data-label="KONTAK" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{(p.whatsapp ?? p.phone) ? maskPhone(p.whatsapp ?? p.phone) : p.email ? maskEmail(p.email) : "—"}</Table.Cell>
+                                                                <Table.Cell data-label="PRODUK" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{productCatalog.label(p.product_interest)}</Table.Cell>
+                                                                <Table.Cell data-label="POTENSI PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{p.expected_premium ? fmtIDR(p.expected_premium) : "—"}</Table.Cell>
+                                                                <Table.Cell data-label="TINDAK LANJUT" px="16px" py="10px" fontSize="14px" whiteSpace="nowrap"
                                                                     color={p.follow_up_date && daysUntilLocal(p.follow_up_date) < 0 && p.stage !== "won" && p.stage !== "lost" ? "#DC2626" : "#1C2833"}>
                                                                     {fmtDate(p.follow_up_date)}
                                                                 </Table.Cell>
                                                             </>
                                                         )}
-                                                        <Table.Cell px="16px" py="10px"><StageBadge stage={p.stage} /></Table.Cell>
+                                                        <Table.Cell data-label="TAHAP" px="16px" py="10px"><StageBadge stage={p.stage} /></Table.Cell>
                                                     </Table.Row>
                                                 )
                                             })}
                                         </Table.Body>
                                     </Table.Root>
-                                </Table.ScrollArea>
+                                </CardTable>
                                 <Flex justify="space-between" align="center" px="20px" py="12px" borderTop="1px solid" borderColor="#F1F5F9">
                                     <Text color="#64748B" fontSize="13px">{start}–{end} dari {total}</Text>
                                     <Flex gap="6px">

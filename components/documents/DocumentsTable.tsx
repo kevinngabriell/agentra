@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, IconButton, Input, Portal, Table, Text } from "@chakra-ui/react"
 import { LuArchive, LuArchiveRestore, LuDownload, LuEye, LuFileText, LuImage, LuTrash2 } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import type { FormError } from "@/components/ui/form-dialog"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
@@ -79,7 +80,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                     <ErrorAlert status="error" message={rowError.message} requestId={rowError.requestId} />
                 </Box>
             )}
-            <Table.ScrollArea>
+            <CardTable below={900}>
                 <Table.Root size="sm">
                     <Table.Header>
                         <Table.Row bg="#F8FAFC">
@@ -127,10 +128,10 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                         </Flex>
                                     </Table.Cell>
                                     {showCustomer && (
-                                        <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{d.customer_name}</Table.Cell>
+                                        <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{d.customer_name}</Table.Cell>
                                     )}
                                     {showPolicy && (
-                                        <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                        <Table.Cell data-label="POLIS" px="16px" py="10px" whiteSpace="nowrap">
                                             {d.policy_number ? (
                                                 <Flex flexDir="column">
                                                     <Text color="#1C2833" fontSize="13px" fontFamily="mono">{d.policy_number}</Text>
@@ -141,8 +142,8 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                                             ) : <Text color="#CBD5E1" fontSize="13px">—</Text>}
                                         </Table.Cell>
                                     )}
-                                    <Table.Cell px="16px" py="10px" color="#64748B" fontSize="14px">{d.document_year}</Table.Cell>
-                                    <Table.Cell px="16px" py="10px" whiteSpace="nowrap">
+                                    <Table.Cell data-label="TAHUN" px="16px" py="10px" color="#64748B" fontSize="14px">{d.document_year}</Table.Cell>
+                                    <Table.Cell data-label="DIUNGGAH" px="16px" py="10px" whiteSpace="nowrap">
                                         <Text color="#64748B" fontSize="13px">{fmtDateID(d.uploaded_at)}</Text>
                                         {d.uploaded_by_name && <Text color="#64748B" fontSize="13px">{d.uploaded_by_name}</Text>}
                                     </Table.Cell>
@@ -176,11 +177,12 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                         })}
                     </Table.Body>
                 </Table.Root>
-            </Table.ScrollArea>
+            </CardTable>
 
             <DocumentPreviewDialog doc={preview} onClose={() => setPreview(null)} />
 
             <Dialog.Root open={!!pending} onOpenChange={(d) => { if (!d.open && !busy) setPending(null) }}>
+                <Portal>
                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                 <Dialog.Positioner zIndex={1501}>
                     <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="90vw" shadow="xl">
@@ -215,6 +217,7 @@ export function DocumentsTable({ documents, onChanged, showCustomer = true, show
                         </Dialog.Footer>
                     </Dialog.Content>
                 </Dialog.Positioner>
+                </Portal>
             </Dialog.Root>
         </>
     )

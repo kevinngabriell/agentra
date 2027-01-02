@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Button, Dialog, Field, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Button, Dialog, Field, Flex, Input, Portal, Text, Textarea } from "@chakra-ui/react"
 import { SearchSelect } from "@/components/ui/search-select"
 import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
 import { errorInfo } from "@/lib/api/client"
@@ -147,6 +147,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
 
     return (
         <Dialog.Root open={shown} scrollBehavior="inside" onOpenChange={(d) => { if (!d.open && !saving) onClose() }}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
             <Dialog.Positioner zIndex={1501}>
                 <Dialog.Content bg="white" borderRadius="12px" maxW="520px" w="92vw" shadow="xl">
@@ -293,6 +294,7 @@ function RegisterClaimForm({ onClose, onRegistered, policy, customer }: Register
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

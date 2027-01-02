@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { Badge, Box, Button, Dialog, Flex, Skeleton, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Dialog, Flex, Portal, Skeleton, Text } from "@chakra-ui/react"
 import {
     LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCircleDashed, LuFileText, LuMessageSquare, LuPencil,
     LuRefreshCw, LuShieldAlert, LuTrash2, LuUpload,
@@ -99,7 +99,7 @@ export default function ClaimDetailPage() {
     return (
         <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column" maxW="1200px">
                     <Link href="/agentra/claims" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#64748B", fontSize: "15px", width: "fit-content" }}>
@@ -166,7 +166,7 @@ export default function ClaimDetailPage() {
                                 </Flex>
                             )}
 
-                            <Flex gap="20px" flexDir={{ base: "column", lg: "row" }} align="flex-start">
+                            <Flex gap="20px" flexDir={{ base: "column", xl: "row" }} align="flex-start">
                                 <Flex flexDir="column" gap="20px" flex="1" minW="0" w="100%">
                                     <Box {...CARD} p="20px">
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold" mb="8px">Detail Klaim</Text>
@@ -214,11 +214,11 @@ export default function ClaimDetailPage() {
 
                                         <Flex flexDir="column" px="20px" pb="16px">
                                             {c.checklist.map((item) => (
-                                                <Flex key={item.key} align="center" gap="10px" py="8px" borderTop="1px solid" borderColor="#F1F5F9">
+                                                <Flex key={item.key} align="center" gap="6px 10px" flexWrap="wrap" py="8px" borderTop="1px solid" borderColor="#F1F5F9">
                                                     <Box color={item.provided ? "#16A34A" : item.required ? "#B45309" : "#94A3B8"} flexShrink={0}>
                                                         {item.provided ? <LuCircleCheck size={16} /> : item.required ? <LuCircleAlert size={16} /> : <LuCircleDashed size={16} />}
                                                     </Box>
-                                                    <Text flex="1" minW="0" color="#1C2833" fontSize="15px">{item.label}</Text>
+                                                    <Text flex="1 1 140px" minW="0" color="#1C2833" fontSize="15px">{item.label}</Text>
                                                     {!item.required && <Badge px="6px" py="0" borderRadius="full" fontSize="15px" bg="#F1F5F9" color="#64748B">Opsional</Badge>}
                                                     <Button size="2xs" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="15px" gap="4px"
                                                         onClick={() => setUpload({ requirement: item })}>
@@ -240,7 +240,7 @@ export default function ClaimDetailPage() {
                                     </Box>
                                 </Flex>
 
-                                <Flex flexDir="column" gap="20px" w={{ base: "100%", lg: "380px" }} flexShrink={0}>
+                                <Flex flexDir="column" gap="20px" w={{ base: "100%", xl: "380px" }} flexShrink={0}>
                                     <Box {...CARD} p="20px">
                                         <Text color="#1C2833" fontSize="15px" fontWeight="semibold" mb="8px">Nilai Klaim</Text>
                                         <Row label="Estimasi Kerugian">{fmtIDR(c.estimated_loss)}</Row>
@@ -296,6 +296,7 @@ export default function ClaimDetailPage() {
                             />
 
                             <Dialog.Root open={dialog === "delete"} onOpenChange={(d) => { if (!d.open && !deleting) setDialog(null) }}>
+                                <Portal>
                                 <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                                 <Dialog.Positioner zIndex={1501}>
                                     <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="92vw" shadow="xl">
@@ -312,6 +313,7 @@ export default function ClaimDetailPage() {
                                         </Dialog.Footer>
                                     </Dialog.Content>
                                 </Dialog.Positioner>
+                                </Portal>
                             </Dialog.Root>
                         </>
                     )}

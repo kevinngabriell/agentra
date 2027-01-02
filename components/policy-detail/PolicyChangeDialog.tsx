@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ChangeEvent } from "react"
-import { Box, Button, Dialog, Flex, Input, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Input, Portal, Text } from "@chakra-ui/react"
 import { CustomerPicker } from "@/components/policy-change/CustomerPicker"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
@@ -163,6 +163,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
 
     return (
         <Dialog.Root open={open} lazyMount unmountOnExit onOpenChange={(d) => { if (!d.open) dismiss() }} onExitComplete={onClose}>
+            <Portal>
             <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
             <Dialog.Positioner>
                 <Dialog.Content bg="white" borderRadius="12px" maxW={correction ? "680px" : "800px"} w="95vw" shadow="xl">
@@ -340,7 +341,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                     </Dialog.Body>
 
                     <Dialog.Footer px="24px" pb="24px" pt="12px" gap="8px" borderTop="1px solid" borderColor="#E2E8F0">
-                        <Button flex="1" variant="outline" bg="white" borderColor="#E2E8F0" color="#374151" fontSize="15px" borderRadius="8px" _hover={{ bg: "#F1F5F9" }}
+                        <Button flex={{ base: "0 1 auto", sm: 1 }} variant="outline" bg="white" borderColor="#E2E8F0" color="#374151" fontSize="15px" borderRadius="8px" _hover={{ bg: "#F1F5F9" }}
                             disabled={saving} onClick={dismiss}>
                             Batal
                         </Button>
@@ -351,6 +352,7 @@ export function PolicyChangeDialog({ kind, policy, coverages, coverageLoading, i
                     </Dialog.Footer>
                 </Dialog.Content>
             </Dialog.Positioner>
+            </Portal>
         </Dialog.Root>
     )
 }

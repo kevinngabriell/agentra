@@ -31,12 +31,12 @@ export function TopBar({ title }: { title: string }) {
   const initials = getInitials(displayName)
 
   return (
-    <Flex align="center" justify="space-between" paddingX="24px" paddingY="12px" borderBottom="1px solid" borderColor="#E2E8F0" bgColor="#FFFFFF">
-      <Box minW={0}>
+    <Flex align="center" justify="space-between" gap="16px" minH="76px" paddingX="24px" paddingY="12px" borderBottom="1px solid" borderColor="#E2E8F0" bgColor="#FFFFFF">
+      <Box minW={0} flex="1">
         <Text as="h1" color="#0F172A" fontSize="22px" fontWeight="bold" lineHeight="1.2">{info?.title ?? title}</Text>
         {info && <Text color="#475569" fontSize="15px" mt="2px">{info.hint}</Text>}
       </Box>
-      <Flex align="center" gap="12px">
+      <Flex align="center" gap="12px" flexShrink={0}>
         <HelpButtonInline />
         <NotificationBell />
         <IconButton
@@ -53,11 +53,11 @@ export function TopBar({ title }: { title: string }) {
           </Link>
         </IconButton>
         <Separator orientation="vertical" h="24px" />
-        <Box display={{ base: "none", md: "block" }}>
-          <Text color="#0F172A" fontSize="15px" fontWeight="semibold" lineHeight="1.2">{displayName}</Text>
+        <Box maxW={{ base: "140px", xl: "240px" }}>
+          <Text color="#0F172A" fontSize="15px" fontWeight="semibold" lineHeight="1.2" truncate title={displayName}>{displayName}</Text>
           <Text color="#475569" fontSize="15px">Agen</Text>
         </Box>
-        <Flex w="36px" h="36px" borderRadius="full" bg="#1D4ED8" align="center" justify="center" aria-hidden="true">
+        <Flex w="36px" h="36px" flexShrink={0} borderRadius="full" bg="#1D4ED8" align="center" justify="center" aria-hidden="true">
           <Text color="white" fontSize="15px" fontWeight="bold">{initials}</Text>
         </Flex>
       </Flex>

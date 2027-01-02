@@ -59,7 +59,7 @@ export default function Tasks() {
     <Box bg="#F4F6F9">
     {confirmDialog}
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="20px" p={{ base: "16px", md: "32px" }}>
           <Flex justify="space-between" align="flex-start" flexWrap="wrap" gap="16px">

@@ -1,8 +1,6 @@
 "use client"
 
-import {
-  Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Skeleton, Table, Text, Textarea,
-} from "@chakra-ui/react"
+import { Badge, Box, Button, Checkbox, Dialog, Field, Flex, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuArrowLeft, LuPlus, LuReceipt, LuTrash2, LuX } from "react-icons/lu"
@@ -13,6 +11,7 @@ import {
 } from "@/lib/api/commissions"
 import { getInsurers, type ApiInsurer } from "@/lib/api/insurers"
 import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, localISODate, fmtDateID, groupDigits } from "@/lib/format"
 import { SearchSelect } from "@/components/ui/search-select"
@@ -195,7 +194,7 @@ export default function CommissionStatements() {
     <Box bg="#F4F6F9">
     {dialog}
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p="32px">
 
@@ -234,7 +233,7 @@ export default function CommissionStatements() {
                 <Text color="#64748B" fontSize="15px">Belum ada statement</Text>
               </Flex>
             ) : (
-              <Box overflowX="auto">
+              <CardTable below={1000}>
                 <Table.Root>
                   <Table.Header>
                     <Table.Row bg="#F8FAFC">
@@ -247,19 +246,19 @@ export default function CommissionStatements() {
                     {rows.map((s) => (
                       <Table.Row key={s.statement_id} borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
                         <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{fmtDateID(s.statement_date)}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{s.insurer_short_name ?? s.insurer_name ?? "—"}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" color="#64748B" fontFamily="mono">{s.reference_number ?? "—"}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px"><Text fontSize="15px" fontWeight="semibold" color="#1C2833">{fmtIDR(s.amount)}</Text></Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell data-label="PENANGGUNG" px="16px" py="12px"><Text fontSize="15px" color="#1C2833">{s.insurer_short_name ?? s.insurer_name ?? "—"}</Text></Table.Cell>
+                        <Table.Cell data-label="REFERENSI" px="16px" py="12px"><Text fontSize="15px" color="#64748B" fontFamily="mono">{s.reference_number ?? "—"}</Text></Table.Cell>
+                        <Table.Cell data-label="JUMLAH" px="16px" py="12px"><Text fontSize="15px" fontWeight="semibold" color="#1C2833">{fmtIDR(s.amount)}</Text></Table.Cell>
+                        <Table.Cell data-label="TERCOCOKKAN" px="16px" py="12px">
                           <Text fontSize="15px" color="#16A34A" fontWeight="semibold">{fmtIDR(s.matched_amount)}</Text>
                           <Text fontSize="15px" color="#64748B">{s.matched_count} komisi</Text>
                         </Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell data-label="SISA" px="16px" py="12px">
                           <Text fontSize="15px" fontWeight="semibold" color={s.unmatched_amount === 0 ? "#16A34A" : "#D97706"}>
                             {fmtIDR(s.unmatched_amount)}
                           </Text>
                         </Table.Cell>
-                        <Table.Cell px="16px" py="12px">
+                        <Table.Cell data-label="SELISIH" px="16px" py="12px">
                           {s.discrepancy_count > 0
                             ? <Badge bg="#FEE2E2" color="#DC2626" borderRadius="full" px="8px">{s.discrepancy_count} komisi</Badge>
                             : <Text fontSize="15px" color="#64748B">—</Text>}
@@ -274,7 +273,7 @@ export default function CommissionStatements() {
                     ))}
                   </Table.Body>
                 </Table.Root>
-              </Box>
+              </CardTable>
             )}
           </Box>
         </Flex>
@@ -283,6 +282,7 @@ export default function CommissionStatements() {
 
       {/* Create statement */}
       <Dialog.Root open={createOpen} onOpenChange={(d) => setCreateOpen(d.open)}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content maxW="480px" borderRadius="16px" p="0" overflow="hidden">
@@ -336,11 +336,13 @@ export default function CommissionStatements() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Statement detail + matching */}
       <Dialog.Root open={detailLoading || detail !== null || detailError !== null} onOpenChange={(d) => { if (!d.open) closeDetail() }}
         scrollBehavior="inside">
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content maxW="860px" borderRadius="16px" p="0" overflow="hidden">
@@ -389,7 +391,7 @@ export default function CommissionStatements() {
                     {detail.items.length === 0 ? (
                       <Text fontSize="15px" color="#64748B">Belum ada komisi yang dicocokkan.</Text>
                     ) : (
-                      <Box overflowX="auto" border="1px solid" borderColor="#E2E8F0" borderRadius="10px">
+                      <CardTable below={760} border="1px solid" borderColor="#E2E8F0" borderRadius="10px">
                         <Table.Root size="sm">
                           <Table.Header>
                             <Table.Row bg="#F8FAFC">
@@ -402,10 +404,10 @@ export default function CommissionStatements() {
                             {detail.items.map((it) => (
                               <Table.Row key={it.commission_id}>
                                 <Table.Cell px="16px" py="8px"><Text fontSize="15px">{it.customer_name ?? "—"}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px" fontFamily="mono" color="#64748B">{it.policy_number ?? "—"}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px">{fmtIDR(it.expected_amount)}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px"><Text fontSize="15px" fontWeight="semibold">{fmtIDR(it.allocated_amount)}</Text></Table.Cell>
-                                <Table.Cell px="16px" py="8px">
+                                <Table.Cell data-label="NO. POLIS" px="16px" py="8px"><Text fontSize="15px" fontFamily="mono" color="#64748B">{it.policy_number ?? "—"}</Text></Table.Cell>
+                                <Table.Cell data-label="DIHARAPKAN" px="16px" py="8px"><Text fontSize="15px">{fmtIDR(it.expected_amount)}</Text></Table.Cell>
+                                <Table.Cell data-label="DIBAYAR" px="16px" py="8px"><Text fontSize="15px" fontWeight="semibold">{fmtIDR(it.allocated_amount)}</Text></Table.Cell>
+                                <Table.Cell data-label="SELISIH" px="16px" py="8px">
                                   <Text fontSize="15px" fontWeight="semibold" color={Math.abs(it.difference) <= 1 ? "#94A3B8" : "#DC2626"}>
                                     {Math.abs(it.difference) <= 1 ? "—" : `${it.difference > 0 ? "+" : "−"}${fmtIDR(Math.abs(it.difference))}`}
                                   </Text>
@@ -419,7 +421,7 @@ export default function CommissionStatements() {
                             ))}
                           </Table.Body>
                         </Table.Root>
-                      </Box>
+                      </CardTable>
                     )}
                   </Box>
 
@@ -493,6 +495,7 @@ export default function CommissionStatements() {
             )}
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

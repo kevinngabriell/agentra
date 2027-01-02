@@ -40,7 +40,7 @@ function LogIcon({ type }: { type: string }) {
 
 export function PolicyHistory({ logs, loading: logsLoading }: { logs: ApiPolicyLog[]; loading: boolean }) {
   return (
-    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
       <Flex align="center" gap="8px" mb="20px">
         <Box color="#64748B"><LuHistory size={16} /></Box>
         <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Riwayat Polis</Text>

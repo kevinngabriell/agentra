@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Switch, Text } from "@chakra-ui/react"
 import { LuCar, LuPencil, LuPlus, LuTrash2, LuUpload } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { fmtIDR, fmtIDRCompact } from "@/lib/format"
 import {
@@ -223,7 +224,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
     const rows = (data?.items ?? []).filter((v) => !q || `${v.plate_number ?? ""}${v.chassis_number ?? ""}${v.vehicle_make ?? ""}${v.vehicle_model ?? ""}`.toUpperCase().replace(/[\s-]/g, "").includes(q))
 
     return (
-        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" mb="14px" gap="8px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuCar size={16} color="#0D1B3E" />
@@ -250,7 +251,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
                     {rows.length > shown && (
                         <Text fontSize="13px" color="#64748B" mb="6px">Menampilkan {shown} dari {rows.length} kendaraan. <Button size="2xs" variant="ghost" onClick={() => setShown((n) => n + 50)}>Tampilkan 50 lagi</Button></Text>
                     )}
-                    <Box overflowX="auto">
+                    <CardTable below={560}>
                         <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                             <Box as="thead"><Box as="tr" color="#64748B" textAlign="left">
                                 {["Kendaraan", "Jenis", "Nilai", "Rate", "Premi", ""].map((h) => <Box as="th" key={h} py="6px" pr="10px" fontWeight="semibold">{h}</Box>)}
@@ -262,10 +263,10 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
                                             <Text fontWeight="semibold">{v.plate_number ?? "—"}</Text>
                                             <Text color="#64748B">{[v.vehicle_make, v.vehicle_model, v.vehicle_year].filter(Boolean).join(" ")}</Text>
                                         </Box>
-                                        <Box as="td" py="6px" pr="10px">{v.motor_coverage_type === "tlo" ? "TLO" : v.motor_coverage_type === "comprehensive" ? "Comprehensive" : "—"}</Box>
-                                        <Box as="td" py="6px" pr="10px" whiteSpace="nowrap">{fmtIDRCompact(v.sum_insured)}</Box>
-                                        <Box as="td" py="6px" pr="10px">{v.rate_percent}%</Box>
-                                        <Box as="td" py="6px" pr="10px" whiteSpace="nowrap">{fmtIDR(v.premium_amount)}</Box>
+                                        <Box as="td" data-label="Jenis" py="6px" pr="10px">{v.motor_coverage_type === "tlo" ? "TLO" : v.motor_coverage_type === "comprehensive" ? "Comprehensive" : "—"}</Box>
+                                        <Box as="td" data-label="Nilai" py="6px" pr="10px" whiteSpace="nowrap">{fmtIDRCompact(v.sum_insured)}</Box>
+                                        <Box as="td" data-label="Rate" py="6px" pr="10px">{v.rate_percent}%</Box>
+                                        <Box as="td" data-label="Premi" py="6px" pr="10px" whiteSpace="nowrap">{fmtIDR(v.premium_amount)}</Box>
                                         <Box as="td" py="6px" whiteSpace="nowrap">
                                             {!cancelled && <>
                                                 <IconButton size="2xs" variant="ghost" aria-label="Ubah kendaraan" onClick={() => setDialog({ edit: v })}><LuPencil size={13} /></IconButton>
@@ -276,7 +277,7 @@ export function VehiclesPanel({ policyId, cancelled, onChanged }: { policyId: st
                                 ))}
                             </Box>
                         </Box>
-                    </Box>
+                    </CardTable>
                 </>
             )}
             {dialog && typeof dialog === "object" && "edit" in dialog && <VehicleDialog policyId={policyId} editing={dialog.edit} onClose={() => setDialog(null)} onSaved={() => saved()} />}

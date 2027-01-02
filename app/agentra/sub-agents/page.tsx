@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { PlanLocked } from "@/components/layout"
-import { Badge, Box, Button, Flex, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
+import { Badge, Box, Button, Flex, Grid, IconButton, Input, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuChevronLeft, LuChevronRight, LuHandshake, LuPlus, LuSearch, LuShieldCheck, LuUserCheck, LuUsers, LuX } from "react-icons/lu"
 import { errorInfo, isPlanLockedError } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import {
     SUB_AGENT_STATUS_COLORS, SUB_AGENT_STATUS_LABELS, getSubAgents,
@@ -105,7 +106,7 @@ export default function SubAgents() {
     return (
         <Box bg="#F4F6F9">
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column">
                     <Flex justify="space-between" align="flex-start" gap="12px" flexWrap="wrap">
@@ -134,7 +135,7 @@ export default function SubAgents() {
                         />
                     ) : (<>
 
-                    <Flex gap="12px" flexWrap="wrap">
+                    <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="12px">
                         <StatCard icon={<LuUserCheck size={18} />} label="Sub-Agen Aktif"
                             value={overall ? String(overall.filter((a) => a.status === "active").length) : null}
                             sub={overall ? `${overall.length} terdaftar` : undefined} tone={{ bg: "#DCFCE7", color: "#16A34A" }} />
@@ -146,7 +147,7 @@ export default function SubAgents() {
                         <StatCard icon={<LuHandshake size={18} />} label="Komisi untuk Sub-Agen"
                             value={overall ? fmtIDRCompact(sum((a) => a.sub_agent_commission)) : null}
                             sub={overall ? `dari ${fmtIDRCompact(sum((a) => a.total_commission ?? 0))} komisi kotor` : undefined} tone={{ bg: "#FEF3C7", color: "#B45309" }} />
-                    </Flex>
+                    </Grid>
                     {overall && overall.length >= 100 && (
                         <Text color="#64748B" fontSize="13px" mt="-12px">Ringkasan menghitung 100 sub-agen pertama.</Text>
                     )}
@@ -188,7 +189,7 @@ export default function SubAgents() {
 
                         {!error && !loading && agents.length > 0 && (
                             <>
-                                <Table.ScrollArea>
+                                <CardTable below={1000}>
                                     <Table.Root size="sm">
                                         <Table.Header>
                                             <Table.Row bg="#F8FAFC">
@@ -207,18 +208,18 @@ export default function SubAgents() {
                                                         <Text color="#1D4ED8" fontSize="14px" fontWeight="semibold">{a.full_name}</Text>
                                                         <Text color="#64748B" fontSize="13px" fontFamily="mono">{a.agent_code}</Text>
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">
+                                                    <Table.Cell data-label="KONTAK" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">
                                                         {a.whatsapp_number || a.phone_number || <Text as="span" color="#CBD5E1">—</Text>}
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{a.customers_count}</Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">
+                                                    <Table.Cell data-label="NASABAH" px="16px" py="10px" color="#1C2833" fontSize="14px">{a.customers_count}</Table.Cell>
+                                                    <Table.Cell data-label="POLIS AKTIF" px="16px" py="10px" color="#1C2833" fontSize="14px">
                                                         {a.active_policies_count}
                                                         <Text as="span" color="#64748B" fontSize="13px"> / {a.policies_count}</Text>
                                                     </Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(a.total_premium)}</Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium" whiteSpace="nowrap">{fmtIDR(a.sub_agent_commission)}</Table.Cell>
-                                                    <Table.Cell px="16px" py="10px" color="#1C2833" fontSize="14px">{a.default_split_rate}%</Table.Cell>
-                                                    <Table.Cell px="16px" py="10px">
+                                                    <Table.Cell data-label="PREMI" px="16px" py="10px" color="#1C2833" fontSize="14px" whiteSpace="nowrap">{fmtIDR(a.total_premium)}</Table.Cell>
+                                                    <Table.Cell data-label="KOMISI SUB-AGEN" px="16px" py="10px" color="#1C2833" fontSize="14px" fontWeight="medium" whiteSpace="nowrap">{fmtIDR(a.sub_agent_commission)}</Table.Cell>
+                                                    <Table.Cell data-label="BAGI HASIL" px="16px" py="10px" color="#1C2833" fontSize="14px">{a.default_split_rate}%</Table.Cell>
+                                                    <Table.Cell data-label="STATUS" px="16px" py="10px">
                                                         <Badge bg={SUB_AGENT_STATUS_COLORS[a.status].bg} color={SUB_AGENT_STATUS_COLORS[a.status].color} fontSize="13px" px="10px" py="3px" borderRadius="full">
                                                             {SUB_AGENT_STATUS_LABELS[a.status]}
                                                         </Badge>
@@ -227,7 +228,7 @@ export default function SubAgents() {
                                             ))}
                                         </Table.Body>
                                     </Table.Root>
-                                </Table.ScrollArea>
+                                </CardTable>
                                 <Flex justify="space-between" align="center" px="20px" py="12px" borderTop="1px solid" borderColor="#F1F5F9">
                                     <Text color="#64748B" fontSize="13px">{start}–{end} dari {total}</Text>
                                     <Flex gap="6px">

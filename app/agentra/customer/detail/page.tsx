@@ -2,6 +2,7 @@
 
 import { getCustomerDetail, createCustomer, updateCustomer, getCustomerPolicies, type ApiCustomerDetail, type ApiCustomerPolicy } from "@/lib/api/customers";
 import { errorInfo, errorStatus } from "@/lib/api/client";
+import { CardTable } from "@/components/ui/card-table";
 import { FormDialog, type FormError } from "@/components/ui/form-dialog";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { fmtIDR, fmtFileSize, fmtDateID, fmtDateLongID } from "@/lib/format";
@@ -291,7 +292,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
 
                 {!error && !loading && policies.length > 0 && (
                     <>
-                        <Table.Root>
+                        <CardTable below={860}><Table.Root>
                             <Table.Header>
                                 <Table.Row bg="#F8FAFC">
                                     {["NO. POLIS", "PRODUK", "PERIODE", "PREMI", "STATUS", ""].map((h) => (
@@ -305,17 +306,17 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
                                 {policies.map((p) => (
                                     <Table.Row key={p.policy_id} borderBottom="1px solid" borderColor="#F1F5F9" _hover={{ bg: "#F8FAFC" }}>
                                         <Table.Cell px="20px" py="12px" color="#1C2833" fontSize="13px" fontFamily="mono">{p.policy_number}</Table.Cell>
-                                        <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
+                                        <Table.Cell data-label="PRODUK" px="20px" py="12px" color="#64748B" fontSize="14px">
                                             {productCatalog.label(p.product_type)}
                                             {p.insurer_short_name ? ` · ${p.insurer_short_name}` : ""}
                                         </Table.Cell>
-                                        <Table.Cell px="20px" py="12px" color="#64748B" fontSize="13px">
+                                        <Table.Cell data-label="PERIODE" px="20px" py="12px" color="#64748B" fontSize="13px">
                                             {fmtDateID(p.coverage_start)} – {fmtDateID(p.coverage_end)}
                                         </Table.Cell>
-                                        <Table.Cell px="20px" py="12px" color="#1C2833" fontSize="14px" fontWeight="medium">
+                                        <Table.Cell data-label="PREMI" px="20px" py="12px" color="#1C2833" fontSize="14px" fontWeight="medium">
                                             {fmtIDR(p.premium_amount)}
                                         </Table.Cell>
-                                        <Table.Cell px="20px" py="12px">
+                                        <Table.Cell data-label="STATUS" px="20px" py="12px">
                                             <Badge px="8px" py="2px" borderRadius="full" fontSize="13px" fontWeight="medium"
                                                 bg={RENEWAL_STATUS_CONFIG[p.renewal_status]?.bg ?? "#F1F5F9"}
                                                 color={RENEWAL_STATUS_CONFIG[p.renewal_status]?.color ?? "#64748B"}>
@@ -331,7 +332,7 @@ function CustomerPoliciesSection({ customerId }: { customerId: string }) {
                                     </Table.Row>
                                 ))}
                             </Table.Body>
-                        </Table.Root>
+                        </Table.Root></CardTable>
 
                         {totalPages > 1 && (
                             <Flex justify="space-between" align="center" px="32px" py="14px" borderTop="1px solid" borderColor="#F1F5F9">
@@ -798,17 +799,17 @@ function CustomerDetailForm() {
 
     if (fetchLoading) {
         return (
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
                 <Flex p={{ base: "16px", md: "32px" }} gap="24px" flexDir="column">
                     <Skeleton h="32px" w="220px" borderRadius="8px" />
                     <Flex gap="32px">
-                        <Flex w={{ base: "100%", md: "70%" }} flexDir="column" gap="16px">
+                        <Flex w={{ base: "100%", xl: "70%" }} flexDir="column" gap="16px">
                             <Skeleton h="56px" borderRadius="8px" />
                             <Skeleton h="56px" borderRadius="8px" />
                             <Skeleton h="56px" borderRadius="8px" />
                             <Skeleton h="100px" borderRadius="8px" />
                         </Flex>
-                        <Flex w={{ base: "100%", md: "30%" }} flexDir="column" gap="12px">
+                        <Flex w={{ base: "100%", xl: "30%" }} flexDir="column" gap="12px">
                             <Skeleton h="180px" borderRadius="12px" />
                             <Skeleton h="140px" borderRadius="12px" />
                         </Flex>
@@ -822,7 +823,7 @@ function CustomerDetailForm() {
 
     if (fetchError) {
         return (
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
                 <Flex p={{ base: "16px", md: "32px" }} flexDir="column" gap="16px">
                     <ErrorAlert status="error" message={fetchError.message} requestId={fetchError.requestId} />
                     <Button w="max-content" variant="outline" gap="8px" onClick={() => router.push("/agentra/customer")}>
@@ -1173,7 +1174,7 @@ function CustomerDetailForm() {
     // ── Render ────────────────────────────────────────────────────────────────
 
     return (
-        <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+        <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
             <Flex gap="24px" p={{ base: "16px", md: "32px" }} flexDir="column">
                 {/* Header */}
@@ -1220,9 +1221,9 @@ function CustomerDetailForm() {
 
                     {/* ── Individual ─────────────────────────────────────────── */}
                     <Tabs.Content value="individual">
-                        <Flex w="100%" gap={{ base: "16px", md: "24px" }} flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
+                        <Flex w="100%" gap={{ base: "16px", md: "24px" }} flexDir={{ base: "column", xl: "row" }} alignItems="flex-start">
                             {/* Left: form (tambah) atau kartu lihat (detail). Detail tidak punya sidebar, jadi lebarnya penuh. */}
-                            <Flex w={{ base: "100%", md: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
+                            <Flex w={{ base: "100%", xl: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
                                 {isEdit ? (
                                     <>
                                         <ViewSection title={SECTION_TITLE.identitas} onEdit={() => openEdit("identitas")}>
@@ -1256,7 +1257,7 @@ function CustomerDetailForm() {
 
                             {/* Right sidebar: hanya mode tambah. Mode detail tidak punya sidebar; upload dokumen ada di panel bawah. */}
                             {!isEdit && (
-                            <Flex w={{ base: "100%", md: "30%" }} gap="24px" flexDir="column">
+                            <Flex w={{ base: "100%", xl: "30%" }} gap="24px" flexDir="column">
                                 <Card.Root bgColor="#0D1B3E" color="white" borderRadius="12px">
                                     <Card.Body gap="16px">
                                         <Flex gap="8px" align="center" fontWeight="semibold" fontSize="15px">
@@ -1303,9 +1304,9 @@ function CustomerDetailForm() {
 
                     {/* ── Corporate ──────────────────────────────────────────── */}
                     <Tabs.Content value="corporate">
-                        <Flex gap="16px" flexDir={{ base: "column", md: "row" }} alignItems="flex-start">
+                        <Flex gap="16px" flexDir={{ base: "column", xl: "row" }} alignItems="flex-start">
                         {/* Left column: company + PIC. Mode detail tidak punya sidebar, jadi lebarnya penuh. */}
-                        <Flex w={{ base: "100%", md: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
+                        <Flex w={{ base: "100%", xl: isEdit ? "100%" : "70%" }} flexDir="column" gap="16px">
                             {isEdit ? (
                                 <>
                                     <ViewSection title={SECTION_TITLE.perusahaan} onEdit={() => openEdit("perusahaan")}>
@@ -1367,7 +1368,7 @@ function CustomerDetailForm() {
 
                         {/* Right sidebar: hanya mode tambah. Mode detail tidak punya sidebar (verifikasi dihapus). */}
                         {!isEdit && (
-                        <Flex w={{ base: "100%", md: "30%" }} gap="16px" flexDir="column">
+                        <Flex w={{ base: "100%", xl: "30%" }} gap="16px" flexDir="column">
                                     <Card.Root bgColor="#0D1B3E" color="white" borderRadius="12px">
                                         <Card.Body gap="12px">
                                             <Text fontSize="15px" fontWeight="semibold">Verifikasi Data</Text>
@@ -1473,7 +1474,7 @@ export default function CustomerDetailPage() {
     return (
         <Box bg="#F4F6F9">
             <Suspense fallback={
-                <Box ml={{ base: 0, md: "250px" }} p={{ base: "16px", md: "32px" }}>
+                <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "72px", lg: "32px" }} px={{ base: "16px", md: "32px" }}>
                     <Skeleton h="32px" w="200px" borderRadius="8px" mb="24px" />
                     <Skeleton h="400px" borderRadius="12px" />
                 </Box>

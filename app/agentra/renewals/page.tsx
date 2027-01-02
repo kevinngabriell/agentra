@@ -1,6 +1,6 @@
 "use client"
 
-import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
+import { Avatar, Badge, Box, Button, Dialog, Flex, Grid, Input, Portal, Skeleton, Table, Text, Textarea } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { LuSearch, LuList, LuCalendarDays, LuChevronDown, LuChevronUp, LuBell, LuClock, LuCircleCheck, LuRefreshCw } from "react-icons/lu"
@@ -12,6 +12,7 @@ import { renewPolicy } from "@/lib/api/policies"
 import { RenewalCalendar, RenewalCalendarLegend, RenewalStageBadge, RenewalWorkflowDialog } from "@/components/renewals"
 import { RENEWAL_LOST_REASON_LABELS, type RenewalWorkflow } from "@/lib/api/renewals"
 import { errorInfo, errorStatus } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { SearchSelect } from "@/components/ui/search-select"
 import { getInitials, localISODate, localMonth, shiftMonth, fmtIDRCompact, fmtDateID } from "@/lib/format"
@@ -212,7 +213,7 @@ export default function Renewals() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
           {/* Heading */}
@@ -227,7 +228,7 @@ export default function Renewals() {
 
           {/* Stats cards */}
           {stats && (
-            <Grid templateColumns={{ base: "1fr", md: "repeat(4, 1fr)" }} gap="16px">
+            <Grid templateColumns={{ base: "1fr", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" }} gap="16px">
               {[
                 { label: "Total Polis", value: stats.total, accent: "#1D4ED8", bg: "#EFF6FF" },
                 { label: "Berhasil Diperbarui", value: `${stats.breakdown.renewed.count} (${Math.round(stats.breakdown.renewed.pct)}%)`, accent: "#16A34A", bg: "#DCFCE7" },
@@ -347,7 +348,7 @@ export default function Renewals() {
 
                     {/* Table */}
                     {isOpen && rows.length > 0 && (
-                      <Box overflowX="auto"><Table.Root>
+                      <CardTable below={1100}><Table.Root>
                         <Table.Header>
                           <Table.Row bg="#F8FAFC">
                             {["NASABAH", "JENIS PRODUK", "NO. POLIS", "TGL. JATUH TEMPO", "SISA HARI", "TAHAP RENEWAL", "STATUS FOLLOW-UP", "AKSI"].map((h) => (
@@ -377,19 +378,19 @@ export default function Renewals() {
                                   </Flex>
                                 </Flex>
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
+                              <Table.Cell data-label="JENIS PRODUK" px="20px" py="12px" color="#64748B" fontSize="14px">
                                 {productCatalog.label(r.product_type)}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="13px" fontFamily="mono">
+                              <Table.Cell data-label="NO. POLIS" px="20px" py="12px" color="#64748B" fontSize="13px" fontFamily="mono">
                                 {r.policy_number}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px" color="#64748B" fontSize="14px">
+                              <Table.Cell data-label="TGL. JATUH TEMPO" px="20px" py="12px" color="#64748B" fontSize="14px">
                                 {fmtDateID(r.coverage_end)}
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="SISA HARI" px="20px" py="12px">
                                 <DaysLeftBadge days={r.days_until_expiry} />
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="TAHAP RENEWAL" px="20px" py="12px">
                                 <Flex flexDir="column" gap="2px" align="flex-start">
                                   <RenewalStageBadge stage={r.workflow_stage ?? "not_started"} />
                                   {r.workflow_stage === "declined" && r.lost_reason && (
@@ -397,7 +398,7 @@ export default function Renewals() {
                                   )}
                                 </Flex>
                               </Table.Cell>
-                              <Table.Cell px="20px" py="12px">
+                              <Table.Cell data-label="STATUS FOLLOW-UP" px="20px" py="12px">
                                 {r.last_follow_up_status ? (
                                   <Badge px="8px" py="2px" borderRadius="full" fontSize="13px"
                                     bg="#EFF6FF" color="#1D4ED8">
@@ -436,7 +437,7 @@ export default function Renewals() {
                             </Table.Row>
                           ))}
                         </Table.Body>
-                      </Table.Root></Box>
+                      </Table.Root></CardTable>
                     )}
 
                     {isOpen && rows.length === 0 && (
@@ -462,6 +463,7 @@ export default function Renewals() {
         open={waTarget !== null}
         onOpenChange={(d) => { if (!d.open && !waSending) setWaTarget(null) }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="460px" w="90vw" shadow="xl">
@@ -509,6 +511,7 @@ export default function Renewals() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Renew policy dialog (6.12) */}
@@ -516,6 +519,7 @@ export default function Renewals() {
         open={renewTarget !== null}
         onOpenChange={(d) => { if (!d.open && !renewSaving) setRenewTarget(null) }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="12px" p="0" maxW="460px" w="90vw" shadow="xl">
@@ -585,6 +589,7 @@ export default function Renewals() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

@@ -91,7 +91,7 @@ export default function ProspectDetailPage({ params }: { params: Promise<{ id: s
         <Box bg="#F4F6F9">
             {confirmDialog}
 
-            <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+            <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
                 <Flex px={{ base: 4, md: 6 }} py={{ base: 4, md: 6 }} gap="20px" flexDir="column" maxW="1200px">
 
                     <Link href="/agentra/prospects" style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "#64748B", fontSize: "15px", width: "fit-content" }}>

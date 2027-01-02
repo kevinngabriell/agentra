@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Button, Dialog, Flex, Text } from "@chakra-ui/react"
+import { Button, Dialog, Flex, Portal, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -66,6 +66,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
             {open && (
                 <OpenOnMount>{(shown) => (
                 <Dialog.Root open={shown} onOpenChange={(d) => { if (!d.open && !saving) setOpen(false) }}>
+                    <Portal>
                     <Dialog.Backdrop bg="rgba(0,0,0,0.25)" zIndex={1500} />
                     <Dialog.Positioner zIndex={1501}>
                         <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="92vw" shadow="xl">
@@ -89,6 +90,7 @@ export function PolicySubAgent({ policyId, subAgentId, onChanged }: {
                             </Dialog.Footer>
                         </Dialog.Content>
                     </Dialog.Positioner>
+                    </Portal>
                 </Dialog.Root>
                 )}</OpenOnMount>
             )}

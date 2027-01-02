@@ -14,7 +14,7 @@ const ROUTE_TOPIC: Record<string, string> = {
 }
 
 // Form pages with a sticky action bar. There the help button moves into the top-right header on desktop
-// (HelpButtonInline) so it no longer floats over the buttons; on mobile it stays fixed.
+// (HelpButtonInline) so it no longer floats over the buttons; below lg it floats just above the action bar.
 const FORM_ROUTES = [/^\/agentra\/policies\/new\/?$/]
 
 export function isFormPage(pathname: string): boolean {
@@ -42,8 +42,8 @@ export function HelpButton() {
       className="no-print"
       position="fixed"
       right="16px"
-      bottom={{ base: "84px", md: "24px" }}
-      display={onForm ? { base: "flex", md: "none" } : "flex"}
+      bottom={{ base: onForm ? "150px" : "84px", lg: "24px" }}
+      display={onForm ? { base: "flex", lg: "none" } : "flex"}
       zIndex={25}
       align="center"
       gap="8px"
@@ -72,7 +72,7 @@ export function HelpButtonInline() {
     <Flex
       asChild
       className="no-print"
-      display={{ base: "none", md: "flex" }}
+      display={{ base: "none", lg: "flex" }}
       align="center"
       gap="8px"
       h="40px"

@@ -23,12 +23,12 @@ export function RegistrationStepper({ currentStep }: { currentStep: number }) {
         >
             <Steps.List>
                 {REGISTRATION_STEPS.map((label, index) => (
-                    <Steps.Item key={label} index={index}>
-                        <Steps.Trigger>
+                    <Steps.Item key={label} index={index} minW={0}>
+                        <Steps.Trigger flexDir={{ base: "column", md: "row" }} gap={{ base: "4px", md: "12px" }}>
                             <Steps.Indicator />
-                            <Steps.Title fontSize="12px">{label}</Steps.Title>
+                            <Steps.Title fontSize={{ base: "11px", sm: "12px" }} whiteSpace="nowrap">{label}</Steps.Title>
                         </Steps.Trigger>
-                        <Steps.Separator />
+                        <Steps.Separator mx={{ base: "4px", md: "12px" }} mb={{ base: "20px", md: 0 }} />
                     </Steps.Item>
                 ))}
             </Steps.List>

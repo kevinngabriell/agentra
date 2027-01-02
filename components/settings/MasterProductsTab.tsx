@@ -1,6 +1,6 @@
 "use client"
 
-import { Box, Button, Dialog, Field, Flex, Input, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Portal, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
 import { invalidateProductOptions } from "@/lib/hooks/useProductOptions"
@@ -345,7 +345,7 @@ export function MasterProductsTab() {
                         <Text fontWeight="semibold">{p.product_name}</Text>
                         <Text fontSize="13px" color="#475569">Kode: {p.product_code}</Text>
                       </Table.Cell>
-                      <Table.Cell {...TD}>
+                      <Table.Cell data-label="Perusahaan Asuransi" {...TD}>
                         {p.insurer_id
                           ? (() => {
                               const ins = insurers.find((i) => i.insurer_id === p.insurer_id)
@@ -353,15 +353,15 @@ export function MasterProductsTab() {
                             })()
                           : <Text as="span" color="#B91C1C" fontWeight="semibold">Belum dipilih</Text>}
                       </Table.Cell>
-                      <Table.Cell {...TD}>
+                      <Table.Cell data-label="Jenis Asuransi" {...TD}>
                         {p.product_type
                           ? (productTypes.find((t) => t.product_type === p.product_type)?.label ?? p.product_type)
                           : <Text as="span" color="#B91C1C" fontWeight="semibold">Belum dipilih</Text>}
                       </Table.Cell>
-                      <Table.Cell {...TD} textAlign="end" fontWeight="bold">{parseFloat(p.commission_rate).toFixed(1)}%</Table.Cell>
-                      <Table.Cell {...TD} textAlign="end">{p.default_tax_rate != null ? `${(p.default_tax_rate * 100).toFixed(1)}%` : "—"}</Table.Cell>
-                      <Table.Cell {...TD}>{p.policy_prefixes || "—"}</Table.Cell>
-                      <Table.Cell {...TD}>
+                      <Table.Cell data-label="Komisi" {...TD} textAlign="end" fontWeight="bold">{parseFloat(p.commission_rate).toFixed(1)}%</Table.Cell>
+                      <Table.Cell data-label="Pajak PPh" {...TD} textAlign="end">{p.default_tax_rate != null ? `${(p.default_tax_rate * 100).toFixed(1)}%` : "—"}</Table.Cell>
+                      <Table.Cell data-label="Awalan No. Polis" {...TD}>{p.policy_prefixes || "—"}</Table.Cell>
+                      <Table.Cell data-label="Status" {...TD}>
                         <Flex align="center" gap="8px">
                           <Switch.Root checked={isActive} onCheckedChange={() => toggleActive(p)} colorPalette="blue">
                             <Switch.HiddenInput aria-label={`${p.product_name} dipakai`} /><Switch.Control />
@@ -385,6 +385,7 @@ export function MasterProductsTab() {
 
       {/* Delete confirmation dialog */}
       <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) { setConfirmDeleteId(null); setDeleteError(null) } }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="400px" mx="16px">
@@ -403,10 +404,12 @@ export function MasterProductsTab() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Add dialog */}
       <Dialog.Root open={addOpen} onOpenChange={({ open }) => { setAddOpen(open); if (!open) { setAddForm(EMPTY_PRODUCT_FORM); setAddErrors({}); setAddError(null) } }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="480px" mx="16px">
@@ -430,10 +433,12 @@ export function MasterProductsTab() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
 
       {/* Edit dialog */}
       <Dialog.Root open={!!editTarget} onOpenChange={({ open }) => { if (!open) setEditTarget(null) }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="480px" mx="16px">
@@ -457,6 +462,7 @@ export function MasterProductsTab() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Flex>
   )

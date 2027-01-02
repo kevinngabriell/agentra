@@ -164,7 +164,7 @@ export default function PolicyDetail() {
 
   const shell = (children: React.ReactNode) => (
     <Box bg="#F4F6F9">
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
         {children}
       </Box>
       {confirmDialog}
@@ -173,15 +173,15 @@ export default function PolicyDetail() {
 
   if (loading) {
     return shell(
-      <Flex flexDir="column" gap="24px" p="32px">
-        <Skeleton h="32px" w="280px" borderRadius="8px" />
-        <Flex gap="24px">
+      <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
+        <Skeleton h="32px" w="280px" maxW="100%" borderRadius="8px" />
+        <Flex gap="24px" flexDir={{ base: "column", xl: "row" }}>
           <Flex flexDir="column" gap="16px" flex="1">
             <Skeleton h="280px" borderRadius="12px" />
             <Skeleton h="200px" borderRadius="12px" />
             <Skeleton h="180px" borderRadius="12px" />
           </Flex>
-          <Flex flexDir="column" gap="16px" w="280px">
+          <Flex flexDir="column" gap="16px" w={{ base: "100%", xl: "280px" }}>
             <Skeleton h="300px" borderRadius="12px" />
             <Skeleton h="160px" borderRadius="12px" />
           </Flex>
@@ -219,7 +219,7 @@ export default function PolicyDetail() {
           </Button>
           <Box p="8px" bg="#EFF6FF" borderRadius="10px" color="#1D4ED8"><LuFileText size={20} /></Box>
           <Flex align="center" gap="8px" flexWrap="wrap">
-            <Text color="#1C2833" fontSize="17px" fontWeight="bold">{policy.policy_number}</Text>
+            <Text color="#1C2833" fontSize="17px" fontWeight="bold" overflowWrap="anywhere">{policy.policy_number}</Text>
             <Badge px="8px" py="2px" borderRadius="full" fontSize="13px" bg="#DBEAFE" color="#1D4ED8">
               {policy.insurer?.short_name ?? policy.insurer_name}
             </Badge>
@@ -244,10 +244,10 @@ export default function PolicyDetail() {
         </Flex>
       )}
 
-      {/* Two columns from lg; stacked below it, with the actions column first so it is reachable on a phone (FF-05). */}
-      <Flex gap="24px" align="flex-start" flexDir={{ base: "column", lg: "row" }}>
+      {/* Two columns from xl (beside the 250px sidebar there is no room earlier); stacked below it, with the actions column first so it is reachable on a phone (FF-05). */}
+      <Flex gap="24px" align="flex-start" flexDir={{ base: "column", xl: "row" }}>
         {/* ── Left column ── */}
-        <Flex flexDir="column" gap="16px" flex="1" minW={0} w={{ base: "100%", lg: "auto" }} order={{ base: 2, lg: 1 }}>
+        <Flex flexDir="column" gap="16px" flex="1" minW={0} w={{ base: "100%", xl: "auto" }} order={{ base: 2, xl: 1 }}>
 
           <PolicySummaryCard
             policy={policy}
@@ -323,7 +323,7 @@ export default function PolicyDetail() {
         </Flex>
 
         {/* ── Right column ── */}
-        <Flex flexDir="column" gap="16px" w={{ base: "100%", lg: "280px" }} flexShrink={0} order={{ base: 1, lg: 2 }}>
+        <Flex flexDir="column" gap="16px" w={{ base: "100%", xl: "280px" }} flexShrink={0} order={{ base: 1, xl: 2 }}>
           <PolicySidebar
             policy={policy}
             renewing={renewing}

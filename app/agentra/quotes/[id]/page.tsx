@@ -114,11 +114,11 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
     const cols = quote.options.length
 
     return (
-        <Box bg="#F1F5F9" minH="100vh" ml={{ base: 0, md: "250px" }} pt={{ base: "72px", md: "24px" }} pb={{ base: "150px", md: "96px" }} px="16px" css={{ "@media print": { background: "white", margin: 0, padding: 0 } }}>
+        <Box bg="#F1F5F9" minH="100vh" ml={{ base: 0, lg: "250px" }} pt={{ base: "72px", lg: "24px" }} pb={{ base: "150px", lg: "96px" }} px="16px" css={{ "@media print": { background: "white", margin: 0, padding: 0 } }}>
       {confirmDialog}
             <Flex maxW="960px" mx="auto" mb="12px" gap="8px" flexWrap="wrap" justify="space-between" css={{ "@media print": { display: "none" } }}>
-                <Button size="sm" variant="ghost" fontSize="14px" color="#475569" onClick={() => router.push(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`)}>
-                    <LuArrowLeft size={14} /> {quote.prospect_name}
+                <Button size="sm" variant="ghost" fontSize="14px" color="#475569" maxW="100%" onClick={() => router.push(`/agentra/prospects/${encodeURIComponent(quote.prospect_id)}`)}>
+                    <LuArrowLeft size={14} /> <Text as="span" truncate>{quote.prospect_name}</Text>
                 </Button>
                 <Flex gap="8px" flexWrap="wrap">
                     {editable && <Button size="sm" variant="outline" bg="white" fontSize="14px" disabled={busy} onClick={() => setDialog("edit")}><LuPencil size={13} /> Ubah</Button>}

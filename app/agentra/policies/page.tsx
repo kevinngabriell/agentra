@@ -2,7 +2,7 @@
 
 import {
   Avatar, Badge, Box, Button, ButtonGroup, Checkbox, Dialog, Flex, Grid, IconButton, Input,
-  Pagination, Skeleton, Table, Text,
+  Pagination, Skeleton, Table, Text, Portal,
 } from "@chakra-ui/react"
 import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
@@ -12,6 +12,7 @@ import {
   LuShip, LuPlane, LuDownload, LuUpload,
 } from "react-icons/lu"
 import { errorInfo, errorStatus, saveBlob } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { ErrorAlert } from "@/components/ui/error-alert"
 import { ImportDialog } from "@/components/imports/ImportDialog"
 import type { FormError } from "@/components/ui/form-dialog"
@@ -198,7 +199,7 @@ export default function Policies() {
   return (
     <Box bg="#F4F6F9">
 
-      <Box ml={{ base: 0, md: "250px" }} pt={{ base: "56px", md: 0 }} pb={{ base: "150px", md: "96px" }}>
+      <Box ml={{ base: 0, lg: "250px" }} pt={{ base: "56px", lg: 0 }} pb={{ base: "150px", lg: "96px" }}>
 
         <Flex flexDir="column" gap="24px" p={{ base: "16px", md: "32px" }}>
 
@@ -255,7 +256,7 @@ export default function Policies() {
               />
             </Flex>
 
-            <Flex gap="8px" ml={{ base: 0, md: "auto" }} flexDir={{ base: "column", md: "row" }} w={{ base: "100%", md: "auto" }}>
+            <Flex gap="8px" ml={{ base: 0, xl: "auto" }} flexDir={{ base: "column", md: "row" }} flexWrap="wrap" w={{ base: "100%", md: "auto" }}>
               <Button
                 variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px"
                 fontWeight="semibold" borderRadius="8px" gap="6px" px="16px"
@@ -284,7 +285,7 @@ export default function Policies() {
           </Flex>
 
           {/* Stats */}
-          <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="16px">
+          <Grid templateColumns={{ base: "1fr", sm: "repeat(3, minmax(0, 1fr))" }} gap="16px">
             {[
               { Icon: LuFileStack,    label: "Total Polis",          value: loading ? "—" : fmtNumberID(total),      iconBg: "#EFF6FF", iconColor: "#1D4ED8" },
               { Icon: LuTriangleAlert, label: "Hasil Pencarian",     value: loading ? "—" : fmtNumberID(total),      iconBg: "#FFF7ED", iconColor: "#F97316" },
@@ -313,7 +314,7 @@ export default function Policies() {
                 </Button>
               </Flex>
             ) : (
-              <Box overflowX="auto"><Table.Root>
+              <CardTable below={940}><Table.Root>
                 <Table.Header>
                   <Table.Row bg="#F8FAFC">
                     {["NO. POLIS", "NASABAH", "PRODUK & INSURER", "PREMI (IDR)", "PERIODE", "STATUS", "AKSI"].map((h) => (
@@ -361,7 +362,7 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Nasabah */}
-                        <Table.Cell px="20px" py="14px"
+                        <Table.Cell data-label="NASABAH" data-wide px="20px" py="14px"
                           cursor="pointer"
                           role="link" tabIndex={0}
                           onClick={() => router.push(`/agentra/policies/${encodeURIComponent(p.policy_id)}`)}
@@ -383,7 +384,7 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Produk & Insurer */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="PRODUK & INSURER" px="20px" py="14px">
                           <Flex align="center" gap="6px" mb="4px">
                             <Box color="#64748B"><ProductIcon size={14} /></Box>
                             <Text color="#1C2833" fontSize="14px">{productCatalog.label(p.product_type)}</Text>
@@ -395,12 +396,12 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Premi */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="PREMI (IDR)" px="20px" py="14px">
                           <Text color="#1C2833" fontSize="14px" fontWeight="semibold">{fmtIDR(Number(p.premium_amount))}</Text>
                         </Table.Cell>
 
                         {/* Periode */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="PERIODE" px="20px" py="14px">
                           <Text color="#64748B" fontSize="13px">{fmtDateID(p.coverage_start)}</Text>
                           <Text color={endExpired ? "#DC2626" : "#64748B"} fontSize="13px">
                             s/d {fmtDateID(p.coverage_end)}
@@ -408,7 +409,7 @@ export default function Policies() {
                         </Table.Cell>
 
                         {/* Status */}
-                        <Table.Cell px="20px" py="14px">
+                        <Table.Cell data-label="STATUS" px="20px" py="14px">
                           <Badge px="10px" py="3px" borderRadius="full" fontSize="13px" fontWeight="medium"
                             bg={STATUS_CFG[status].bg} color={STATUS_CFG[status].color}>
                             {status.toUpperCase()}
@@ -428,18 +429,18 @@ export default function Policies() {
                     )
                   })}
                 </Table.Body>
-              </Table.Root></Box>
+              </Table.Root></CardTable>
             )}
 
             {/* Pagination */}
             {!loading && !error && policies.length > 0 && (
-              <Flex px="20px" py="14px" justify="space-between" align="center" borderTop="1px solid" borderColor="#E2E8F0">
+              <Flex px={{ base: "12px", md: "20px" }} py="14px" gap="12px" flexWrap="wrap" justify={{ base: "center", md: "space-between" }} align="center" borderTop="1px solid" borderColor="#E2E8F0">
                 <Text color="#64748B" fontSize="14px">Menampilkan {start}–{end} dari {fmtNumberID(total)} Polis</Text>
-                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} onPageChange={(e) => setPage(e.page)}>
-                  <ButtonGroup variant="ghost" size="sm" gap="2px">
+                <Pagination.Root count={total} pageSize={PAGE_SIZE} page={page} siblingCount={0} onPageChange={(e) => setPage(e.page)}>
+                  <ButtonGroup variant="ghost" size="sm" gap="2px" flexWrap="wrap" justifyContent="center">
                     <Pagination.PrevTrigger asChild>
-                      <Button variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px="12px" _hover={{ bg: "#F1F5F9" }}>
-                        <LuChevronLeft size={14} /> Sebelumnya
+                      <Button aria-label="Halaman sebelumnya" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px={{ base: "8px", md: "12px" }} _hover={{ bg: "#F1F5F9" }}>
+                        <LuChevronLeft size={14} /> <Box as="span" display={{ base: "none", md: "inline" }}>Sebelumnya</Box>
                       </Button>
                     </Pagination.PrevTrigger>
                     <Pagination.Items render={(item) => (
@@ -454,8 +455,8 @@ export default function Policies() {
                       </Pagination.Item>
                     )} ellipsis={<Flex w="32px" h="32px" align="center" justify="center" color="#64748B">…</Flex>} />
                     <Pagination.NextTrigger asChild>
-                      <Button variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px="12px" _hover={{ bg: "#F1F5F9" }}>
-                        Selanjutnya <LuChevronRight size={14} />
+                      <Button aria-label="Halaman berikutnya" variant="outline" borderColor="#E2E8F0" color="#374151" fontSize="14px" px={{ base: "8px", md: "12px" }} _hover={{ bg: "#F1F5F9" }}>
+                        <Box as="span" display={{ base: "none", md: "inline" }}>Selanjutnya</Box> <LuChevronRight size={14} />
                       </Button>
                     </Pagination.NextTrigger>
                   </ButtonGroup>
@@ -472,6 +473,7 @@ export default function Policies() {
         open={exportOpen}
         onOpenChange={({ open }) => { if (!open) { setExportOpen(false); setExportError(null) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="16px" maxW="400px" w="90vw" shadow="xl">
@@ -542,6 +544,7 @@ export default function Policies() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Box>
   )

@@ -64,7 +64,7 @@ export function PhoneCountryInput({
         disabled={disabled}
         invalid={invalid}
         clearable={false}
-        width="168px"
+        width={{ base: "132px", sm: "168px" }}
         flexShrink={0}
         fontSize="14px"
       />

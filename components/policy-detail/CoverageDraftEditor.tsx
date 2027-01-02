@@ -52,8 +52,9 @@ export function CoverageDraftEditor({ items, loading, onChange }: {
                         <Text color="#64748B" fontSize="15px">Klik &quot;+ Tambah Item&quot; untuk menambahkan (bangunan, stok, mesin, dll).</Text>
                     </Flex>
                 ) : (
-                    <Box minW="520px">
-                        <Flex px="12px" py="6px" gap="8px" bg="#F8FAFC" borderBottom="1px solid" borderColor="#E2E8F0">
+                    <Box minW={{ base: 0, md: "520px" }}>
+                        {/* Phones have no header row: name and buttons on top, labelled amounts below them. */}
+                        <Flex display={{ base: "none", md: "flex" }} px="12px" py="6px" gap="8px" bg="#F8FAFC" borderBottom="1px solid" borderColor="#E2E8F0">
                             <Text flex="1.5" {...HEAD}>KATEGORI</Text>
                             <Text flex="1" textAlign="right" {...HEAD}>UP (IDR)</Text>
                             <Text w="60px" textAlign="right" {...HEAD}>RATE ‰</Text>
@@ -64,9 +65,9 @@ export function CoverageDraftEditor({ items, loading, onChange }: {
                             const tag = d.removed ? "Akan dihapus" : !d.source ? "Baru" : isEdited(d) ? "Diubah" : null
                             const struck = d.removed ? "line-through" : undefined
                             return (
-                                <Flex key={d.key} px="12px" py="9px" gap="8px" align="center" borderBottom="1px solid" borderColor="#F1F5F9"
+                                <Flex key={d.key} px="12px" py="9px" gap={{ base: "4px 12px", md: "8px" }} flexWrap={{ base: "wrap", md: "nowrap" }} align="center" borderBottom="1px solid" borderColor="#F1F5F9"
                                     bg={d.removed ? "#FEF2F2" : tag ? "#EFF6FF" : "white"}>
-                                    <Flex flexDir="column" flex="1.5" gap="1px">
+                                    <Flex flexDir="column" flex={{ base: "1 1 calc(100% - 90px)", md: "1.5" }} minW={0} gap="1px">
                                         <Text color="#1C2833" fontSize="13px" textDecoration={struck}>{COVERAGE_TYPE_LABELS[d.coverage_type]}</Text>
                                         {d.coverage_label && <Text color="#64748B" fontSize="13px">{d.coverage_label}</Text>}
                                         {tag && <Text fontSize="13px" fontWeight="semibold" color={d.removed ? "#B91C1C" : "#1D4ED8"}>{tag}</Text>}
@@ -76,12 +77,13 @@ export function CoverageDraftEditor({ items, loading, onChange }: {
                                             </Text>
                                         )}
                                     </Flex>
-                                    <Text flex="1" color="#64748B" fontSize="13px" fontFamily="mono" textAlign="right" textDecoration={struck}>{fmtIDR(d.sum_insured)}</Text>
-                                    <Text w="60px" color="#64748B" fontSize="13px" textAlign="right" textDecoration={struck}>{d.rate_permille}‰</Text>
-                                    <Text w="90px" color="#1C2833" fontSize="13px" fontWeight="medium" textAlign="right" textDecoration={struck}>
+                                    <Text order={{ base: 3, md: 2 }} flex={{ md: 1 }} color="#64748B" fontSize="13px" fontFamily="mono" textAlign="right" textDecoration={struck}><Text as="span" display={{ md: "none" }} fontFamily="body" color="#64748B" fontWeight="normal">UP </Text>{fmtIDR(d.sum_insured)}</Text>
+                                    <Text order={{ base: 4, md: 3 }} w={{ md: "60px" }} color="#64748B" fontSize="13px" textAlign="right" textDecoration={struck}>{d.rate_permille}‰</Text>
+                                    <Text order={{ base: 5, md: 4 }} w={{ md: "90px" }} color="#1C2833" fontSize="13px" fontWeight="medium" textAlign="right" textDecoration={struck}>
+                                        <Text as="span" display={{ md: "none" }} fontFamily="body" color="#64748B" fontWeight="normal">Premi </Text>
                                         {fmtIDR(itemPremium(d.sum_insured, d.rate_permille))}
                                     </Text>
-                                    <Flex w="74px" justify="flex-end" gap="2px">
+                                    <Flex order={{ base: 2, md: 5 }} w="74px" justify="flex-end" gap="2px">
                                         {d.removed ? (
                                             <IconButton size="xs" variant="ghost" aria-label="Batalkan hapus" color="#64748B" onClick={() => setRemoved(d.key, false)}>
                                                 <LuUndo2 size={11} />
@@ -102,7 +104,7 @@ export function CoverageDraftEditor({ items, loading, onChange }: {
                                 </Flex>
                             )
                         })}
-                        <Flex px="12px" py="8px" justify="space-between" bg="#F8FAFC">
+                        <Flex px="12px" py="8px" gap="4px 12px" flexWrap="wrap" justify="space-between" bg="#F8FAFC">
                             <Text color="#64748B" fontSize="13px" fontWeight="semibold">Total UP: {fmtIDR(totals.sum_insured)}</Text>
                             <Text color="#1C2833" fontSize="13px" fontWeight="semibold">Total Premi: {fmtIDR(totals.premium)}</Text>
                         </Flex>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Box, Button, Dialog, Flex, Input, Text, Textarea } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Input, Portal, Text, Textarea } from "@chakra-ui/react"
 import { LuMail, LuMessageSquare, LuPhone } from "react-icons/lu"
 import { SearchSelect } from "@/components/ui/search-select"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
@@ -63,6 +63,7 @@ export function FollowUpDialog({ policyId, onClose, onSaved }: { policyId: strin
       open={open} lazyMount unmountOnExit onExitComplete={onClose}
       onOpenChange={(d) => { if (!d.open && !saving) close() }}
     >
+      <Portal>
       <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
       <Dialog.Positioner>
         <Dialog.Content bg="white" borderRadius="12px" maxW="440px" w="90vw" shadow="xl">
@@ -120,13 +121,14 @@ export function FollowUpDialog({ policyId, onClose, onSaved }: { policyId: strin
           </Dialog.Footer>
         </Dialog.Content>
       </Dialog.Positioner>
+      </Portal>
     </Dialog.Root>
   )
 }
 
 export function FollowUpList({ followUps }: { followUps: ApiFollowUp[] }) {
   return (
-    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+    <Box bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
       <Flex align="center" gap="8px" mb="20px">
         <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Riwayat Hubungan dengan Nasabah</Text>
       </Flex>

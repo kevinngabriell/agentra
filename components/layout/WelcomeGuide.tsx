@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation"
 const KEY = "agentra_guide_done"
 const STEPS = [
   { title: "Selamat datang di Agentra", body: "Agentra membantu Anda mencatat nasabah, polis, dan mengingatkan kapan polis harus diperpanjang. Panduan ini hanya 4 langkah." },
-  { title: "1. Catat nasabah", body: "Buka menu Nasabah di sebelah kiri (atau tombol Nasabah di bawah pada HP), lalu tekan Tambah Nasabah dan isi datanya." },
+  { title: "1. Catat nasabah", body: "Buka menu Nasabah di sebelah kiri (atau tombol Nasabah di bagian bawah layar pada HP dan tablet), lalu tekan Tambah Nasabah dan isi datanya." },
   { title: "2. Catat polis", body: "Buka menu Polis, tekan Tambah Polis, lalu ikuti langkah-langkahnya. Kolom bertanda * wajib diisi." },
   { title: "3. Perpanjangan polis", body: "Buka menu Perpanjangan Polis untuk melihat polis yang akan habis. Tekan WhatsApp untuk menghubungi nasabah." },
   { title: "Butuh bantuan?", body: "Tekan tombol hijau Butuh Bantuan di pojok kanan bawah kapan saja. Langkah lengkap setiap pekerjaan ada di halaman Bantuan (agentra.getmovira.com/help)." },

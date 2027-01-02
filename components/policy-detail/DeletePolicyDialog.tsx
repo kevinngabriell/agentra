@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Box, Button, Dialog, Flex, Input, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Input, Portal, Text } from "@chakra-ui/react"
 import { useOpenOnMount } from "@/components/ui/use-open-on-mount"
 import { errorInfo } from "@/lib/api/client"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -32,6 +32,7 @@ export function DeletePolicyDialog({ policy, onClose, onDeleted }: { policy: Api
       open={open} lazyMount unmountOnExit onExitComplete={onClose}
       onOpenChange={(d) => { if (!d.open && !deleting) close() }}
     >
+      <Portal>
       <Dialog.Backdrop bg="rgba(0,0,0,0.5)" />
       <Dialog.Positioner>
         <Dialog.Content bg="white" borderRadius="12px" maxW="420px" w="90vw" shadow="xl">
@@ -84,6 +85,7 @@ export function DeletePolicyDialog({ policy, onClose, onDeleted }: { policy: Api
           </Dialog.Footer>
         </Dialog.Content>
       </Dialog.Positioner>
+      </Portal>
     </Dialog.Root>
   )
 }

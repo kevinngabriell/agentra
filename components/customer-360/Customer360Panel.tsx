@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Badge, Box, Button, Field, Flex, Skeleton, Table, Text } from "@chakra-ui/react"
 import { LuLightbulb, LuUsers } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
+import { CardTable } from "@/components/ui/card-table"
 import { FormDialog, type FormError } from "@/components/ui/form-dialog"
 import { FIELD_LABEL } from "@/components/ui/styles"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -122,7 +123,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                                 { label: "Total pertanggungan", value: fmtIDR(overview.held.sum_insured) },
                                 { label: "Asuransi", value: String(overview.by_insurer.length) },
                             ].map((c) => (
-                                <Box key={c.label} flex="1" minW="140px" bg="#F8FAFC" borderRadius="8px" px="14px" py="10px">
+                                <Box key={c.label} flex="1" minW="170px" bg="#F8FAFC" borderRadius="8px" px="14px" py="10px">
                                     <Text fontSize="15px" color="#64748B" fontWeight="bold">{c.label.toUpperCase()}</Text>
                                     <Text fontSize="15px" fontWeight="bold" color="#1C2833">{c.value}</Text>
                                 </Box>
@@ -143,7 +144,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                         )}
 
                         {/* By product */}
-                        <Box border="1px solid #E2E8F0" borderRadius="8px" overflowX="auto">
+                        <CardTable below={640} border="1px solid #E2E8F0" borderRadius="8px">
                             <Table.Root size="sm">
                                 <Table.Header>
                                     <Table.Row bg="#F8FAFC">
@@ -157,15 +158,15 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                                     {overview.by_product.map((r) => (
                                         <Table.Row key={r.product_type}>
                                             <Table.Cell px="16px" py="8px" fontSize="15px" fontWeight="semibold" color="#1C2833">{r.product_name}</Table.Cell>
-                                            <Table.Cell px="16px" py="8px" fontSize="15px">{r.policies}</Table.Cell>
-                                            <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">{r.insurers.join(", ") || "—"}</Table.Cell>
-                                            <Table.Cell px="16px" py="8px" fontSize="15px">{fmtIDR(r.premium)}</Table.Cell>
-                                            <Table.Cell px="16px" py="8px" fontSize="15px">{fmtIDR(r.sum_insured)}</Table.Cell>
+                                            <Table.Cell data-label="POLIS" px="16px" py="8px" fontSize="15px">{r.policies}</Table.Cell>
+                                            <Table.Cell data-label="ASURANSI" px="16px" py="8px" fontSize="15px" color="#64748B">{r.insurers.join(", ") || "—"}</Table.Cell>
+                                            <Table.Cell data-label="PREMI" px="16px" py="8px" fontSize="15px">{fmtIDR(r.premium)}</Table.Cell>
+                                            <Table.Cell data-label="PERTANGGUNGAN" px="16px" py="8px" fontSize="15px">{fmtIDR(r.sum_insured)}</Table.Cell>
                                         </Table.Row>
                                     ))}
                                 </Table.Body>
                             </Table.Root>
-                        </Box>
+                        </CardTable>
 
                         {/* Policies */}
                         <Box>
@@ -175,7 +176,7 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                                     <Button size="xs" variant="ghost" fontSize="15px" onClick={() => setShowAll((v) => !v)}>{showAll ? "Hanya yang berlaku" : "Tampilkan riwayat"}</Button>
                                 )}
                             </Flex>
-                            <Box border="1px solid #E2E8F0" borderRadius="8px" overflowX="auto">
+                            <CardTable below={800} border="1px solid #E2E8F0" borderRadius="8px">
                                 <Table.Root size="sm">
                                     <Table.Body>
                                         {policies.length === 0 && (
@@ -189,17 +190,17 @@ export function Customer360Panel({ customerId }: { customerId: string }) {
                                                         <Text fontSize="15px" fontWeight="semibold" color="#1C2833">{p.product_name}</Text>
                                                         <Text fontSize="15px" color="#64748B" fontFamily="mono">{p.policy_number}</Text>
                                                     </Table.Cell>
-                                                    {overview.scope === "group" && <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">{p.customer_name}</Table.Cell>}
-                                                    <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">{p.insurer_name ?? "—"}</Table.Cell>
-                                                    <Table.Cell px="16px" py="8px" fontSize="15px" color="#64748B">s/d {fmtDateID(p.coverage_end)}</Table.Cell>
-                                                    <Table.Cell px="16px" py="8px" fontSize="15px">{fmtIDR(p.premium_amount)}</Table.Cell>
-                                                    <Table.Cell px="16px" py="8px"><Badge px="8px" borderRadius="full" bg={st.bg} color={st.color} fontSize="15px">{st.label}</Badge></Table.Cell>
+                                                    {overview.scope === "group" && <Table.Cell data-label="NASABAH" px="16px" py="8px" fontSize="15px" color="#64748B">{p.customer_name}</Table.Cell>}
+                                                    <Table.Cell data-label="ASURANSI" px="16px" py="8px" fontSize="15px" color="#64748B">{p.insurer_name ?? "—"}</Table.Cell>
+                                                    <Table.Cell data-label="BERLAKU" px="16px" py="8px" fontSize="15px" color="#64748B">s/d {fmtDateID(p.coverage_end)}</Table.Cell>
+                                                    <Table.Cell data-label="PREMI" px="16px" py="8px" fontSize="15px">{fmtIDR(p.premium_amount)}</Table.Cell>
+                                                    <Table.Cell data-label="STATUS" px="16px" py="8px"><Badge px="8px" borderRadius="full" bg={st.bg} color={st.color} fontSize="15px">{st.label}</Badge></Table.Cell>
                                                 </Table.Row>
                                             )
                                         })}
                                     </Table.Body>
                                 </Table.Root>
-                            </Box>
+                            </CardTable>
                         </Box>
 
                         {/* Cross-sell */}

@@ -1,6 +1,6 @@
 "use client"
 
-import { Box, Button, Dialog, Field, Flex, Input, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Field, Flex, Input, Portal, Skeleton, Switch, Table, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { LuPencil, LuTrash2, LuPlus } from "react-icons/lu"
 import { errorInfo } from "@/lib/api/client"
@@ -125,9 +125,9 @@ export function InsurersTab() {
                       </Box>
                     </Flex>
                   </Table.Cell>
-                  <Table.Cell {...TD}>{ins.agent_code || "—"}</Table.Cell>
-                  <Table.Cell {...TD}>{ins.assistance_phone ? `+62 ${formatLocalPhone(ins.assistance_phone)}` : "—"}</Table.Cell>
-                  <Table.Cell {...TD}>
+                  <Table.Cell data-label="Kode Agen Anda" {...TD}>{ins.agent_code || "—"}</Table.Cell>
+                  <Table.Cell data-label="Nomor Darurat 24 Jam" {...TD}>{ins.assistance_phone ? `+62 ${formatLocalPhone(ins.assistance_phone)}` : "—"}</Table.Cell>
+                  <Table.Cell data-label="Status" {...TD}>
                     <Flex align="center" gap="8px">
                       <Switch.Root checked={ins.is_active} disabled={togglingId === ins.insurer_id} onCheckedChange={() => toggleActive(ins)} colorPalette="blue">
                         <Switch.HiddenInput aria-label={`${ins.name} dipakai`} /><Switch.Control />
@@ -164,6 +164,7 @@ export function InsurersTab() {
       )}
 
       <Dialog.Root open={confirmDeleteId !== null} onOpenChange={({ open }) => { if (!open) { setConfirmDeleteId(null); setDeleteError(null) } }}>
+        <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
           <Dialog.Content borderRadius="16px" maxW="400px" mx="16px">
@@ -185,6 +186,7 @@ export function InsurersTab() {
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </Flex>
   )

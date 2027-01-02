@@ -12,6 +12,7 @@ import {
     type PolicyEndorsement, type PolicyEndorsementsResponse,
 } from "@/lib/api/endorsements"
 import { CALC_METHOD_LABELS, type EndorsementCalcMethod } from "@/lib/api/policy-change"
+import { CardTable } from "@/components/ui/card-table"
 import { FormDialog, FormField, FormRow, type FormError } from "@/components/ui/form-dialog"
 import { CheckedField, errBorder } from "@/components/policy-detail/fields"
 import { ErrorAlert } from "@/components/ui/error-alert"
@@ -283,14 +284,14 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
     }
 
     return (
-        <Box id="nota" scrollMarginTop="80px" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p="24px">
+        <Box id="nota" scrollMarginTop="80px" bg="white" borderRadius="12px" border="1px solid" borderColor="#E2E8F0" p={{ base: "16px", md: "24px" }}>
             <Flex align="center" justify="space-between" gap="8px" mb="16px" flexWrap="wrap">
                 <Flex align="center" gap="8px">
                     <LuReceipt size={16} color="#0D1B3E" />
                     <Text color="#1C2833" fontSize="15px" fontWeight="semibold">Nota & Endosemen</Text>
                 </Flex>
                 {!policy.cancelled && (
-                    <Flex gap="8px">
+                    <Flex gap="8px" flexWrap="wrap">
                         <Button size="xs" variant="outline" fontSize="13px" onClick={() => setDialog("add")}><LuPlus size={12} /> Endosemen Premi (terbitkan nota)</Button>
                         <Button size="xs" variant="outline" fontSize="13px" color="#DC2626" borderColor="#FECACA" onClick={() => setDialog("cancel")}><LuBan size={12} /> Batalkan Polis</Button>
                     </Flex>
@@ -307,7 +308,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
 
             {!data ? <Skeleton h="80px" /> : (
                 <Flex flexDir="column" gap="14px">
-                    <Grid templateColumns={{ base: "1fr 1fr", md: "repeat(4, 1fr)" }} gap="10px">
+                    <Grid templateColumns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="10px">
                         {[
                             ["Nota debit polis", s?.debit_note_number ?? "—", fmtIDR(s?.issued_premium ?? 0)],
                             ["Premi endosemen", `${s?.endorsement_count ?? 0} nota`, signed(s?.endorsement_premium ?? 0)],
@@ -325,7 +326,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                     {data.items.length === 0
                         ? <Text color="#64748B" fontSize="14px">Belum ada endosemen yang mengubah premi.</Text>
                         : (
-                            <Box overflowX="auto">
+                            <CardTable below={900}>
                                 <Box as="table" w="100%" fontSize="13px" style={{ borderCollapse: "collapse" }}>
                                     <Box as="thead">
                                         <Box as="tr" color="#64748B" textAlign="left">
@@ -339,20 +340,20 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                                     <Text fontWeight="semibold">{r.note_number ?? "—"}</Text>
                                                     {r.endorsement_number && <Text color="#64748B">End. {r.endorsement_number}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">{fmtDateID(r.effective_date)}</Box>
-                                                <Box as="td" py="8px" pr="10px">
+                                                <Box as="td" data-label="Berlaku" py="8px" pr="10px" whiteSpace="nowrap">{fmtDateID(r.effective_date)}</Box>
+                                                <Box as="td" data-label="Jenis" py="8px" pr="10px">
                                                     <Text>{ENDORSEMENT_TYPE_LABELS[r.endorsement_type] ?? r.endorsement_type}</Text>
                                                     {r.description && <Text color="#64748B" lineClamp={2}>{r.description}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap" color={r.gross_amount < 0 ? "#B91C1C" : undefined}>
+                                                <Box as="td" data-label="Premi" py="8px" pr="10px" whiteSpace="nowrap" color={r.gross_amount < 0 ? "#B91C1C" : undefined}>
                                                     {signed(r.gross_amount)}
                                                     {r.calc_method !== "manual" && r.annual_premium_delta !== 0 && <Text color="#94A3B8">setahun {signed(r.annual_premium_delta)}</Text>}
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px" whiteSpace="nowrap">
+                                                <Box as="td" data-label="Komisi" py="8px" pr="10px" whiteSpace="nowrap">
                                                     {signed(r.commission_delta)}
                                                     <Text color="#64748B">{ENDORSEMENT_COMMISSION_LABELS[r.commission_status]}</Text>
                                                 </Box>
-                                                <Box as="td" py="8px" pr="10px">
+                                                <Box as="td" data-label="Pelunasan" py="8px" pr="10px">
                                                     {r.note_type === "none" ? "—" : r.is_settled
                                                         ? <Badge bg="#DCFCE7" color="#16A34A" fontSize="13px">{r.note_type === "credit" ? "Dikembalikan" : "Lunas"} {fmtDateID(r.settled_date)}</Badge>
                                                         : <Badge bg="#FEF3C7" color="#B45309" fontSize="13px">{r.due_date ? `Jatuh tempo ${fmtDateID(r.due_date)}` : "Belum"}</Badge>}
@@ -374,7 +375,7 @@ export function BillingPanel({ policy, onChanged, refreshKey }: BillingPanelProp
                                         ))}
                                     </Box>
                                 </Box>
-                            </Box>
+                            </CardTable>
                         )}
                 </Flex>
             )}

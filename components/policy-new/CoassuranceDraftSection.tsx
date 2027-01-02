@@ -1,6 +1,6 @@
 "use client"
 
-import { Box, Button, Dialog, Flex, Grid, IconButton, Input, Switch, Table, Text } from "@chakra-ui/react"
+import { Box, Button, Dialog, Flex, Grid, IconButton, Input, Portal, Switch, Table, Text } from "@chakra-ui/react"
 import { LuPlus, LuPencil, LuTrash2 } from "react-icons/lu"
 import { useState, type Dispatch, type SetStateAction } from "react"
 import { sumPct } from "@/lib/format"
@@ -113,7 +113,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
             </Flex>
 
             {coassurances.length > 0 && (
-              <Box borderRadius="8px" border="1px solid" borderColor="#E2E8F0" overflow="hidden">
+              <Box borderRadius="8px" border="1px solid" borderColor="#E2E8F0" overflowX="auto">
                 <Table.Root size="sm">
                   <Table.Header>
                     <Table.Row bg="#F8FAFC">
@@ -170,6 +170,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
         open={caDialog}
         onOpenChange={({ open }) => { if (!open) { setCaDialog(false); setCaErrors({}) } }}
       >
+        <Portal>
         <Dialog.Backdrop bg="rgba(0,0,0,0.45)" />
         <Dialog.Positioner>
           <Dialog.Content bg="white" borderRadius="16px" maxW="440px" w="90vw" shadow="xl">
@@ -263,6 +264,7 @@ export function CoassuranceDraftSection({ enabled: isCoassurance, onEnabledChang
             </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
+        </Portal>
       </Dialog.Root>
     </>
   )
